@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Security issue? Do not open a public issue, use the private vulnerability report instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got (error code, message, reference of the error).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Tool called and its arguments (without personal data), or back-office screen.
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module version
+      placeholder: 1.2.2
+    validations:
+      required: true
+  - type: input
+    id: prestashop
+    attributes:
+      label: PrestaShop and PHP versions
+      placeholder: PrestaShop 9.0.1, PHP 8.3
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: Claude Desktop, Claude Code, claude.ai...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines of var/logs/mintymcpserver-*.log. Remove personal data and tokens.
+      render: text

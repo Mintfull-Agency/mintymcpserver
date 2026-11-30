@@ -1,0 +1,21 @@
+name: Feature request
+description: A tool, a right or a setting that is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Need
+      description: What do you want Claude to do on the shop, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Tool name, arguments, rights it should require, back-office equivalent.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: How you handle it today, or other options you considered.
