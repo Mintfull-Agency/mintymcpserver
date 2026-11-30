@@ -365,7 +365,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 
 <h4 id="change-rights">Changing the rights of an existing connection</h4>
 <p>The rights of a connection are chosen once, on the login page or when the key is created. Widening the rights in <strong>Settings</strong> does not change existing connections, and a token refresh can only keep or reduce rights. Simply reconnecting on the claude.ai side is not enough either: it refreshes the old token without going through the page again. To grant more rights: revoke the connection in <strong>Connections</strong>, then connect Claude again and choose the rights you want.</p>
-<p>Reducing rights takes effect immediately: removing a permission from the PrestaShop profile, unticking a right in Settings, disabling or deleting the employee, revoking the connection or letting it expire applies from the next call. Unticking an application in <strong>Settings</strong> revokes its connections at their next token refresh, within an hour.</p>
+<p>Reducing rights takes effect immediately: removing a permission from the PrestaShop profile, unticking a right in Settings, disabling or deleting the employee, revoking the connection or letting it expire applies from the next call. Unticking an application in <strong>Settings</strong> cuts its connections within an hour, when their access token expires: each one is marked revoked at its next refresh attempt, and stays listed in <strong>Connections</strong> until then.</p>
 </section>
 
 <section id="login-page" aria-labelledby="login-page-title">

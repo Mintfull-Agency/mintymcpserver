@@ -25,13 +25,18 @@ use PHPUnit\Framework\TestCase;
 final class AuthorizationServiceTest extends TestCase
 {
     private const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+    private const LOOPBACK = 'http://127.0.0.1:33418/';
+    private const VSCODE = 'https://vscode.dev/redirect';
 
     private function service(bool $oauthEnabled = true, bool $allowClaude = true): AuthorizationService
     {
         $clients = $this->createMock(OAuthClientRepository::class);
-        $clients->method('findByClientId')->willReturnCallback(
-            static fn (string $id): ?OAuthClient => 'known' === $id ? new OAuthClient(1, 'known', null, 'Claude', [self::REDIRECT], 'none', 1) : null
-        );
+        $clients->method('findByClientId')->willReturnCallback(static fn (string $id): ?OAuthClient => match ($id) {
+            'known' => new OAuthClient(1, 'known', null, 'Claude', [self::REDIRECT], 'none', 1),
+            // Registered while vscode.dev was an allowed host; the administrator has removed it since.
+            'mixed' => new OAuthClient(2, 'mixed', null, 'VS Code', [self::LOOPBACK, self::VSCODE], 'none', 1),
+            default => null,
+        });
         $settings = $this->createMock(ModuleSettings::class);
         $settings->method('isEnabled')->willReturn(true);
         $settings->method('isOAuthEnabled')->willReturn($oauthEnabled);
@@ -115,6 +120,13 @@ final class AuthorizationServiceTest extends TestCase
         yield 'unknown client' => [['client_id' => 'nope'], 'invalid_client', false, true];
         yield 'unregistered redirect' => [['redirect_uri' => 'https://claude.ai/other'], 'invalid_request', false, true];
         yield 'claude not allowed' => [[], 'access_denied', false, false];
+        // Refused before the login page: the token endpoint would refuse this client after the employee approved.
+        yield 'another registered URI no longer allowed' => [
+            ['client_id' => 'mixed', 'redirect_uri' => self::LOOPBACK],
+            'access_denied',
+            false,
+            true,
+        ];
         yield 'missing PKCE' => [['code_challenge' => ''], 'invalid_request', true, true];
         yield 'plain PKCE' => [['code_challenge_method' => 'plain'], 'invalid_request', true, true];
         yield 'token flow' => [['response_type' => 'token'], 'unsupported_response_type', true, true];

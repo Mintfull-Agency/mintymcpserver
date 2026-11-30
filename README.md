@@ -64,7 +64,7 @@ Upload the new zip (or pull the new code) and let PrestaShop run the scripts in 
 
 Everything happens in **Advanced Parameters > MCP for Claude**:
 
-1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default; unticking one revokes its connections at their next token refresh, within an hour). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
+1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default; unticking one cuts its connections within an hour, when their access token expires, and marks them revoked at their next refresh attempt). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
 2. **Connections**: the server URL to paste into Claude, a **Check the setup** button, and the list of connections and access keys (revocable).
 3. **Photos**: drop photos that Claude can then attach to products.
 4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which Claude reads before translating.

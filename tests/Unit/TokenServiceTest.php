@@ -31,22 +31,28 @@ final class TokenServiceTest extends TestCase
 
     private OAuthCodeRepository&MockObject $codes;
 
+    private const CLIENT_NOT_ALLOWED = 'This application is no longer allowed to connect to the shop.'
+        . ' Ask the shop administrator.';
+
     /**
-     * @param bool $applicationsAllowed false: the administrator unticked every application in the settings
+     * @param bool $allowClaude false: the administrator unticked Claude (claude.ai) in the settings
+     * @param bool $allowLocal false: the administrator unticked the apps of the employee's computer
      */
-    private function service(bool $applicationsAllowed = true): TokenService
+    private function service(bool $allowClaude = true, bool $allowLocal = true): TokenService
     {
         $clients = $this->createMock(OAuthClientRepository::class);
         $clients->method('findByClientId')->willReturnCallback(static fn (string $id): ?OAuthClient => match ($id) {
             'public' => new OAuthClient(1, 'public', null, 'Claude Code', ['http://localhost:1/cb'], 'none', 1),
             'confidential' => new OAuthClient(2, 'confidential', hash('sha256', 's3cret'), 'Claude', ['https://claude.ai/api/mcp/auth_callback'], 'client_secret_basic', 1),
+            // Damaged record: registration always stores at least one redirect URI.
+            'no-uri' => new OAuthClient(3, 'no-uri', null, 'Broken client', [], 'none', 1),
             default => null,
         });
         $settings = $this->createMock(ModuleSettings::class);
         $settings->method('isEnabled')->willReturn(true);
         $settings->method('isOAuthEnabled')->willReturn(true);
-        $settings->method('oauthAllowsClaude')->willReturn($applicationsAllowed);
-        $settings->method('oauthAllowsLocalApps')->willReturn($applicationsAllowed);
+        $settings->method('oauthAllowsClaude')->willReturn($allowClaude);
+        $settings->method('oauthAllowsLocalApps')->willReturn($allowLocal);
         $permissions = $this->createMock(EmployeePermissionChecker::class);
         $permissions->method('canUseMcp')->willReturn(true);
         $permissions->method('canAccessShop')->willReturn(true);
@@ -199,6 +205,18 @@ final class TokenServiceTest extends TestCase
         self::assertSame('invalid_grant', $this->exchange(['grant_type' => 'authorization_code', 'client_id' => 'public', 'code' => 'abc'])->error);
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private static function refreshRequest(string $clientId = 'public'): array
+    {
+        return [
+            'grant_type' => 'refresh_token',
+            'client_id' => $clientId,
+            'refresh_token' => TokenService::generateRefreshToken(),
+        ];
+    }
+
     public function testRefresh_AllowedApplication_RotatesTheTokens(): void
     {
         $service = $this->service();
@@ -206,43 +224,86 @@ final class TokenServiceTest extends TestCase
         $this->tokens->expects(self::once())->method('rotateOAuthTokens')->willReturn(true);
         $this->tokens->expects(self::never())->method('revoke');
 
-        $response = self::exchangeWith($service, ['grant_type' => 'refresh_token', 'client_id' => 'public', 'refresh_token' => TokenService::generateRefreshToken()]);
+        $response = self::exchangeWith($service, self::refreshRequest());
 
         self::assertArrayHasKey('access_token', $response);
         self::assertArrayHasKey('refresh_token', $response);
     }
 
+    public function testRefresh_OnlyAnotherApplicationUnticked_RotatesTheTokens(): void
+    {
+        // Claude (claude.ai) unticked: Claude Code, on a loopback redirect URI, keeps its connections.
+        $service = $this->service(false, true);
+        $this->tokens->method('findByRefreshHash')->willReturn(self::connection(600));
+        $this->tokens->expects(self::once())->method('rotateOAuthTokens')->willReturn(true);
+        $this->tokens->expects(self::never())->method('revoke');
+
+        self::assertArrayHasKey('access_token', self::exchangeWith($service, self::refreshRequest()));
+    }
+
     public function testRefresh_ApplicationNoLongerAllowed_RevokesTheConnection(): void
     {
-        $service = $this->service(false);
+        $service = $this->service(true, false);
         $this->tokens->method('findByRefreshHash')->willReturn(self::connection(600));
         $this->tokens->expects(self::never())->method('rotateOAuthTokens');
         $this->tokens->expects(self::once())->method('revoke')->with(9, 0);
 
         try {
-            self::exchangeWith($service, ['grant_type' => 'refresh_token', 'client_id' => 'public', 'refresh_token' => TokenService::generateRefreshToken()]);
+            self::exchangeWith($service, self::refreshRequest());
             self::fail('Expected an OAuth error');
         } catch (OAuthException $e) {
             self::assertSame('invalid_grant', $e->error);
+            self::assertSame(self::CLIENT_NOT_ALLOWED, $e->getMessage());
+        }
+    }
+
+    public function testRefresh_ClientWithoutRedirectUri_RevokesTheConnection(): void
+    {
+        $service = $this->service();
+        $this->tokens->method('findByRefreshHash')->willReturn(self::connection(600, 3));
+        $this->tokens->expects(self::never())->method('rotateOAuthTokens');
+        $this->tokens->expects(self::once())->method('revoke')->with(9, 0);
+
+        try {
+            self::exchangeWith($service, self::refreshRequest('no-uri'));
+            self::fail('Expected an OAuth error');
+        } catch (OAuthException $e) {
+            self::assertSame(self::CLIENT_NOT_ALLOWED, $e->getMessage());
         }
     }
 
     public function testAuthorizationCode_ApplicationNoLongerAllowed_IsRefused(): void
     {
-        $service = $this->service(false);
+        $service = $this->service(true, false);
         $verifier = str_repeat('v', 43);
-        $this->codes->method('findByHash')->willReturn(
-            new OAuthCode(4, 1, 3, 1, [Capability::PRODUCTS_READ], 'http://localhost:1/cb', Pkce::challengeFor($verifier), null, new \DateTimeImmutable('+5 minutes'), false, null)
-        );
+        $this->codes->method('findByHash')->willReturn(new OAuthCode(
+            4,
+            1,
+            3,
+            1,
+            [Capability::PRODUCTS_READ],
+            'http://localhost:1/cb',
+            Pkce::challengeFor($verifier),
+            null,
+            new \DateTimeImmutable('+5 minutes'),
+            false,
+            null
+        ));
         $this->codes->expects(self::never())->method('consume');
         $this->tokens->expects(self::never())->method('createOAuthConnection');
 
         try {
-            // A request that would succeed (redirect URI and PKCE verifier match) if the application were still allowed.
-            self::exchangeWith($service, ['grant_type' => 'authorization_code', 'client_id' => 'public', 'code' => 'mcpc_' . str_repeat('a', 64), 'code_verifier' => $verifier]);
+            // Would succeed (redirect URI and PKCE verifier match) if the application were still allowed.
+            self::exchangeWith($service, [
+                'grant_type' => 'authorization_code',
+                'client_id' => 'public',
+                'code' => 'mcpc_' . str_repeat('a', 64),
+                'code_verifier' => $verifier,
+            ]);
             self::fail('Expected an OAuth error');
         } catch (OAuthException $e) {
             self::assertSame('invalid_grant', $e->error);
+            self::assertSame(self::CLIENT_NOT_ALLOWED, $e->getMessage());
         }
     }
 }
