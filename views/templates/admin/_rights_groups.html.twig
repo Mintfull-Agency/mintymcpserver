@@ -1,0 +1,42 @@
+{#
+  Rights in one collapsible block per group, with a "3 / 6" counter and a "whole group" box.
+  Expects: groups (list of {label, sublabel, items}), fieldName, idPrefix, and presetField: the
+  name of the preset radio switched to "custom" when a box changes ('' for none).
+#}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+<div class="mintymcpserver-rights-groups" data-mintymcpserver-rights data-preset-field="{{ presetField }}"
+     data-count-label="{{ '%checked% of %total% rights ticked'|trans }}">
+  {% for group in groups %}
+    {% set available = group.items|filter(item => item.available) %}
+    {% set ticked = available|filter(item => item.checked) %}
+    <details class="mintymcpserver-rights-group" data-mintymcpserver-group>
+      <summary>
+        <span class="mintymcpserver-rights-group-title">{{ group.label }}</span>
+        {% if group.sublabel %}<small class="mintymcpserver-muted">({{ group.sublabel }})</small>{% endif %}
+        <span class="mintymcpserver-rights-count" data-mintymcpserver-count
+              aria-label="{{ '%checked% of %total% rights ticked'|trans({'%checked%': ticked|length, '%total%': available|length}) }}">{{ ticked|length }} / {{ available|length }}</span>
+        {% if available is not empty %}
+          <label class="mintymcpserver-rights-all">
+            <input type="checkbox" data-mintymcpserver-group-toggle {{ ticked|length == available|length ? 'checked' }}
+                   aria-label="{{ 'Whole group: %group%'|trans({'%group%': group.label}) }}">
+            {{ 'whole group'|trans }}
+          </label>
+        {% endif %}
+      </summary>
+      <div class="mintymcpserver-rights-items">
+        {% for item in group.items %}
+          <div class="form-check{{ item.available ? '' : ' mintymcpserver-capability-unavailable' }}">
+            <input class="form-check-input" type="checkbox" name="{{ fieldName }}" value="{{ item.value }}"
+                   id="{{ idPrefix }}-{{ item.value }}" data-mintymcpserver-right
+                   {{ item.checked ? 'checked' }} {{ item.available ? '' : 'disabled' }}>
+            <label class="form-check-label" for="{{ idPrefix }}-{{ item.value }}" title="{{ item.title }}">
+              {{ item.label }}
+              {% if item.sensitive and item.available %}<span class="mintymcpserver-sensitive">{{ 'sensitive'|trans }}</span>{% endif %}
+            </label>
+            {% if item.reason %}<small class="mintymcpserver-muted d-block">{{ item.reason }}</small>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </details>
+  {% endfor %}
+</div>

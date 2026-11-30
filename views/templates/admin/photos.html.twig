@@ -1,0 +1,18 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+{% import '@Modules/mintymcpserver/views/templates/admin/_assets.html.twig' as assets %}
+
+{% block stylesheets %}
+  {{ parent() }}
+  <link rel="stylesheet" href="{{ assets.url('views/css/dropped-images.css', assetVersions) }}">
+{% endblock %}
+
+{% block mintymcpserver_content %}
+  {{ include('@Modules/mintymcpserver/views/templates/admin/photos_dropzone.html.twig') }}
+  {{ include('@Modules/mintymcpserver/views/templates/admin/photos_guide.html.twig') }}
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script src="{{ assets.url('views/js/dropped-images.js', assetVersions) }}"></script>
+{% endblock %}

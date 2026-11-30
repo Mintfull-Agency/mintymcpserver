@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\History;
+
+/**
+ * The links of a product that live in their own tables, written by SQL or static core helpers
+ * (so no ObjectModel hook sees them): categories, tags, related products, features.
+ *
+ * Pure helpers on a link set, so that every rule is unit tested. A link set, as ShopObjects reads it:
+ * - categories: ['ids' => list<id_category>, 'positions' => [id_category => position]];
+ * - accessories: ['ids' => list<id_product>] (the related products that belong to the shop);
+ * - tags: ['lang' => [id_lang => list<name>]];
+ * - features: ['values' => [id_feature => list<id_feature_value>], 'custom' => [id_feature_value => [id_lang => text]]],
+ *   'custom' holding the texts of the product's own (custom) values, which are deleted with the link
+ *   and so must be recreated from their texts on undo.
+ */
+final class ProductLinks
+{
+    public const CATEGORIES = 'categories';
+    public const TAGS = 'tags';
+    public const ACCESSORIES = 'accessories';
+    public const FEATURES = 'features';
+
+    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES];
+
+    /** Class of the object the links belong to, as in the history records. */
+    public const PRODUCT_CLASS = 'Product';
+
+    public static function isKind(string $kind): bool
+    {
+        return in_array($kind, self::KINDS, true);
+    }
+
+    /**
+     * Canonical form of a link set: two reads of the same links compare equal, whatever the order
+     * of the rows or the types JSON gave back.
+     *
+     * @param array<mixed> $links
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalize(string $kind, array $links): array
+    {
+        switch ($kind) {
+            case self::CATEGORIES:
+                $ids = self::ids($links['ids'] ?? []);
+                $positions = [];
+                foreach (is_array($links['positions'] ?? null) ? $links['positions'] : [] as $idCategory => $position) {
+                    if (in_array((int) $idCategory, $ids, true) && is_numeric($position)) {
+                        $positions[(int) $idCategory] = (int) $position;
+                    }
+                }
+                ksort($positions);
+
+                return ['ids' => $ids, 'positions' => $positions];
+
+            case self::ACCESSORIES:
+                return ['ids' => self::ids($links['ids'] ?? [])];
+
+            case self::TAGS:
+                $languages = [];
+                foreach (is_array($links['lang'] ?? null) ? $links['lang'] : [] as $idLang => $names) {
+                    $list = [];
+                    foreach (is_array($names) ? $names : [] as $name) {
+                        if (is_scalar($name) && '' !== trim((string) $name)) {
+                            $list[] = trim((string) $name);
+                        }
+                    }
+                    $list = array_values(array_unique($list));
+                    sort($list, SORT_STRING);
+                    if ((int) $idLang > 0 && [] !== $list) {
+                        $languages[(int) $idLang] = $list;
+                    }
+                }
+                ksort($languages);
+
+                return ['lang' => $languages];
+
+            case self::FEATURES:
+                $values = [];
+                foreach (is_array($links['values'] ?? null) ? $links['values'] : [] as $idFeature => $valueIds) {
+                    $list = self::ids(is_array($valueIds) ? $valueIds : []);
+                    if ((int) $idFeature > 0 && [] !== $list) {
+                        $values[(int) $idFeature] = $list;
+                    }
+                }
+                ksort($values);
+                $used = [] === $values ? [] : array_merge(...array_values($values));
+                $custom = [];
+                foreach (is_array($links['custom'] ?? null) ? $links['custom'] : [] as $idValue => $texts) {
+                    if (!in_array((int) $idValue, $used, true) || !is_array($texts)) {
+                        continue;
+                    }
+                    $byLang = [];
+                    foreach ($texts as $idLang => $text) {
+                        if ((int) $idLang > 0 && is_scalar($text)) {
+                            $byLang[(int) $idLang] = (string) $text;
+                        }
+                    }
+                    ksort($byLang);
+                    $custom[(int) $idValue] = $byLang;
+                }
+                ksort($custom);
+
+                return ['values' => $values, 'custom' => $custom];
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether two link sets hold the same links. The positions in the categories are left out:
+     * they move whenever another product joins or leaves the category.
+     *
+     * @param array<mixed> $a
+     * @param array<mixed> $b
+     */
+    public static function equals(string $kind, array $a, array $b): bool
+    {
+        return self::comparable($kind, self::normalize($kind, $a)) === self::comparable($kind, self::normalize($kind, $b));
+    }
+
+    /**
+     * What a revert shows: one entry per part that differs (the whole list for categories and
+     * related products, a language for tags, a feature for features). "now" is the state after the
+     * change, "restored" the state the revert puts back.
+     *
+     * Feature values are given by id; a custom value as "custom: <text>" in $idLang (the value
+     * itself is recreated with a new id on undo).
+     *
+     * @param array<mixed> $before
+     * @param array<mixed> $after
+     *
+     * @return list<array{field: string, id_lang: int|null, id_feature?: int, now: list<int|string>, restored: list<int|string>}>
+     */
+    public static function changes(string $kind, array $before, array $after, int $idLang): array
+    {
+        $before = self::normalize($kind, $before);
+        $after = self::normalize($kind, $after);
+        $changes = [];
+        switch ($kind) {
+            case self::CATEGORIES:
+            case self::ACCESSORIES:
+                if ($before['ids'] !== $after['ids']) {
+                    $changes[] = ['field' => $kind, 'id_lang' => null, 'now' => $after['ids'], 'restored' => $before['ids']];
+                }
+                break;
+
+            case self::TAGS:
+                $languages = array_unique(array_merge(array_keys($before['lang']), array_keys($after['lang'])));
+                sort($languages);
+                foreach ($languages as $id) {
+                    $old = $before['lang'][$id] ?? [];
+                    $new = $after['lang'][$id] ?? [];
+                    if ($old !== $new) {
+                        $changes[] = ['field' => $kind, 'id_lang' => (int) $id, 'now' => $new, 'restored' => $old];
+                    }
+                }
+                break;
+
+            case self::FEATURES:
+                $features = array_unique(array_merge(array_keys($before['values']), array_keys($after['values'])));
+                sort($features);
+                foreach ($features as $idFeature) {
+                    $old = self::featureDisplay($before, (int) $idFeature, $idLang);
+                    $new = self::featureDisplay($after, (int) $idFeature, $idLang);
+                    if ($old !== $new) {
+                        $changes[] = ['field' => $kind, 'id_lang' => null, 'id_feature' => (int) $idFeature, 'now' => $new, 'restored' => $old];
+                    }
+                }
+                break;
+        }
+
+        return $changes;
+    }
+
+    /**
+     * The ids a link set points to, by kind of target, to check they still exist before putting
+     * them back: categories, products (related products), predefined feature values. Tags are
+     * recreated from their names, custom feature values from their texts: never missing.
+     *
+     * @param array<mixed> $links
+     *
+     * @return list<int>
+     */
+    public static function targets(string $kind, array $links): array
+    {
+        $links = self::normalize($kind, $links);
+
+        return match ($kind) {
+            self::CATEGORIES, self::ACCESSORIES => $links['ids'],
+            self::FEATURES => self::predefinedValues($links),
+            default => [],
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $links normalized features
+     *
+     * @return list<int>
+     */
+    public static function predefinedValues(array $links): array
+    {
+        $ids = [];
+        foreach ($links['values'] ?? [] as $valueIds) {
+            foreach ($valueIds as $idValue) {
+                if (!isset($links['custom'][$idValue])) {
+                    $ids[] = (int) $idValue;
+                }
+            }
+        }
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * What putting the features back writes, feature by feature (only the features that differ):
+     * the values to give the product, in order. A value is its id, or the texts of a custom value
+     * that no longer exists (with the same texts) and is to be created again.
+     *
+     * @param array<mixed> $current
+     * @param array<mixed> $wanted
+     *
+     * @return array<int, list<int|array<int, string>>> by feature id
+     */
+    public static function featureWrites(array $current, array $wanted): array
+    {
+        $current = self::normalize(self::FEATURES, $current);
+        $wanted = self::normalize(self::FEATURES, $wanted);
+        $features = array_unique(array_merge(array_keys($current['values']), array_keys($wanted['values'])));
+        sort($features);
+        $writes = [];
+        foreach ($features as $idFeature) {
+            $values = [];
+            $same = ($current['values'][$idFeature] ?? []) === ($wanted['values'][$idFeature] ?? []);
+            foreach ($wanted['values'][$idFeature] ?? [] as $idValue) {
+                $texts = $wanted['custom'][$idValue] ?? null;
+                if (null === $texts || ($current['custom'][$idValue] ?? null) === $texts) {
+                    $values[] = (int) $idValue;
+                    continue;
+                }
+                $values[] = $texts;
+                $same = false;
+            }
+            if (!$same) {
+                $writes[(int) $idFeature] = $values;
+            }
+        }
+
+        return $writes;
+    }
+
+    /**
+     * @param array<string, mixed> $links normalized
+     *
+     * @return array<string, mixed>
+     */
+    private static function comparable(string $kind, array $links): array
+    {
+        if (self::CATEGORIES === $kind) {
+            unset($links['positions']);
+        }
+
+        return $links;
+    }
+
+    /**
+     * @param array<string, mixed> $links normalized features
+     *
+     * @return list<int|string>
+     */
+    private static function featureDisplay(array $links, int $idFeature, int $idLang): array
+    {
+        $display = [];
+        foreach ($links['values'][$idFeature] ?? [] as $idValue) {
+            $texts = $links['custom'][$idValue] ?? null;
+            $display[] = null === $texts ? (int) $idValue : 'custom: ' . (string) ($texts[$idLang] ?? (reset($texts) ?: ''));
+        }
+
+        return $display;
+    }
+
+    /**
+     * @param mixed $ids
+     *
+     * @return list<int>
+     */
+    private static function ids(mixed $ids): array
+    {
+        $list = [];
+        foreach (is_array($ids) ? $ids : [] as $id) {
+            if (is_numeric($id) && (int) $id > 0) {
+                $list[] = (int) $id;
+            }
+        }
+        $list = array_values(array_unique($list));
+        sort($list);
+
+        return $list;
+    }
+}

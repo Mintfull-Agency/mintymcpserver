@@ -1,0 +1,26 @@
+# PHPStan configuration.
+#
+# PHPStan needs to see the PrestaShop core (Module, Db, ObjectModel, Symfony...).
+# prestashop/php-dev-tools boots the shop through _PS_ROOT_DIR_:
+#
+#   _PS_ROOT_DIR_=/path/to/prestashop vendor/bin/phpstan analyse --memory-limit=-1
+#
+# CI (.github/workflows/ci.yml) runs it in a PrestaShop Flashlight image.
+
+includes:
+  - vendor/prestashop/php-dev-tools/phpstan/ps-module-extension.neon
+
+parameters:
+  level: 5
+
+  paths:
+    - mintymcpserver.php
+    - classes
+    - controllers
+
+  excludePaths:
+    analyse:
+      - vendor
+      - '*/index.php'
+
+  treatPhpDocTypesAsCertain: false

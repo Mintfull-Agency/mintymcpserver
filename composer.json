@@ -1,0 +1,60 @@
+{
+    "name": "mintfull/mintymcpserver",
+    "description": "PrestaShop 9 module: standalone MCP server for Claude Desktop and Claude Code, with personal tokens bounded by the employee's PrestaShop permissions.",
+    "type": "prestashop-module",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Mintfull Agency",
+            "homepage": "https://mintfull.agency"
+        }
+    ],
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "phpstan/phpstan": "^2.2",
+        "phpunit/phpunit": "^10.5",
+        "prestashop/php-dev-tools": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Mintfull\\MintyMcpServer\\": "classes/"
+        },
+        "classmap": [
+            "classes/Entity/"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Mintfull\\MintyMcpServer\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "prepend-autoloader": false,
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "platform": {
+            "php": "8.1.0"
+        }
+    },
+    "scripts": {
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "lint:fix": "php-cs-fixer fix",
+        "phpstan": "phpstan analyse --memory-limit=-1 --no-progress",
+        "test": "phpunit",
+        "build-vendor": [
+            "@composer install --no-dev --optimize-autoloader --no-interaction",
+            "@composer dump-autoload --no-dev --optimize --no-interaction"
+        ],
+        "build": "bin/build-zip.sh"
+    },
+    "scripts-descriptions": {
+        "phpstan": "Static analysis. Needs _PS_ROOT_DIR_=<path to a PrestaShop 9 install>.",
+        "build-vendor": "Rebuild the production vendor/ that is committed (no dev dependencies).",
+        "build": "Distributable zip of the committed HEAD for back-office upload."
+    },
+    "minimum-stability": "stable"
+}

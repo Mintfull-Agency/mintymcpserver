@@ -1,0 +1,84 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+{% import '@Modules/mintymcpserver/views/templates/admin/_assets.html.twig' as assets %}
+
+{% block mintymcpserver_content %}
+  {% if error %}
+    <div class="alert alert-danger" role="alert"><p class="alert-text">{{ error }}</p></div>
+  {% endif %}
+  {% if not moduleEnabled %}
+    <div class="alert alert-warning" role="alert">
+      <p class="alert-text">{{ 'Claude is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
+    </div>
+  {% endif %}
+
+  <form method="post" action="{{ path('mintymcpserver_token_create') }}" autocomplete="off">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">vpn_key</i> {{ 'Step 1: what may Claude do?'|trans }}</h3>
+      <div class="card-body">
+        <div class="mintymcpserver-presets">
+          {% for preset in presets %}
+            <label class="mintymcpserver-preset{{ preset.available == 0 ? ' mintymcpserver-capability-unavailable' : '' }}">
+              <input type="radio" name="preset" value="{{ preset.value }}" {{ values.preset == preset.value ? 'checked' : '' }} {{ preset.available == 0 ? 'disabled' : '' }}>
+              <strong>{{ preset.label }}</strong>
+              <span>{{ preset.help }}</span>
+            </label>
+          {% endfor %}
+          <label class="mintymcpserver-preset">
+            <input type="radio" name="preset" value="custom" {{ values.preset == 'custom' ? 'checked' : '' }}>
+            <strong>{{ 'Choose precisely'|trans }}</strong>
+            <span>{{ 'Tick the rights one by one.'|trans }}</span>
+          </label>
+        </div>
+        <p class="mintymcpserver-muted">
+          {{ 'Claude never gets more than your own PrestaShop account: rights you do not have are left out automatically.'|trans }}
+        </p>
+
+        <details class="mintymcpserver-details" {{ values.preset == 'custom' ? 'open' : '' }}>
+          <summary>{{ 'Rights one by one'|trans }}</summary>
+          {{ include('@Modules/mintymcpserver/views/templates/admin/_rights_groups.html.twig', {groups: capabilityGroups, fieldName: 'scopes[]', idPrefix: 'mintymcpserver-scope', presetField: 'preset'}) }}
+        </details>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">badge</i> {{ 'Step 2: name your access'|trans }}</h3>
+      <div class="card-body">
+        <div class="form-group">
+          <label class="form-control-label" for="mintymcpserver-name">{{ 'Name'|trans }}</label>
+          <input type="text" id="mintymcpserver-name" name="name" class="form-control" maxlength="64" required value="{{ values.name }}">
+          <small class="form-text">{{ 'Helps you recognise the key. Create one key per device or usage.'|trans }}</small>
+        </div>
+
+        <details class="mintymcpserver-details">
+          <summary>{{ 'Advanced options'|trans }}</summary>
+          <div class="form-group">
+            <label class="form-control-label" for="mintymcpserver-lifetime">{{ 'Expires after'|trans }}</label>
+            <select id="mintymcpserver-lifetime" name="lifetime_days" class="custom-select">
+              {% for choice in lifetimeChoices %}
+                <option value="{{ choice.value }}" {{ choice.value == values.lifetime_days ? 'selected' : '' }}>{{ choice.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-control-label" for="mintymcpserver-ips">{{ 'Allowed IP addresses (optional)'|trans }}</label>
+            <textarea id="mintymcpserver-ips" name="allowed_ips" class="form-control" rows="2" placeholder="203.0.113.10, 198.51.100.0/24">{{ values.allowed_ips }}</textarea>
+            <small class="form-text">{{ 'Comma or line separated addresses or CIDR ranges. Leave empty to accept any address.'|trans }}</small>
+          </div>
+        </details>
+      </div>
+      <div class="card-footer">
+        <a href="{{ path('mintymcpserver_tokens') }}" class="btn btn-outline-secondary">{{ 'Cancel'|trans }}</a>
+        <button type="submit" class="btn btn-primary btn-lg float-right">{{ 'Create my access'|trans }}</button>
+      </div>
+    </div>
+  </form>
+
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script src="{{ assets.url('views/js/admin-rights.js', assetVersions) }}"></script>
+{% endblock %}

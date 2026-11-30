@@ -1,0 +1,292 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Config;
+
+use Mintfull\MintyMcpServer\OAuth\LoginPageState;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\IpMatcher;
+use Mintfull\MintyMcpServer\Security\RightCatalog;
+use Mintfull\MintyMcpServer\Security\RightInterface;
+
+/**
+ * Module settings, stored in ps_configuration and resolved per shop
+ * (shop value, then shop group value, then global value).
+ */
+class ModuleSettings
+{
+    public const KEY_ENABLED = 'MINTYMCPSERVER_ENABLED';
+    public const KEY_CAPABILITIES = 'MINTYMCPSERVER_CAPABILITIES';
+    public const KEY_RATE_LIMIT = 'MINTYMCPSERVER_RATE_LIMIT';
+    public const KEY_LOG_RETENTION_DAYS = 'MINTYMCPSERVER_LOG_RETENTION_DAYS';
+    public const KEY_MAX_TOKEN_DAYS = 'MINTYMCPSERVER_MAX_TOKEN_DAYS';
+    public const KEY_TRUSTED_PROXIES = 'MINTYMCPSERVER_TRUSTED_PROXIES';
+    public const KEY_OAUTH_ENABLED = 'MINTYMCPSERVER_OAUTH_ENABLED';
+    public const KEY_OAUTH_ALLOW_CLAUDE = 'MINTYMCPSERVER_OAUTH_ALLOW_CLAUDE';
+    public const KEY_OAUTH_ALLOW_LOCAL = 'MINTYMCPSERVER_OAUTH_ALLOW_LOCAL';
+    public const KEY_OAUTH_EXTRA_HOSTS = 'MINTYMCPSERVER_OAUTH_EXTRA_HOSTS';
+    public const KEY_COMPACT_TOOLS = 'MINTYMCPSERVER_COMPACT_TOOLS';
+    public const KEY_OAUTH_LOGIN_PAGE = 'MINTYMCPSERVER_OAUTH_LOGIN_PAGE';
+    public const KEY_OAUTH_EMAIL_CODE = 'MINTYMCPSERVER_OAUTH_EMAIL_CODE';
+
+    public const DEFAULT_RATE_LIMIT = 60;
+    public const DEFAULT_LOG_RETENTION_DAYS = 90;
+    public const DEFAULT_MAX_TOKEN_DAYS = 365;
+
+    private const ALL_KEYS = [
+        self::KEY_ENABLED,
+        self::KEY_CAPABILITIES,
+        self::KEY_RATE_LIMIT,
+        self::KEY_LOG_RETENTION_DAYS,
+        self::KEY_MAX_TOKEN_DAYS,
+        self::KEY_TRUSTED_PROXIES,
+        self::KEY_OAUTH_ENABLED,
+        self::KEY_OAUTH_ALLOW_CLAUDE,
+        self::KEY_OAUTH_ALLOW_LOCAL,
+        self::KEY_OAUTH_EXTRA_HOSTS,
+        self::KEY_COMPACT_TOOLS,
+        self::KEY_OAUTH_LOGIN_PAGE,
+        self::KEY_OAUTH_EMAIL_CODE,
+    ];
+
+    public function isEnabled(int $idShop): bool
+    {
+        return (bool) \Configuration::get(self::KEY_ENABLED, null, null, $idShop);
+    }
+
+    /**
+     * Rights the administrator allows on this shop, built-in and module ones.
+     * A right of a module uninstalled since is ignored.
+     *
+     * @return list<RightInterface>
+     */
+    public function allowedCapabilities(int $idShop): array
+    {
+        $raw = \Configuration::get(self::KEY_CAPABILITIES, null, null, $idShop);
+        if (!is_string($raw) || '' === $raw) {
+            return [];
+        }
+
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? RightCatalog::resolve($decoded) : [];
+    }
+
+    /**
+     * "Compact list of tools": tools/list shows the context tool and three tools that search and
+     * run the others. The key is written on install only, so a shop that updates keeps the full list.
+     */
+    public function isCompactToolList(int $idShop): bool
+    {
+        return (bool) \Configuration::get(self::KEY_COMPACT_TOOLS, null, null, $idShop);
+    }
+
+    public function saveCompactToolList(bool $compact, ?int $idShopGroup, ?int $idShop): bool
+    {
+        return \Configuration::updateValue(self::KEY_COMPACT_TOOLS, $compact ? 1 : 0, false, $idShopGroup, $idShop);
+    }
+
+    /**
+     * Maximum tools/call requests per token and per minute.
+     */
+    public function rateLimitPerMinute(int $idShop): int
+    {
+        $value = (int) \Configuration::get(self::KEY_RATE_LIMIT, null, null, $idShop);
+
+        return $value > 0 ? $value : self::DEFAULT_RATE_LIMIT;
+    }
+
+    public function logRetentionDays(): int
+    {
+        $value = (int) \Configuration::getGlobalValue(self::KEY_LOG_RETENTION_DAYS);
+
+        return $value > 0 ? $value : self::DEFAULT_LOG_RETENTION_DAYS;
+    }
+
+    /**
+     * 0 means tokens may never expire.
+     */
+    public function maxTokenLifetimeDays(int $idShop): int
+    {
+        $value = \Configuration::get(self::KEY_MAX_TOKEN_DAYS, null, null, $idShop);
+
+        return false === $value ? self::DEFAULT_MAX_TOKEN_DAYS : max(0, (int) $value);
+    }
+
+    /**
+     * Reverse proxies (IPs or CIDR ranges) allowed to report the client address in X-Forwarded-For.
+     * Global: the network topology is the same for every shop of the installation.
+     *
+     * @return list<string>
+     */
+    public function trustedProxies(): array
+    {
+        $rules = IpMatcher::parseList((string) \Configuration::getGlobalValue(self::KEY_TRUSTED_PROXIES));
+
+        return array_values(array_filter($rules, [IpMatcher::class, 'isValidRule']));
+    }
+
+    /**
+     * @param list<string> $rules already validated
+     */
+    public function saveTrustedProxies(array $rules): bool
+    {
+        return \Configuration::updateGlobalValue(self::KEY_TRUSTED_PROXIES, implode(',', $rules));
+    }
+
+    /**
+     * "Connect with your back-office account" (OAuth) on this shop.
+     */
+    public function isOAuthEnabled(int $idShop): bool
+    {
+        $value = \Configuration::get(self::KEY_OAUTH_ENABLED, null, null, $idShop);
+
+        return false === $value || (bool) $value;
+    }
+
+    /**
+     * Claude on the web, desktop and mobile apps (redirects to claude.ai / claude.com). Global.
+     */
+    public function oauthAllowsClaude(): bool
+    {
+        $value = \Configuration::getGlobalValue(self::KEY_OAUTH_ALLOW_CLAUDE);
+
+        return false === $value || (bool) $value;
+    }
+
+    /**
+     * Apps running on the employee's own computer (Claude Code, MCP bridges): loopback redirects. Global.
+     */
+    public function oauthAllowsLocalApps(): bool
+    {
+        $value = \Configuration::getGlobalValue(self::KEY_OAUTH_ALLOW_LOCAL);
+
+        return false === $value || (bool) $value;
+    }
+
+    /**
+     * Other HTTPS hosts an OAuth client may redirect to (another MCP client of the agency...). Global.
+     *
+     * @return list<string>
+     */
+    public function oauthExtraRedirectHosts(): array
+    {
+        return self::parseHosts((string) \Configuration::getGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS));
+    }
+
+    /**
+     * @param list<string> $extraHosts already validated
+     */
+    public function saveOAuth(bool $enabled, bool $allowClaude, bool $allowLocal, array $extraHosts, ?int $idShopGroup, ?int $idShop): bool
+    {
+        $result = \Configuration::updateValue(self::KEY_OAUTH_ENABLED, $enabled ? 1 : 0, false, $idShopGroup, $idShop);
+        $result = \Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_CLAUDE, $allowClaude ? 1 : 0) && $result;
+        $result = \Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_LOCAL, $allowLocal ? 1 : 0) && $result;
+
+        return \Configuration::updateGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS, implode(',', $extraHosts)) && $result;
+    }
+
+    /**
+     * Whether the OAuth login page answers on this shop (see LoginPageState). No stored value
+     * (shop installed before the setting existed): always open.
+     */
+    public function loginPage(int $idShop): LoginPageState
+    {
+        return LoginPageState::fromStored(\Configuration::get(self::KEY_OAUTH_LOGIN_PAGE, null, null, $idShop));
+    }
+
+    public function saveLoginPage(LoginPageState $state, ?int $idShopGroup, ?int $idShop): bool
+    {
+        return \Configuration::updateValue(self::KEY_OAUTH_LOGIN_PAGE, $state->toStored(), false, $idShopGroup, $idShop);
+    }
+
+    /**
+     * After the right password, a 6-digit code sent to the employee's e-mail is asked. On by default.
+     */
+    public function oauthRequiresEmailCode(int $idShop): bool
+    {
+        $value = \Configuration::get(self::KEY_OAUTH_EMAIL_CODE, null, null, $idShop);
+
+        return false === $value || (bool) $value;
+    }
+
+    public function saveOAuthEmailCode(bool $required, ?int $idShopGroup, ?int $idShop): bool
+    {
+        return \Configuration::updateValue(self::KEY_OAUTH_EMAIL_CODE, $required ? 1 : 0, false, $idShopGroup, $idShop);
+    }
+
+    /**
+     * @return list<string> lower-cased host names, invalid entries dropped
+     */
+    public static function parseHosts(string $raw): array
+    {
+        $hosts = [];
+        foreach (preg_split('/[\s,;]+/', strtolower($raw)) ?: [] as $host) {
+            if (self::isValidHost($host)) {
+                $hosts[$host] = $host;
+            }
+        }
+
+        return array_values($hosts);
+    }
+
+    public static function isValidHost(string $host): bool
+    {
+        return 1 === preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/', $host);
+    }
+
+    /**
+     * @param list<RightInterface> $capabilities
+     */
+    public function save(
+        bool $enabled,
+        array $capabilities,
+        int $rateLimit,
+        int $logRetentionDays,
+        int $maxTokenDays,
+        ?int $idShopGroup,
+        ?int $idShop,
+    ): bool {
+        $result = \Configuration::updateValue(self::KEY_ENABLED, $enabled ? 1 : 0, false, $idShopGroup, $idShop);
+        $result = \Configuration::updateValue(
+            self::KEY_CAPABILITIES,
+            (string) json_encode(RightCatalog::ids($capabilities)),
+            false,
+            $idShopGroup,
+            $idShop
+        ) && $result;
+        $result = \Configuration::updateValue(self::KEY_RATE_LIMIT, max(1, $rateLimit), false, $idShopGroup, $idShop) && $result;
+        $result = \Configuration::updateValue(self::KEY_MAX_TOKEN_DAYS, max(0, $maxTokenDays), false, $idShopGroup, $idShop) && $result;
+
+        // The audit log is a single table: its retention is global.
+        return \Configuration::updateGlobalValue(self::KEY_LOG_RETENTION_DAYS, max(1, $logRetentionDays)) && $result;
+    }
+
+    public function installDefaults(): bool
+    {
+        return $this->save(
+            true,
+            Capability::defaults(),
+            self::DEFAULT_RATE_LIMIT,
+            self::DEFAULT_LOG_RETENTION_DAYS,
+            self::DEFAULT_MAX_TOKEN_DAYS,
+            null,
+            null
+        ) && $this->saveOAuth(true, true, true, [], null, null)
+            && $this->saveCompactToolList(true, null, null)
+            // A new installation starts with the login page closed and the e-mail code asked.
+            && $this->saveLoginPage(LoginPageState::closed(), null, null)
+            && $this->saveOAuthEmailCode(true, null, null);
+    }
+
+    public function uninstall(): bool
+    {
+        $result = true;
+        foreach (self::ALL_KEYS as $key) {
+            $result = \Configuration::deleteByName($key) && $result;
+        }
+
+        return $result;
+    }
+}

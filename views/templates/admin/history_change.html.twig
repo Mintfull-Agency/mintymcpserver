@@ -1,0 +1,75 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  <p><a href="{{ path('mintymcpserver_history') }}">&laquo; {{ 'Back to the history'|trans }}</a></p>
+
+  <div class="card">
+    <h3 class="card-header"><i class="material-icons">restore</i> {{ 'Change %id%'|trans({'%id%': row.id}) }}</h3>
+    <div class="card-body">
+      <p>
+        {{ row.date }} · {{ row.employee }} · {{ row.connection }} · <code>{{ row.tool }}</code>
+        {% if row.failed %}<span class="badge badge-warning">{{ 'Stopped by an error'|trans }}</span>{% endif %}
+      </p>
+      {% if row.revertsId %}<p class="mintymcpserver-muted">{{ 'Undoes change %id%'|trans({'%id%': row.revertsId}) }}</p>{% endif %}
+      {% if row.missing > 0 %}
+        <p class="mintymcpserver-muted">{{ '%count% objects of this change are no longer in the history (newer versions replaced them).'|trans({'%count%': row.missing}) }}</p>
+      {% endif %}
+
+      {% for object in objects %}
+        <div class="mintymcpserver-setting">
+          <p class="mb-1">
+            <strong>{{ object.type }} {% if object.id %}#{{ object.id }}{% endif %} {{ object.label }}</strong>
+            {% if object.action %}<br><span class="mintymcpserver-muted">{{ object.action }}</span>{% endif %}
+          </p>
+          {% for note in object.notes %}
+            <p class="mintymcpserver-muted mb-1">{{ note }}</p>
+          {% endfor %}
+          {% for conflict in object.conflicts %}
+            <div class="alert alert-warning" role="alert"><p class="alert-text">{{ conflict }}</p></div>
+          {% endfor %}
+          {% if object.fields is not empty %}
+            <div class="table-responsive">
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th>{{ 'Field'|trans }}</th>
+                    <th>{{ 'Now'|trans }}</th>
+                    <th>{{ 'After the undo'|trans }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for field in object.fields %}
+                    <tr>
+                      <td><code>{{ field.name }}</code></td>
+                      <td class="mintymcpserver-history-value">{{ field.now }}</td>
+                      <td class="mintymcpserver-history-value">{{ field.restored }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+
+      {% if canRevert %}
+        <form method="post" action="{{ path('mintymcpserver_history_revert', {'changeId': row.id}) }}"
+              onsubmit="return confirm('{{ 'Put back the old values of this change? The undo is recorded too, so it can be undone.'|trans|e('js') }}');">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+          <button type="submit" class="btn btn-primary">{{ 'Undo this change'|trans }}</button>
+        </form>
+      {% else %}
+        <div class="alert alert-info" role="alert">
+          <p class="alert-text">
+            {{ denial ?? blocker }}
+            {% if laterChangeIds is not empty %}
+              <br>{{ 'Later changes to undo first:'|trans }}
+              {% for id in laterChangeIds %}<a href="{{ path('mintymcpserver_history_show', {'changeId': id}) }}">#{{ id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+            {% endif %}
+          </p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

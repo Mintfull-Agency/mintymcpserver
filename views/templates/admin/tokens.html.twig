@@ -1,0 +1,187 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  {% if not moduleEnabled %}
+    <div class="alert alert-warning" role="alert">
+      <p class="alert-text">{{ 'Claude is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
+    </div>
+  {% endif %}
+
+  {% if oauthEnabled %}
+    <div class="card mintymcpserver-hero">
+      <div class="card-body">
+        <h2>{{ 'Connect Claude in one minute'|trans }}</h2>
+        <p>{{ 'No key to copy: Claude opens the login page of this shop, you log in with your back-office account and choose what Claude may do. Claude never does more than your PrestaShop account allows.'|trans }}</p>
+
+        <div class="mintymcpserver-login-state{{ loginPage.open ? '' : ' mintymcpserver-login-state-closed' }}" id="mintymcpserver-login-state">
+          <p class="mb-1" role="status">
+            <span class="badge {{ loginPage.open ? 'badge-success' : 'badge-warning' }}">{{ loginPage.open ? 'Open'|trans : 'Closed'|trans }}</span>
+            {{ loginPage.status }}
+          </p>
+          {% if not loginPage.open %}
+            <p class="mintymcpserver-muted mb-2">{{ 'While it is closed, connecting Claude fails. Open it just before you click "Connect" in Claude.'|trans }}</p>
+          {% endif %}
+          {% if canManageLoginPage and not loginPage.always %}
+            <form method="post" action="{{ path('mintymcpserver_settings') }}" class="mintymcpserver-inline-form">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+              <input type="hidden" name="return_to" value="tokens">
+              {% if loginPage.open %}
+                <button type="submit" name="login_page_action" value="close" class="btn btn-sm btn-outline-secondary">{{ 'Close'|trans }}</button>
+              {% else %}
+                <input type="hidden" name="login_page_duration" value="{{ loginPageMinutes }}">
+                <button type="submit" name="login_page_action" value="open" class="btn btn-sm btn-primary">{{ 'Open for %minutes% min'|trans({'%minutes%': loginPageMinutes}) }}</button>
+              {% endif %}
+            </form>
+          {% elseif not loginPage.open %}
+            <p class="mintymcpserver-muted mb-0">{{ 'Ask a super administrator to open it.'|trans }}</p>
+          {% endif %}
+        </div>
+
+        <p class="mb-1"><strong>{{ 'Address to paste in Claude'|trans }}</strong></p>
+        <div class="mintymcpserver-copyrow">
+          <code class="mintymcpserver-code" id="mintymcpserver-url">{{ endpointUrl }}</code>
+          <button type="button" class="btn btn-primary btn-sm mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-url">{{ 'Copy'|trans }}</button>
+        </div>
+
+        <ul class="nav nav-tabs mt-3" role="tablist">
+          <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#mintymcpserver-oauth-claude" role="tab">{{ 'Claude (web, desktop, mobile)'|trans }}</a></li>
+          <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#mintymcpserver-oauth-code" role="tab">Claude Code</a></li>
+        </ul>
+        <div class="tab-content mintymcpserver-tab-content">
+          <div class="tab-pane fade show active" id="mintymcpserver-oauth-claude" role="tabpanel">
+            <ol class="mintymcpserver-steps">
+              <li>{{ 'In Claude, open Settings, then Connectors, and click "Add custom connector".'|trans }}</li>
+              <li>{{ 'Name it (for example after your shop) and paste the address above.'|trans }}</li>
+              <li>{{ 'Click "Connect": the login page of this shop opens. Log in, choose what Claude may do, then click "Allow". That is all.'|trans }}</li>
+            </ol>
+            <p class="mintymcpserver-muted">{{ 'On Claude Team and Enterprise plans, an owner of the Claude organization adds the connector first, then each person connects their own account.'|trans }}</p>
+          </div>
+          <div class="tab-pane fade" id="mintymcpserver-oauth-code" role="tabpanel">
+            <p>{{ 'Run this command once in a terminal:'|trans }}</p>
+            <div class="mintymcpserver-copyrow">
+              <code class="mintymcpserver-code" id="mintymcpserver-oauth-command">{{ claudeCodeOAuthCommand }}</code>
+              <button type="button" class="btn btn-sm btn-outline-primary mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-oauth-command">{{ 'Copy'|trans }}</button>
+            </div>
+            <p class="mt-2">{{ 'Then type /mcp in Claude Code, pick the shop and choose "Authenticate": the login page of the shop opens in your browser.'|trans }}</p>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-outline-primary" id="mintymcpserver-oauth-test">{{ 'Check the setup'|trans }}</button>
+        <div id="mintymcpserver-oauth-test-result" class="mt-2" role="status" aria-live="polite"></div>
+
+        <p class="mintymcpserver-muted mt-3">
+          {{ 'For a script or a tool that cannot log in by itself:'|trans }}
+          <a href="{{ path('mintymcpserver_token_create') }}">{{ 'create an access key'|trans }}</a>.
+        </p>
+      </div>
+    </div>
+  {% elseif showOnboarding %}
+    <div class="card mintymcpserver-hero">
+      <div class="card-body">
+        <h2>{{ 'Connect Claude to your shop in 3 steps'|trans }}</h2>
+        <ol class="mintymcpserver-steps">
+          <li><strong>{{ 'Choose what Claude may do'|trans }}</strong> : {{ 'look only, manage the catalog, or everything your account allows.'|trans }}</li>
+          <li><strong>{{ 'Create your access key'|trans }}</strong> : {{ 'one click, it is personal and can be revoked at any time.'|trans }}</li>
+          <li><strong>{{ 'Paste it in Claude'|trans }}</strong> : {{ 'the next page explains exactly where, and checks that it works.'|trans }}</li>
+        </ol>
+        <a href="{{ path('mintymcpserver_token_create') }}" class="btn btn-primary btn-lg">{{ 'Start'|trans }}</a>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <h3 class="card-header"><i class="material-icons">fact_check</i> {{ 'Checks'|trans }}</h3>
+    <div class="card-body">
+      <ul class="mintymcpserver-checks">
+        {% for check in diagnostics %}
+          <li class="{{ check.ok ? 'mintymcpserver-check-ok' : 'mintymcpserver-check-ko' }}">
+            <i class="material-icons">{{ check.ok ? 'check_circle' : 'error' }}</i>
+            {{ check.label }}
+            {% if not check.ok %}<br><small>{{ check.fix }}</small>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-header">
+      <i class="material-icons">vpn_key</i>
+      {{ isSuperAdmin ? 'All Claude connections of this shop'|trans : 'My Claude connections'|trans }}
+    </h3>
+    <div class="card-body">
+      <p class="mintymcpserver-muted">{{ 'Each connection acts on behalf of its owner and never goes beyond their PrestaShop profile, checked on every call.'|trans }}</p>
+      {% if not oauthEnabled %}
+        <p class="mintymcpserver-muted">{{ 'MCP server URL:'|trans }} <code>{{ endpointUrl }}</code></p>
+      {% endif %}
+
+      {% if tokens is empty %}
+        <div class="alert alert-info" role="alert">
+          <p class="alert-text">
+            {{ 'No connection yet.'|trans }}
+            {% if oauthEnabled %}
+              {{ 'Paste the address above in Claude, or'|trans }}
+              <a href="{{ path('mintymcpserver_token_create') }}">{{ 'create an access key for a script'|trans }}</a>.
+            {% else %}
+              <a href="{{ path('mintymcpserver_token_create') }}">{{ 'Create an access key'|trans }}</a>
+            {% endif %}
+          </p>
+        </div>
+      {% else %}
+        {{ include('@Modules/mintymcpserver/views/templates/admin/_tokens_table.html.twig', {tokens: tokens}) }}
+      {% endif %}
+
+      {% if inactiveTokens is not empty %}
+        <details class="mintymcpserver-details">
+          <summary>{{ '%count% revoked or expired connections'|trans({'%count%': inactiveTokens|length}) }}</summary>
+          {{ include('@Modules/mintymcpserver/views/templates/admin/_tokens_table.html.twig', {tokens: inactiveTokens}) }}
+        </details>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var texts = {
+        copied: {{ 'Copied'|trans|json_encode|raw }},
+        testing: {{ 'Testing...'|trans|json_encode|raw }},
+        ok: {{ 'Ready: Claude will find the login page of this shop.'|trans|json_encode|raw }},
+        ko: {{ 'The shop does not publish its connection information correctly:'|trans|json_encode|raw }},
+        network: {{ 'The check could not reach the shop from this page (different domain or network). Try directly in Claude.'|trans|json_encode|raw }}
+      };
+      document.querySelectorAll('[data-mintymcpserver-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var source = document.getElementById(button.getAttribute('data-mintymcpserver-copy'));
+          navigator.clipboard.writeText(source.textContent.trim()).then(function () { button.textContent = texts.copied; });
+        });
+      });
+      var test = document.getElementById('mintymcpserver-oauth-test');
+      if (!test) {
+        return;
+      }
+      test.addEventListener('click', function () {
+        var result = document.getElementById('mintymcpserver-oauth-test-result');
+        var get = function (url) {
+          return fetch(url, {credentials: 'omit'}).then(function (response) {
+            if (!response.ok) { throw new Error(url + ' (HTTP ' + response.status + ')'); }
+            return response.json();
+          });
+        };
+        result.className = 'mt-2';
+        result.textContent = texts.testing;
+        get({{ resourceMetadataUrl|json_encode|raw }}).then(function (resource) {
+          if (resource.resource !== {{ endpointUrl|json_encode|raw }}) { throw new Error('resource = ' + resource.resource); }
+          return get({{ serverMetadataUrl|json_encode|raw }});
+        }).then(function (server) {
+          if (!server.authorization_endpoint || !server.token_endpoint) { throw new Error('authorization server metadata'); }
+          result.className = 'mt-2 alert alert-success';
+          result.textContent = texts.ok;
+        }).catch(function (error) {
+          result.className = 'mt-2 alert ' + (error instanceof TypeError ? 'alert-warning' : 'alert-danger');
+          result.textContent = error instanceof TypeError ? texts.network : texts.ko + ' ' + error.message;
+        });
+      });
+    })();
+  </script>
+{% endblock %}

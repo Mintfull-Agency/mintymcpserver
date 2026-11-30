@@ -1,0 +1,243 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit\Mcp;
+
+use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
+use Mintfull\MintyMcpServer\Mcp\PromptDefinition;
+use Mintfull\MintyMcpServer\Mcp\PromptProviderInterface;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Security\AccessReport;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\ExtensionRight;
+use Mintfull\MintyMcpServer\Security\RightCatalog;
+use Mintfull\MintyMcpServer\Security\RightInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class ToolRegistryTest extends TestCase
+{
+    public function testAdd_ToolBoundToACapabilityCase_StillWorks(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(self::tool('reports_read', Capability::STATS_READ, [Capability::PERSONAL_DATA_READ]));
+
+        self::assertSame([Capability::STATS_READ, Capability::PERSONAL_DATA_READ], $registry->get('reports_read')?->requiredCapabilities());
+        self::assertSame([], $registry->visibleFor(self::context([Capability::STATS_READ])));
+        self::assertCount(1, $registry->visibleFor(self::context([Capability::STATS_READ, Capability::PERSONAL_DATA_READ])));
+    }
+
+    public function testAdd_ToolBoundToADeclaredExtensionRight_IsVisibleOnlyWithThatRight(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        // The module passes its own instance: rights are compared by identifier.
+        $registry->add(self::tool('reports_update', self::right()));
+
+        self::assertSame([], $registry->visibleFor(self::context([Capability::STATS_READ])));
+        self::assertSame(['reports_update'], array_map(
+            static fn (ToolDefinition $tool): string => $tool->name,
+            $registry->visibleFor(self::context([self::right()]))
+        ));
+    }
+
+    public function testAdd_ToolBoundToAnUndeclaredExtensionRight_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('mymodule.undeclared');
+
+        (new ToolRegistry($this->catalog()))->add(self::tool('reports_update', new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'update', 'Undeclared')));
+    }
+
+    public function testAddPrompt_BoundToAnUndeclaredExtensionRight_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry($this->catalog()))->addPrompt(new PromptDefinition(
+            'reports_prompt',
+            'Reports',
+            'Reports',
+            [],
+            [new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'read', 'Undeclared')],
+            static fn (): string => 'text'
+        ));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reservedNameProvider(): iterable
+    {
+        foreach (CompactToolList::META_TOOLS as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    #[DataProvider('reservedNameProvider')]
+    public function testAdd_CompactModeName_IsRefused(string $name): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry())->add(self::tool($name, Capability::PRODUCTS_READ));
+    }
+
+    public function testAdd_NameOfABuiltInTool_IsRefused(): void
+    {
+        $registry = new ToolRegistry();
+        $registry->add(self::tool('products_search', Capability::PRODUCTS_READ));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $registry->add(self::tool('products_search', Capability::PRODUCTS_READ));
+    }
+
+    public function testReserveNamesOf_ProviderNotRegistered_KeepsItsToolAndPromptNames(): void
+    {
+        $registry = new ToolRegistry();
+        $registry->reserveNamesOf(new class () implements ToolProviderInterface, PromptProviderInterface {
+            public function getTools(): array
+            {
+                return [new ToolDefinition('pb_get_zone', 'Zone', 'Zone', [], [], Capability::CONTENT_READ, static fn (): array => [])];
+            }
+
+            public function getPrompts(): array
+            {
+                return [new PromptDefinition('pb_compose', 'Compose', 'Compose', [], [Capability::CONTENT_READ], static fn (): string => '')];
+            }
+        });
+
+        self::assertNull($registry->get('pb_get_zone'));
+        try {
+            $registry->add(self::tool('pb_get_zone', Capability::CONTENT_READ));
+            self::fail('A reserved tool name was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $registry->addPrompt(new PromptDefinition('pb_compose', 'Compose', 'Compose', [], [Capability::CONTENT_READ], static fn (): string => ''));
+    }
+
+    /**
+     * @return iterable<string, array{RightInterface}>
+     */
+    public static function readRightProvider(): iterable
+    {
+        yield 'built-in read right' => [Capability::PRODUCTS_READ];
+        yield 'module read right' => [new ExtensionRight('mymodule.reports.read', 'AdminMyModuleReports', 'read', 'Read the reports')];
+    }
+
+    #[DataProvider('readRightProvider')]
+    public function testAdd_WriteToolBoundToAReadRightOnly_IsRefused(RightInterface $right): void
+    {
+        $catalog = $this->catalog();
+        $catalog->register(new ExtensionRight('mymodule.reports.read', 'AdminMyModuleReports', 'read', 'Read the reports'), 'mymodule');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('requires no write right');
+
+        (new ToolRegistry($catalog))->add(new ToolDefinition('reports_purge', 'Purge', 'Purge', [], [], $right, static fn (): array => [], readOnly: false, destructive: true));
+    }
+
+    public function testAdd_WriteToolBoundToAModuleWriteRight_IsAccepted(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(new ToolDefinition('reports_update', 'Update', 'Update', [], [], Capability::STATS_READ, static fn (): array => [], readOnly: false, alsoRequires: [self::right()]));
+
+        self::assertNotNull($registry->get('reports_update'));
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, array<mixed>}>
+     */
+    public static function malformedSchemaProvider(): iterable
+    {
+        yield 'properties as a list' => [['month'], []];
+        yield 'schema not an array' => [['month' => 'string'], []];
+        yield 'required not in properties' => [['month' => ['type' => 'string']], ['year']];
+        yield 'required not a list' => [['month' => ['type' => 'string']], ['a' => 'month']];
+    }
+
+    /**
+     * @param array<mixed> $properties
+     * @param array<mixed> $required
+     */
+    #[DataProvider('malformedSchemaProvider')]
+    public function testAdd_MalformedInputSchema_IsRefused(array $properties, array $required): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry())->add(new ToolDefinition('reports_get', 'Get', 'Get', $properties, $required, Capability::STATS_READ, static fn (): array => []));
+    }
+
+    public function testAddPrompt_MalformedArgument_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry())->addPrompt(new PromptDefinition('reports_prompt', 'Reports', 'Reports', [['name' => 'month']], [Capability::STATS_READ], static fn (): string => 'text'));
+    }
+
+    public function testIsVisibleFor_ToolNotInTheRegistry_IsFalse(): void
+    {
+        $registry = new ToolRegistry();
+        $registry->add(self::tool('products_search', Capability::PRODUCTS_READ));
+        $context = self::context([Capability::PRODUCTS_READ]);
+
+        self::assertTrue($registry->isVisibleFor($registry->get('products_search') ?? self::fail(), $context));
+        self::assertFalse($registry->isVisibleFor(self::tool('products_search', Capability::PRODUCTS_READ), $context));
+    }
+
+    public function testAdd_HistoryTools_NeedNoRightOfTheirOwn(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(new ToolDefinition('changes_list', 'T', 'D', [], [], null, static fn (): array => []));
+        $registry->add(new ToolDefinition('change_revert', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
+        $registry->add(new ToolDefinition('changes_revert_batch', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
+
+        self::assertCount(3, $registry->visibleFor(self::context([])));
+    }
+
+    public function testAdd_OtherWriteToolWithoutRight_IsStillRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry($this->catalog()))->add(new ToolDefinition('mass_revert', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
+    }
+
+    private function catalog(): RightCatalog
+    {
+        $catalog = new RightCatalog();
+        $catalog->register(self::right(), 'mymodule');
+
+        return $catalog;
+    }
+
+    private static function right(): ExtensionRight
+    {
+        return new ExtensionRight('mymodule.reports.update', 'AdminMyModuleReports', 'update', 'Update the reports');
+    }
+
+    /**
+     * @param list<RightInterface> $alsoRequires
+     */
+    private static function tool(string $name, RightInterface $right, array $alsoRequires = []): ToolDefinition
+    {
+        return new ToolDefinition($name, 'Title', 'Description', [], [], $right, static fn (): array => [], alsoRequires: $alsoRequires);
+    }
+
+    /**
+     * @param list<RightInterface> $effective
+     */
+    private static function context(array $effective): AuthContext
+    {
+        return new AuthContext(
+            new Token(1, 1, 1, 'test', 'mcp_test', $effective, [], null, null, null, null, new \DateTimeImmutable()),
+            new \Employee(),
+            1,
+            1,
+            new AccessReport($effective, []),
+            '127.0.0.1'
+        );
+    }
+}

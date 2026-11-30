@@ -1,0 +1,82 @@
+{# Connections and access keys of the Connections page; expects tokens, isSuperAdmin and csrfId. #}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+<div class="table-responsive">
+  <table class="table mintymcpserver-tokens">
+    <thead>
+      <tr>
+        <th>{{ 'Name'|trans }}</th>
+        {% if isSuperAdmin %}<th>{{ 'Employee'|trans }}</th>{% endif %}
+        <th>{{ 'Rights'|trans }}</th>
+        <th>{{ 'Expires'|trans }}</th>
+        <th>{{ 'Last used'|trans }}</th>
+        <th>{{ 'Status'|trans }}</th>
+        <th class="text-right">{{ 'Actions'|trans }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for token in tokens %}
+        <tr>
+          <td>
+            <strong>{{ token.name }}</strong><br>
+            {% if token.oauth %}
+              <span class="badge badge-info">{{ 'Connected by login'|trans }}</span>
+            {% else %}
+              <span class="badge badge-secondary">{{ 'Access key'|trans }}</span>
+              <code class="mintymcpserver-muted">{{ token.prefix }}…</code>
+            {% endif %}
+            <br><span class="mintymcpserver-muted">{{ 'Created on %date%'|trans({'%date%': token.createdAt}) }}</span>
+            {% if token.allowedIps is not empty %}
+              <br><span class="mintymcpserver-muted">{{ 'IP restricted:'|trans }} {{ token.allowedIps|join(', ') }}</span>
+            {% endif %}
+          </td>
+          {% if isSuperAdmin %}<td>{{ token.employee }}</td>{% endif %}
+          <td class="mintymcpserver-rights">
+            {% if token.rights.preset %}
+              <strong>{{ token.rights.preset }}</strong>
+            {% else %}
+              <ul class="mintymcpserver-rights-summary">
+                {% for group in token.rights.groups %}
+                  <li>{{ '%group%: %permissions%'|trans({'%group%': group.label, '%permissions%': group.permissions|join(', ')}) }}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+            {% if token.scopes is not empty %}
+              <details class="mintymcpserver-details-inline">
+                <summary>{{ 'Show the %count% rights'|trans({'%count%': token.rights.count}) }}</summary>
+                <ul class="mintymcpserver-scopes">
+                  {% for scope in token.scopes %}<li>{{ scope }}</li>{% endfor %}
+                </ul>
+              </details>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">{{ token.expiresAt ?: 'Never'|trans }}</td>
+          <td>
+            {% if token.lastUsedAt %}
+              <span class="text-nowrap">{{ token.lastUsedAt }}</span><br><span class="mintymcpserver-muted">{{ token.lastUsedIp }}</span>
+            {% else %}
+              <span class="mintymcpserver-muted">{{ 'Never used'|trans }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if token.status == 'active' %}
+              <span class="badge badge-success">{{ 'Active'|trans }}</span>
+            {% elseif token.status == 'expired' %}
+              <span class="badge badge-warning">{{ 'Expired'|trans }}</span>
+            {% else %}
+              <span class="badge badge-danger">{{ 'Revoked'|trans }}</span>
+            {% endif %}
+          </td>
+          <td class="text-right">
+            {% if token.status != 'revoked' %}
+              <form method="post" action="{{ path('mintymcpserver_token_revoke', {'tokenId': token.id}) }}"
+                    onsubmit="return confirm('{{ 'Revoke this access? Claude will lose it immediately.'|trans|e('js') }}');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">{{ 'Revoke'|trans }}</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

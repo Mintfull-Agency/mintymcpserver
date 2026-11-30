@@ -1,0 +1,2027 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="modules/mintymcpserver" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="e30c280fadcce86824536c86a786bfb5" approved="yes">
+        <source>"%name%" is revoked: it stops working at once.</source>
+        <target state="final">« %name% » est révoquée : elle ne fonctionne plus, dès maintenant.</target>
+      </trans-unit>
+      <trans-unit id="2d49a62f6d79abacefba263fee1ba808" approved="yes">
+        <source>%checked% of %total% rights ticked</source>
+        <target state="final">%checked% droits cochés sur %total%</target>
+      </trans-unit>
+      <trans-unit id="9762a2bc6d5960417559afce09df79bc" approved="yes">
+        <source>%count% objects of this change are no longer in the history (newer versions replaced them).</source>
+        <target state="final">%count% objets de cette modification ne sont plus dans l'historique (des versions plus récentes les ont remplacés).</target>
+      </trans-unit>
+      <trans-unit id="4b46e6a49e282ead8e610ae8ec7ed696" approved="yes">
+        <source>%count% photos are already waiting: have them attached, or delete some, before dropping more.</source>
+        <target state="final">%count% photos attendent déjà : faites-les rattacher, ou supprimez-en, avant d'en déposer d'autres.</target>
+      </trans-unit>
+      <trans-unit id="c172138edfe268b322e5cb8544b69e32" approved="yes">
+        <source>%count% revoked or expired connections</source>
+        <target state="final">%count% connexions révoquées ou expirées</target>
+      </trans-unit>
+      <trans-unit id="07cb9ba73f123c3615cdb2f68b3b3042" approved="yes">
+        <source>%days% days</source>
+        <target state="final">%days% jours</target>
+      </trans-unit>
+      <trans-unit id="1aabe309ea4727d9bb1edfe9436fb58f" approved="yes">
+        <source>%field% changed again since</source>
+        <target state="final">%field% a encore changé depuis</target>
+      </trans-unit>
+      <trans-unit id="e931f2d80cc20b5857e45e14a1478539" approved="yes">
+        <source>%field% is used by another object since: it would be there twice</source>
+        <target state="final">%field% est utilisé par un autre objet depuis : il serait en double</target>
+      </trans-unit>
+      <trans-unit id="960742c372839fb614ea3f379da99404" approved="yes">
+        <source>%field%: items deleted since this change: %ids%</source>
+        <target state="final">%field% : éléments supprimés depuis cette modification : %ids%</target>
+      </trans-unit>
+      <trans-unit id="f0e6c1a74051c9d8a2104f23612ca7a8" approved="yes">
+        <source>%group%: %permissions%</source>
+        <target state="final">%group% : %permissions%</target>
+      </trans-unit>
+      <trans-unit id="660b21665b80739d7cd17caed05aa53b" approved="yes">
+        <source>%hours% h</source>
+        <target state="final">%hours% h</target>
+      </trans-unit>
+      <trans-unit id="faae79cfcd7b9e1f1b5bde36033c061d" approved="yes">
+        <source>%minutes% minutes</source>
+        <target state="final">%minutes% minutes</target>
+      </trans-unit>
+      <trans-unit id="c92d49e4722bb97d08fe6059c822757e" approved="yes">
+        <source>%width% × %height% px · %size% KB</source>
+        <target state="final">%width% × %height% px · %size% Ko</target>
+      </trans-unit>
+      <trans-unit id="c8bb7280b88f4f21ae3b9e517bbf4114" approved="yes">
+        <source>A footer link block that listed it was changed since</source>
+        <target state="final">Un bloc de liens du pied de page qui le listait a été modifié depuis</target>
+      </trans-unit>
+      <trans-unit id="66e69fc1efd84a4114e5afec081edd35" approved="yes">
+        <source>A pack that takes its quantity from its products has no stock of its own to move back</source>
+        <target state="final">Un pack dont la quantité vient de ses produits n'a pas de stock propre à remettre</target>
+      </trans-unit>
+      <trans-unit id="9af55d71304759ee1c7ad9b28fa24bcd" approved="yes">
+        <source>A photo dropped twice, or already on the product, is not added again.</source>
+        <target state="final">Une photo déposée deux fois, ou déjà présente sur le produit, n'est pas ajoutée une seconde fois.</target>
+      </trans-unit>
+      <trans-unit id="23933f8f1beb46bcd95b4465c66097b3" approved="yes">
+        <source>A photo the product already shows is never added twice. The photos are resized and compressed for the shop.</source>
+        <target state="final">Une photo déjà présente sur le produit n'est jamais ajoutée deux fois. Les photos sont redimensionnées et compressées pour la boutique.</target>
+      </trans-unit>
+      <trans-unit id="d2c92be6a8d42193b54790d0bd92e41a" approved="yes">
+        <source>A super administrator allows rights in the Settings tab, and your profile needs the matching permissions.</source>
+        <target state="final">Un super administrateur autorise des droits dans l'onglet Réglages, et votre profil doit avoir les permissions correspondantes.</target>
+      </trans-unit>
+      <trans-unit id="600139ba4b81122f4c17c5c1ae64254a" approved="yes">
+        <source>A super administrator switches it on in the Settings tab.</source>
+        <target state="final">Un super administrateur l'active dans l'onglet Réglages.</target>
+      </trans-unit>
+      <trans-unit id="0a5e3c60bf15b87632236b1daf399b52" approved="yes">
+        <source>A test e-mail was sent less than a minute ago. Wait a minute, then try again.</source>
+        <target state="final">Un e-mail de test est parti il y a moins d'une minute. Attendez une minute, puis réessayez.</target>
+      </trans-unit>
+      <trans-unit id="fb69f7eaecbed169c405231ef3405be4" approved="yes">
+        <source>A value, or the whole change, is too large to be kept</source>
+        <target state="final">Une valeur, ou la modification entière, est trop grande pour être gardée</target>
+      </trans-unit>
+      <trans-unit id="d1d2b141462f1196a2074f5dc43df36e" approved="yes">
+        <source>Access "%name%" created with %count% rights (show them)</source>
+        <target state="final">Accès « %name% » créé avec %count% droits (les afficher)</target>
+      </trans-unit>
+      <trans-unit id="9c050ab7cd0b9420d08f33afc114e2fb" approved="yes">
+        <source>Access created</source>
+        <target state="final">Accès créé</target>
+      </trans-unit>
+      <trans-unit id="47b84fd1609df93c987377c912e3baf1" approved="yes">
+        <source>Access key</source>
+        <target state="final">Clé d'accès</target>
+      </trans-unit>
+      <trans-unit id="0c6d6e0f48ad85e0360fd7a8b4c6052c" approved="yes">
+        <source>Access key (header "Authorization: Bearer ...")</source>
+        <target state="final">Clé d'accès (en-tête « Authorization: Bearer ... »)</target>
+      </trans-unit>
+      <trans-unit id="06df33001c1d7187fdd81ea1f5b277aa" approved="yes">
+        <source>Actions</source>
+        <target state="final">Actions</target>
+      </trans-unit>
+      <trans-unit id="4d3d769b812b6faa6b76e1a8abaece2d" approved="yes">
+        <source>Active</source>
+        <target state="final">Active</target>
+      </trans-unit>
+      <trans-unit id="75904cf055527a97739601e0f5ff7e51" approved="yes">
+        <source>Add it</source>
+        <target state="final">L'ajouter</target>
+      </trans-unit>
+      <trans-unit id="67e0b5b9a29badf455d41ac5c09bea2a" approved="yes">
+        <source>Added to other shops since it was created</source>
+        <target state="final">Ajouté à d'autres boutiques depuis sa création</target>
+      </trans-unit>
+      <trans-unit id="fdb2b7d18d998b51ba3a3c0319e81291" approved="yes">
+        <source>Adding or deleting photos needs the permission to edit products (Catalog &gt; Products) in your employee profile.</source>
+        <target state="final">Ajouter ou supprimer des photos demande le droit de modifier les produits (Catalogue &gt; Produits) dans votre profil employé.</target>
+      </trans-unit>
+      <trans-unit id="dd7bf230fde8d4836917806aff6a6b27" approved="yes">
+        <source>Address</source>
+        <target state="final">Adresse</target>
+      </trans-unit>
+      <trans-unit id="43abd98b6dfbe591fd9d02764b1f7ba0" approved="yes">
+        <source>Address to paste in Claude</source>
+        <target state="final">Adresse à coller dans Claude</target>
+      </trans-unit>
+      <trans-unit id="ee2d3754b6e7f57898d9d8670f78ae71" approved="yes">
+        <source>Advanced options</source>
+        <target state="final">Options avancées</target>
+      </trans-unit>
+      <trans-unit id="8afca4412c1b57b186e18cd91f9a585f" approved="yes">
+        <source>After the password, a 6-digit code sent by e-mail: a stolen password is not enough.</source>
+        <target state="final">Après le mot de passe, un code à 6 chiffres arrive par e-mail : un mot de passe volé ne suffit pas.</target>
+      </trans-unit>
+      <trans-unit id="783e44ed7883a7c4990ad671a38f04e8" approved="yes">
+        <source>After the undo</source>
+        <target state="final">Après l'annulation</target>
+      </trans-unit>
+      <trans-unit id="b1c94ca2fbc3e78fc30069c8d0f01680" approved="yes">
+        <source>All</source>
+        <target state="final">Tous</target>
+      </trans-unit>
+      <trans-unit id="cb5128f245105724854dd70de6d62e86" approved="yes">
+        <source>All Claude connections of this shop</source>
+        <target state="final">Toutes les connexions Claude de cette boutique</target>
+      </trans-unit>
+      <trans-unit id="1cc9e7afb2daa9383ddbb2c6873b2c54" approved="yes">
+        <source>All MCP tokens and the audit log will be deleted. Continue?</source>
+        <target state="final">Toutes les connexions, les clés d'accès et le journal d'audit seront supprimés. Continuer ?</target>
+      </trans-unit>
+      <trans-unit id="2d5c95603ef52c92e2acedacf145362c" approved="yes">
+        <source>All rights</source>
+        <target state="final">Tous les droits</target>
+      </trans-unit>
+      <trans-unit id="334535ad744cd95dad4eaf635778a271" approved="yes">
+        <source>Allowed IP addresses (optional)</source>
+        <target state="final">Adresses IP autorisées (facultatif)</target>
+      </trans-unit>
+      <trans-unit id="aa69d418f1fbe271d0ca6914f23f5506" approved="yes">
+        <source>Already deleted since: nothing to do</source>
+        <target state="final">Déjà supprimé depuis : rien à faire</target>
+      </trans-unit>
+      <trans-unit id="d650e997cee8bbc8365e83a9da3558ea" approved="yes">
+        <source>Already dropped, as "%name%".</source>
+        <target state="final">Déjà déposée, sous le nom « %name% ».</target>
+      </trans-unit>
+      <trans-unit id="099bdb09544d46cd6929a3d73ce94e7f" approved="yes">
+        <source>Already undone</source>
+        <target state="final">Déjà annulée</target>
+      </trans-unit>
+      <trans-unit id="bf06ab4c751eb9f33b66bdd145669e20" approved="yes">
+        <source>Always open</source>
+        <target state="final">Toujours ouverte</target>
+      </trans-unit>
+      <trans-unit id="e3c9e68e6a9292d269933269a1d56952" approved="yes">
+        <source>An object with this id exists again</source>
+        <target state="final">Un objet avec cet identifiant existe de nouveau</target>
+      </trans-unit>
+      <trans-unit id="90af509e60061c6a1412190ec8b69e56" approved="yes">
+        <source>Another application</source>
+        <target state="final">Une autre application</target>
+      </trans-unit>
+      <trans-unit id="311d1e48f9c0ec1ac0deb98d3366c02f" approved="yes">
+        <source>Applications allowed to connect (all shops)</source>
+        <target state="final">Applications autorisées à se connecter (toutes les boutiques)</target>
+      </trans-unit>
+      <trans-unit id="d637f66d25c9ff757bed6f168c73856e" approved="yes">
+        <source>Arguments</source>
+        <target state="final">Arguments</target>
+      </trans-unit>
+      <trans-unit id="3277c79089fb091f79ec7847daa93462" approved="yes">
+        <source>Ask a super administrator to open it.</source>
+        <target state="final">Demandez à un super administrateur de l'ouvrir.</target>
+      </trans-unit>
+      <trans-unit id="286f9a28cc9b968d052d2160c5acd845" approved="yes">
+        <source>Asks the shop, with this key, exactly what Claude will ask.</source>
+        <target state="final">Pose à la boutique, avec cette clé, exactement la question que Claude posera.</target>
+      </trans-unit>
+      <trans-unit id="f2bbdf9f72c085adc4d0404e370f0f4c" approved="yes">
+        <source>Attribute</source>
+        <target state="final">Attribut</target>
+      </trans-unit>
+      <trans-unit id="1cf8701415bd6858914ef6798b40ac59" approved="yes">
+        <source>Attribute value</source>
+        <target state="final">Valeur d'attribut</target>
+      </trans-unit>
+      <trans-unit id="9a0fd8208acdc142faf1e8499e5086ce" approved="yes">
+        <source>Audit log</source>
+        <target state="final">Journal d'audit</target>
+      </trans-unit>
+      <trans-unit id="0733dcde7fd8beda69724e9beb2d5c51" approved="yes">
+        <source>Audit log retention (days, all shops)</source>
+        <target state="final">Conservation du journal (jours, toutes boutiques)</target>
+      </trans-unit>
+      <trans-unit id="b28aaa7d2f8c959ac0a42ec3859a39b4" approved="yes">
+        <source>Back office</source>
+        <target state="final">Back-office</target>
+      </trans-unit>
+      <trans-unit id="eb73281577d074f1e32d4c6642390772" approved="yes">
+        <source>Back to the history</source>
+        <target state="final">Retour à l'historique</target>
+      </trans-unit>
+      <trans-unit id="bba9d7caa98265eca401cf8aaca8f00e" approved="yes">
+        <source>Being undone, or an undo of it stopped</source>
+        <target state="final">En cours d'annulation, ou une annulation s'est arrêtée</target>
+      </trans-unit>
+      <trans-unit id="1ec26241efcaec350b84481f0edc496d" approved="yes">
+        <source>Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, Claude then finds every product without a doubt.</source>
+        <target state="final">Idéal : un dossier par produit, nommé d'après sa référence ou son EAN comme dans le back-office, un sous-dossier par déclinaison (teinte, taille), et des photos numérotées 01, 02… dans leur ordre. Quels que soient les noms des fichiers, Claude retrouve alors chaque produit sans hésitation.</target>
+      </trans-unit>
+      <trans-unit id="1be6f9eb563f3bf85c78b4219bf09de9" approved="yes">
+        <source>Brand</source>
+        <target state="final">Marque</target>
+      </trans-unit>
+      <trans-unit id="02773eacdce1b5df05aafad5107c734e" approved="yes">
+        <source>Brand, range and product names kept as they are, one per line.</source>
+        <target state="final">Noms de marque, de gamme et de produit gardés tels quels, un par ligne.</target>
+      </trans-unit>
+      <trans-unit id="ac37b115bc4e914c9ab63bd4a1c1746a" approved="yes">
+        <source>CMS category</source>
+        <target state="final">Catégorie CMS</target>
+      </trans-unit>
+      <trans-unit id="622f3c75de9f3481ffc58c1f292c1c2b" approved="yes">
+        <source>CMS page</source>
+        <target state="final">Page CMS</target>
+      </trans-unit>
+      <trans-unit id="ea4788705e6873b424c65e91c2846b19" approved="yes">
+        <source>Cancel</source>
+        <target state="final">Annuler</target>
+      </trans-unit>
+      <trans-unit id="ccdccc5067d7a6f3eb32bbd662061fdc" approved="yes">
+        <source>Cancel orders</source>
+        <target state="final">Annuler des commandes</target>
+      </trans-unit>
+      <trans-unit id="48bc4d0ad8c02bb7d116b43d907570e2" approved="yes">
+        <source>Cart rule</source>
+        <target state="final">Bon de réduction</target>
+      </trans-unit>
+      <trans-unit id="39aa7fe259ce8fd17b55c6e5fcdfbba0" approved="yes">
+        <source>Cart rule conditions on it were removed with it</source>
+        <target state="final">Les conditions de bons de réduction qui le visaient ont été effacées avec lui</target>
+      </trans-unit>
+      <trans-unit id="ddba569c6307c3020f3ed965c4e4bd16" approved="yes">
+        <source>Carts not yet ordered that used this address do not get it back</source>
+        <target state="final">Les paniers pas encore commandés qui utilisaient cette adresse ne la retrouvent pas</target>
+      </trans-unit>
+      <trans-unit id="e1a775c4e5e46e7b89d74fda416e87ec" approved="yes">
+        <source>Catalog price rule</source>
+        <target state="final">Règle de prix catalogue</target>
+      </trans-unit>
+      <trans-unit id="af1b98adf7f686b84cd0b443e022b7a0" approved="yes">
+        <source>Categories</source>
+        <target state="final">Catégories</target>
+      </trans-unit>
+      <trans-unit id="3adbdb3ac060038aa0e6e6c138ef9873" approved="yes">
+        <source>Category</source>
+        <target state="final">Catégorie</target>
+      </trans-unit>
+      <trans-unit id="fa6e3f2505819f366140ba6ccc972b7e" approved="yes">
+        <source>Change %id%</source>
+        <target state="final">Modification %id%</target>
+      </trans-unit>
+      <trans-unit id="b16aab2bf6e0375ec1159ad63bce1d57" approved="yes">
+        <source>Change %id% is undone.</source>
+        <target state="final">La modification %id% est annulée.</target>
+      </trans-unit>
+      <trans-unit id="26607956477bca3bae88542268f6ff7f" approved="yes">
+        <source>Change %id% is undone. The undo is change %undo%: undo it to put the values back.</source>
+        <target state="final">La modification %id% est annulée. L'annulation est la modification %undo% : annulez-la pour remettre les valeurs.</target>
+      </trans-unit>
+      <trans-unit id="fe9f0df7d958378704298ae73f9a063b" approved="yes">
+        <source>Change page layouts</source>
+        <target state="final">Modifier les mises en page</target>
+      </trans-unit>
+      <trans-unit id="57b4549fa051982a1914d911438305bf" approved="yes">
+        <source>Change stock quantities</source>
+        <target state="final">Modifier les quantités en stock</target>
+      </trans-unit>
+      <trans-unit id="714e6dd88e042fbc190b63312961abc9" approved="yes">
+        <source>Change the order of the photos of a product, or its main photo.</source>
+        <target state="final">Changer l'ordre des photos d'un produit, ou sa photo principale.</target>
+      </trans-unit>
+      <trans-unit id="6816a305a98b2e362cffcb8590a97d41" approved="yes">
+        <source>Changed by a later change: undo it first</source>
+        <target state="final">Modifié par une modification plus récente : annulez-la d'abord</target>
+      </trans-unit>
+      <trans-unit id="19df5d7e1db1c209528e59ed5499da5e" approved="yes">
+        <source>Changing the translation guidelines needs the permission to edit translations (International &gt; Translations) in your employee profile.</source>
+        <target state="final">Modifier les consignes de traduction demande le droit de modifier les traductions (International &gt; Traductions) dans votre profil employé.</target>
+      </trans-unit>
+      <trans-unit id="e191d4654f59144beae48dddd631d0c8" approved="yes">
+        <source>Check the connection</source>
+        <target state="final">Vérifier la connexion</target>
+      </trans-unit>
+      <trans-unit id="2c80a559ef2ebaf1a28c6a25b74d6aeb" approved="yes">
+        <source>Check the setup</source>
+        <target state="final">Vérifier la configuration</target>
+      </trans-unit>
+      <trans-unit id="f55150101d7e06e78cb9994ebea0a379" approved="yes">
+        <source>Checks</source>
+        <target state="final">Vérifications</target>
+      </trans-unit>
+      <trans-unit id="80607a910044459050ff45b84684fddc" approved="yes">
+        <source>Choose a whole folder</source>
+        <target state="final">Choisir un dossier entier</target>
+      </trans-unit>
+      <trans-unit id="fceb0fa8f84e47faab43910473972d82" approved="yes">
+        <source>Choose how long the login page stays open.</source>
+        <target state="final">Choisissez combien de temps la page de connexion reste ouverte.</target>
+      </trans-unit>
+      <trans-unit id="2474b833a25e6096901c7f36be6ae9bf" approved="yes">
+        <source>Choose precisely</source>
+        <target state="final">Choisir précisément</target>
+      </trans-unit>
+      <trans-unit id="5958f1f99fe6097b1efe5be86a8293f1" approved="yes">
+        <source>Choose what Claude may do</source>
+        <target state="final">Choisissez ce que Claude peut faire</target>
+      </trans-unit>
+      <trans-unit id="2c796c8243a6fd368a30bdb4a4f5fd88" approved="yes">
+        <source>Claude (web, desktop, mobile)</source>
+        <target state="final">Claude (web, ordinateur, mobile)</target>
+      </trans-unit>
+      <trans-unit id="935e6410e6f85be14f297c8829b9b008" approved="yes">
+        <source>Claude Code and other apps installed on the employee's computer</source>
+        <target state="final">Claude Code et les autres applications installées sur l'ordinateur de l'employé</target>
+      </trans-unit>
+      <trans-unit id="5af10e8f5b16179d87bfabb0ff025d7d" approved="yes">
+        <source>Claude can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.</source>
+        <target state="final">Claude peut consulter les produits, les clients (sans données personnelles), les commandes, les bons de réduction, les chiffres de vente et le contenu du site. Il ne peut rien modifier.</target>
+      </trans-unit>
+      <trans-unit id="6b860d678d964918bb67297840d29ef7" approved="yes">
+        <source>Claude gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.</source>
+        <target state="final">Claude reçoit quatre outils et cherche celui dont il a besoin : plus léger, et indispensable pour les clients qui limitent le nombre d'outils.</target>
+      </trans-unit>
+      <trans-unit id="e72ff4214fd1070fc8363a6fb0055601" approved="yes">
+        <source>Claude is switched off on this shop: every connection is refused until it is switched on in the settings.</source>
+        <target state="final">Claude est désactivé sur cette boutique : toutes les connexions sont refusées tant qu'il n'est pas activé dans les réglages.</target>
+      </trans-unit>
+      <trans-unit id="07b3ddb63166313ed4b390f43c687d0a" approved="yes">
+        <source>Claude never gets more than your own PrestaShop account: rights you do not have are left out automatically.</source>
+        <target state="final">Claude n'a jamais plus de droits que votre propre compte PrestaShop : ceux que vous n'avez pas sont retirés automatiquement.</target>
+      </trans-unit>
+      <trans-unit id="32181afa5433c4f8ee0297afe89893d7" approved="yes">
+        <source>Claude of %firstname%</source>
+        <target state="final">Claude de %firstname%</target>
+      </trans-unit>
+      <trans-unit id="cc97324e4c2894764c3174edcc4f3160" approved="yes">
+        <source>Claude on this shop</source>
+        <target state="final">Claude sur cette boutique</target>
+      </trans-unit>
+      <trans-unit id="f6f4ed69c92957b0ec9d47b107df1939" approved="yes">
+        <source>Claude reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.</source>
+        <target state="final">Claude lit ces consignes avant de traduire ou de rédiger des fiches produits, des catégories, des pages CMS ou des contenus PrettyBlocks, et les suit à la lettre.</target>
+      </trans-unit>
+      <trans-unit id="07eadb0a9d859b2858646c487d22cee2" approved="yes">
+        <source>Claude: website, desktop and mobile apps (claude.ai)</source>
+        <target state="final">Claude : site, application de bureau et application mobile (claude.ai)</target>
+      </trans-unit>
+      <trans-unit id="d10e173a479d8c471e5b17edd39b54fc" approved="yes">
+        <source>Clear the cache</source>
+        <target state="final">Vider le cache</target>
+      </trans-unit>
+      <trans-unit id="86548d62acbdc8e28d9830b4dc8e0322" approved="yes">
+        <source>Click "Connect": the login page of this shop opens. Log in, choose what Claude may do, then click "Allow". That is all.</source>
+        <target state="final">Cliquez sur « Se connecter » : la page de connexion de la boutique s'ouvre. Connectez-vous, choisissez ce que Claude peut faire, puis cliquez sur « Autoriser ». C'est tout.</target>
+      </trans-unit>
+      <trans-unit id="d3d2e617335f08df83599665eef8a418" approved="yes">
+        <source>Close</source>
+        <target state="final">Fermer</target>
+      </trans-unit>
+      <trans-unit id="a4b04013b1945eb9d1fd897d3bd8d258" approved="yes">
+        <source>Close it now</source>
+        <target state="final">La fermer maintenant</target>
+      </trans-unit>
+      <trans-unit id="03f4a47830f97377a35321051685071e" approved="yes">
+        <source>Closed</source>
+        <target state="final">Fermée</target>
+      </trans-unit>
+      <trans-unit id="6fa3a4f59aeb447adddf6f751ac32b47" approved="yes">
+        <source>Closed, it answers like an unknown page. Open it just before connecting Claude: connections already made keep working.</source>
+        <target state="final">Fermée, elle répond comme une page inconnue. Ouvrez-la juste avant de connecter Claude : les connexions déjà faites continuent de fonctionner.</target>
+      </trans-unit>
+      <trans-unit id="47ac923d219501859fb68fed8c8db77b" approved="yes">
+        <source>Combination</source>
+        <target state="final">Déclinaison</target>
+      </trans-unit>
+      <trans-unit id="05056c88b61208a512cf2261e13e6cd9" approved="yes">
+        <source>Comma or line separated addresses or CIDR ranges. Leave empty to accept any address.</source>
+        <target state="final">Adresses ou plages CIDR séparées par des virgules ou des retours à la ligne. Laisser vide pour accepter toutes les adresses.</target>
+      </trans-unit>
+      <trans-unit id="7ff90bbf0d925a6213a210e9e6c40a2e" approved="yes">
+        <source>Compact list of tools</source>
+        <target state="final">Liste compacte des outils</target>
+      </trans-unit>
+      <trans-unit id="8b9d3c6ee502ad5f704a7f5205be7cfe" approved="yes">
+        <source>Concerned a customer deleted since: removed from the history (GDPR)</source>
+        <target state="final">Concernait un client supprimé depuis : retiré de l'historique (RGPD)</target>
+      </trans-unit>
+      <trans-unit id="35688940fcdbd0352a0a2eb61b9e78a5" approved="yes">
+        <source>Connect Claude</source>
+        <target state="final">Connecter Claude</target>
+      </trans-unit>
+      <trans-unit id="195a09403ef11b63f0076d71cd6997ca" approved="yes">
+        <source>Connect Claude in one minute</source>
+        <target state="final">Connecter Claude en une minute</target>
+      </trans-unit>
+      <trans-unit id="62e0fbe1e084c08d1cc34311615e5c25" approved="yes">
+        <source>Connect Claude to your shop in 3 steps</source>
+        <target state="final">Connectez Claude à votre boutique en 3 étapes</target>
+      </trans-unit>
+      <trans-unit id="0409d2cd1041ff2346c1260e6cb16bbd" approved="yes">
+        <source>Connect Claude to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.</source>
+        <target state="final">Connectez Claude à votre boutique avec votre compte du back-office (OAuth) ou des clés personnelles, sans jamais dépasser les droits de l'employé.</target>
+      </trans-unit>
+      <trans-unit id="b9b1ac4d13d3a469338309033a91009a" approved="yes">
+        <source>Connected by login</source>
+        <target state="final">Connexion</target>
+      </trans-unit>
+      <trans-unit id="c2cc7082a89c1ad6631a2f66af5f00c0" approved="yes">
+        <source>Connection</source>
+        <target state="final">Connexion</target>
+      </trans-unit>
+      <trans-unit id="98a2bc79c11d0cbb19f99b2b8c70e6e3" approved="yes">
+        <source>Connections</source>
+        <target state="final">Connexions</target>
+      </trans-unit>
+      <trans-unit id="1c6d426a474fe1c8c10091d6011dbd4c" approved="yes">
+        <source>Connections already made keep their rights: to give one more, revoke it and connect Claude again.</source>
+        <target state="final">Les connexions déjà faites gardent leurs droits : pour en donner plus à l'une d'elles, révoquez-la et reconnectez Claude.</target>
+      </trans-unit>
+      <trans-unit id="34ad1034f2db8afca2ffb685d0d3738f" approved="yes">
+        <source>Contains a deletion that cannot be undone: %objects%</source>
+        <target state="final">Contient une suppression qui ne peut pas être annulée : %objects%</target>
+      </trans-unit>
+      <trans-unit id="d4817cfe85cb12fb5ba4febdf9a184c6" approved="yes">
+        <source>Contains a deletion, which cannot be undone</source>
+        <target state="final">Contient une suppression, qui ne peut pas être annulée</target>
+      </trans-unit>
+      <trans-unit id="a588b1abc58b8b758c4b34b69b9e10bb" approved="yes">
+        <source>Copied</source>
+        <target state="final">Copié</target>
+      </trans-unit>
+      <trans-unit id="5fb63579fc981698f97d55bfecb213ea" approved="yes">
+        <source>Copy</source>
+        <target state="final">Copier</target>
+      </trans-unit>
+      <trans-unit id="7677bcd2738d37192064ecd5ddc67be7" approved="yes">
+        <source>Create CMS pages and categories</source>
+        <target state="final">Créer des pages et catégories CMS</target>
+      </trans-unit>
+      <trans-unit id="b049d497f0e25dc59afccd4ea770b8d8" approved="yes">
+        <source>Create an access key</source>
+        <target state="final">Créer une clé d'accès</target>
+      </trans-unit>
+      <trans-unit id="4b4b2cc9b8c7034d4275f45c52305560" approved="yes">
+        <source>Create attributes and their values</source>
+        <target state="final">Créer des attributs et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="84bf4bbb3f9685e7d8cd8660dd5da3f2" approved="yes">
+        <source>Create brands</source>
+        <target state="final">Créer des marques</target>
+      </trans-unit>
+      <trans-unit id="08effd8e58c99b936c45d63c578f74cd" approved="yes">
+        <source>Create cart rules</source>
+        <target state="final">Créer des bons de réduction</target>
+      </trans-unit>
+      <trans-unit id="272aea22b3faba62a82e6418dae0f7d0" approved="yes">
+        <source>Create catalog price rules</source>
+        <target state="final">Créer des règles de prix catalogue</target>
+      </trans-unit>
+      <trans-unit id="69fb0dc6d1b8d1e9dc53f84fda46a72f" approved="yes">
+        <source>Create categories</source>
+        <target state="final">Créer des catégories</target>
+      </trans-unit>
+      <trans-unit id="1b18aef2eac04f11fdbdaf812b53bf1c" approved="yes">
+        <source>Create customer addresses</source>
+        <target state="final">Créer des adresses clients</target>
+      </trans-unit>
+      <trans-unit id="9f424bf7b7ffcfa64132d351a6af17ea" approved="yes">
+        <source>Create customers</source>
+        <target state="final">Créer des clients</target>
+      </trans-unit>
+      <trans-unit id="ac2a85bd21e6daca146943fb1a8e60eb" approved="yes">
+        <source>Create my access</source>
+        <target state="final">Créer mon accès</target>
+      </trans-unit>
+      <trans-unit id="894952b9c151e2d223ed2c75b06a1d45" approved="yes">
+        <source>Create order and return statuses</source>
+        <target state="final">Créer des statuts de commande et de retour</target>
+      </trans-unit>
+      <trans-unit id="61464a16a2f693a427aaf095590dda56" approved="yes">
+        <source>Create orders</source>
+        <target state="final">Créer des commandes</target>
+      </trans-unit>
+      <trans-unit id="dcc48d89fb1396bfa74ddc5fcefc7ebc" approved="yes">
+        <source>Create product features and values</source>
+        <target state="final">Créer des caractéristiques produit et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="e67570b749b341140a0e22d03c7aeda1" approved="yes">
+        <source>Create products</source>
+        <target state="final">Créer des produits</target>
+      </trans-unit>
+      <trans-unit id="acd683bb42038dbd955bb79a9800e532" approved="yes">
+        <source>Create suppliers</source>
+        <target state="final">Créer des fournisseurs</target>
+      </trans-unit>
+      <trans-unit id="a6d70ec0d948d9653a763f47c5b12919" approved="yes">
+        <source>Create tax rules</source>
+        <target state="final">Créer des règles de taxes</target>
+      </trans-unit>
+      <trans-unit id="4041f10f3ecedd84a2e2a198dbe77f49" approved="yes">
+        <source>Create your access key</source>
+        <target state="final">Créez votre clé d'accès</target>
+      </trans-unit>
+      <trans-unit id="685098dca883516f44f67ffd90e7b253" approved="yes">
+        <source>Created a customer account: never removed by an undo</source>
+        <target state="final">A créé un compte client : jamais supprimé par une annulation</target>
+      </trans-unit>
+      <trans-unit id="6d29e21d8273ba76fd5073c5f64b945a" approved="yes">
+        <source>Created by this change: it is deleted</source>
+        <target state="final">Créé par cette modification : il est supprimé</target>
+      </trans-unit>
+      <trans-unit id="eeaa26576f85c50b1b3e4672da691d42" approved="yes">
+        <source>Created on %date%</source>
+        <target state="final">Créée le %date%</target>
+      </trans-unit>
+      <trans-unit id="ce26601dac0dea138b7295f02b7620a7" approved="yes">
+        <source>Customer</source>
+        <target state="final">Client</target>
+      </trans-unit>
+      <trans-unit id="e6d0e1c8fc6a4fcf47869df87e04cd88" approved="yes">
+        <source>Customers</source>
+        <target state="final">Clients</target>
+      </trans-unit>
+      <trans-unit id="44749712dbec183e983dcd78a7736c41" approved="yes">
+        <source>Date</source>
+        <target state="final">Date</target>
+      </trans-unit>
+      <trans-unit id="f2a6c498fb90ee345d997f888fce3b18" approved="yes">
+        <source>Delete</source>
+        <target state="final">Supprimer</target>
+      </trans-unit>
+      <trans-unit id="8209b27ceec5334f0a9a998f5e0c902a" approved="yes">
+        <source>Delete CMS pages and categories</source>
+        <target state="final">Supprimer des pages et catégories CMS</target>
+      </trans-unit>
+      <trans-unit id="5d01dbd43a67dadfe598bbde63a249d8" approved="yes">
+        <source>Delete attributes and their values</source>
+        <target state="final">Supprimer des attributs et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="2cc923d64547dda21fb2d3923cbd9945" approved="yes">
+        <source>Delete brands</source>
+        <target state="final">Supprimer des marques</target>
+      </trans-unit>
+      <trans-unit id="dd042169201d6a82b1d828039afc9c20" approved="yes">
+        <source>Delete cart rules</source>
+        <target state="final">Supprimer des bons de réduction</target>
+      </trans-unit>
+      <trans-unit id="60e6e41f87fcf4a49bc0afebdbd5d864" approved="yes">
+        <source>Delete catalog price rules</source>
+        <target state="final">Supprimer des règles de prix catalogue</target>
+      </trans-unit>
+      <trans-unit id="e72067600beff867d0509515cfb8ed59" approved="yes">
+        <source>Delete categories</source>
+        <target state="final">Supprimer des catégories</target>
+      </trans-unit>
+      <trans-unit id="973f96e1104bf006eb6e029ce3bb185b" approved="yes">
+        <source>Delete customer addresses</source>
+        <target state="final">Supprimer des adresses clients</target>
+      </trans-unit>
+      <trans-unit id="0b1de3917526d10d833e31b901d7d667" approved="yes">
+        <source>Delete customers</source>
+        <target state="final">Supprimer des clients</target>
+      </trans-unit>
+      <trans-unit id="730c0d770cff03de9fab7f0181d7d377" approved="yes">
+        <source>Delete order and return statuses</source>
+        <target state="final">Supprimer des statuts de commande et de retour</target>
+      </trans-unit>
+      <trans-unit id="ad8990a850db045e8631f82a6163c085" approved="yes">
+        <source>Delete product features and values</source>
+        <target state="final">Supprimer des caractéristiques et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="a156f56efefd6169f25d6a9f0068b294" approved="yes">
+        <source>Delete products</source>
+        <target state="final">Supprimer des produits</target>
+      </trans-unit>
+      <trans-unit id="594b96f1c064b4eef4084f12008ebd5a" approved="yes">
+        <source>Delete suppliers</source>
+        <target state="final">Supprimer des fournisseurs</target>
+      </trans-unit>
+      <trans-unit id="7bf39899ca00e30fba431ef545a6d1f5" approved="yes">
+        <source>Delete the old photos of a product, once you have seen which ones go.</source>
+        <target state="final">Supprimer les anciennes photos d'un produit, après avoir vu celles qui partent.</target>
+      </trans-unit>
+      <trans-unit id="72e48e4e0b2d74da91d993b3f0a25871" approved="yes">
+        <source>Deleted by this change: cannot be restored</source>
+        <target state="final">Supprimé par cette modification : ne peut pas être restauré</target>
+      </trans-unit>
+      <trans-unit id="b2f0b29937ab84e75c45ac173cda164c" approved="yes">
+        <source>Deleted by this change: it is recreated with the same id</source>
+        <target state="final">Supprimé par cette modification : il est recréé avec le même identifiant</target>
+      </trans-unit>
+      <trans-unit id="d9c8a39d0f9bb53d1f23a196fcf6a3a0" approved="yes">
+        <source>Deleted since this change</source>
+        <target state="final">Supprimé depuis cette modification</target>
+      </trans-unit>
+      <trans-unit id="39bbb900fa43e85532e36a2634460572" approved="yes">
+        <source>Deleting this kind of object also removes data the history does not keep</source>
+        <target state="final">Supprimer ce type d'objet efface aussi des données que l'historique ne garde pas</target>
+      </trans-unit>
+      <trans-unit id="b925f7836ebefef4997c5951714e8183" approved="yes">
+        <source>Disabled by the administrator</source>
+        <target state="final">Désactivé par l'administrateur</target>
+      </trans-unit>
+      <trans-unit id="2972822802b66ac6788c8f7471983edb" approved="yes">
+        <source>Disabling it affects the storefront (payment, carrier or critical module)</source>
+        <target state="final">Le désactiver touche la boutique (module de paiement, de transport ou essentiel)</target>
+      </trans-unit>
+      <trans-unit id="f093206e224f340eadb66e473a5d036e" approved="yes">
+        <source>Domains it sends you back to after login</source>
+        <target state="final">Domaines vers lesquels elle vous renvoie après la connexion</target>
+      </trans-unit>
+      <trans-unit id="f92965e2c8a7afb3c1b9a5c09a263636" approved="yes">
+        <source>Done</source>
+        <target state="final">Effectué</target>
+      </trans-unit>
+      <trans-unit id="7ebf86d31eebb68f1c440d12ea399d5d" approved="yes">
+        <source>Done, Claude is connected</source>
+        <target state="final">C'est fait, Claude est connecté</target>
+      </trans-unit>
+      <trans-unit id="6e155e9cc3f6ba8f097d452f0b03bbce" approved="yes">
+        <source>Download claude_desktop_config.json</source>
+        <target state="final">Télécharger claude_desktop_config.json</target>
+      </trans-unit>
+      <trans-unit id="f8b434a781870fa2d275553a2bb4c553" approved="yes">
+        <source>Download the configuration file:</source>
+        <target state="final">Téléchargez le fichier de configuration :</target>
+      </trans-unit>
+      <trans-unit id="7ae486f582485d388d4477fa9d123f82" approved="yes">
+        <source>Drag photos or whole folders here, or click to choose photos</source>
+        <target state="final">Glisser ici des photos ou des dossiers entiers, ou cliquer pour choisir des photos</target>
+      </trans-unit>
+      <trans-unit id="fbefd5dbad5df36be8215d9f3d3212a9" approved="yes">
+        <source>Drop the photos</source>
+        <target state="final">Déposer les photos</target>
+      </trans-unit>
+      <trans-unit id="6cd56ebda2eec1fa582e79c7d72aded5" approved="yes">
+        <source>Drop the photos at the top of this page, one folder per product named with its reference or EAN: Claude adds them all in one go, without having to look at them, which saves a lot.</source>
+        <target state="final">Déposer les photos en haut de cette page, un dossier par produit nommé par sa référence ou son EAN : Claude les ajoute toutes d'un coup, sans avoir à les regarder, ce qui économise beaucoup.</target>
+      </trans-unit>
+      <trans-unit id="893a046ab8547fcf2711906652cf1ec3" approved="yes">
+        <source>Dropped photos belong to one shop. Select a shop you manage in the multistore menu at the top of the page.</source>
+        <target state="final">Les photos déposées appartiennent à une boutique. Choisissez une boutique que vous gérez dans le menu multiboutique en haut de la page.</target>
+      </trans-unit>
+      <trans-unit id="f334d77c73e46c10b6e1b6dc9f0c15e5" approved="yes">
+        <source>E-mail code at login</source>
+        <target state="final">Code par e-mail à la connexion</target>
+      </trans-unit>
+      <trans-unit id="c2f7b1c2a4a82d5f91574b511c1b9f97" approved="yes">
+        <source>E-mails are switched off in Advanced Parameters &gt; E-mail: nobody can finish a login until they are switched on.</source>
+        <target state="final">Les e-mails sont désactivés dans Paramètres avancés &gt; E-mail : personne ne peut terminer une connexion tant qu'ils ne sont pas activés.</target>
+      </trans-unit>
+      <trans-unit id="96a799e30d80f762fb820ec0ebc04e99" approved="yes">
+        <source>E-mails are switched off in Advanced Parameters &gt; E-mail: nobody can finish a login. Switch them on, or turn off the e-mail code in the Settings tab.</source>
+        <target state="final">Les e-mails sont désactivés dans Paramètres avancés &gt; E-mail : personne ne peut terminer une connexion. Activez-les, ou désactivez le code par e-mail dans l'onglet Réglages.</target>
+      </trans-unit>
+      <trans-unit id="fbd7d1e8a7bc1bce2a93378874fdd25c" approved="yes">
+        <source>Each change made through Claude is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.</source>
+        <target state="final">Chaque modification faite par Claude est gardée ici avec les valeurs qu'elle a remplacées, pour pouvoir l'annuler si elle ne convient pas. Sont gardées les %versions% dernières versions de chaque objet, %days% jours au plus. Les commandes, remboursements, e-mails et le cache ne sont pas enregistrés.</target>
+      </trans-unit>
+      <trans-unit id="536f44219a621f3b17dfd2854c5b1098" approved="yes">
+        <source>Each connection acts on behalf of its owner and never goes beyond their PrestaShop profile, checked on every call.</source>
+        <target state="final">Chaque connexion agit au nom de son propriétaire, sans jamais dépasser son profil PrestaShop, vérifié à chaque appel.</target>
+      </trans-unit>
+      <trans-unit id="05eac8c26bba090e14306db16bfc7063" approved="yes">
+        <source>Each connection belongs to one shop. Select a shop you manage in the multistore menu at the top of the page.</source>
+        <target state="final">Chaque connexion est liée à une boutique. Sélectionnez une boutique que vous gérez dans le menu multiboutique en haut de la page.</target>
+      </trans-unit>
+      <trans-unit id="392241ab7a9d0ee2c470881117756e7b" approved="yes">
+        <source>Edit PrettyBlocks content</source>
+        <target state="final">Modifier les contenus PrettyBlocks</target>
+      </trans-unit>
+      <trans-unit id="bb422894df0e628b3d14db9676afc936" approved="yes">
+        <source>Edit the main menu</source>
+        <target state="final">Modifier le menu principal</target>
+      </trans-unit>
+      <trans-unit id="72e6a3732c4a6be470036add61e83322" approved="yes">
+        <source>Edit the translation guidelines</source>
+        <target state="final">Modifier les consignes de traduction</target>
+      </trans-unit>
+      <trans-unit id="1801090bb93e0a60cf4ac728fcab37ab" approved="yes">
+        <source>Edited since it was created</source>
+        <target state="final">Modifié depuis sa création</target>
+      </trans-unit>
+      <trans-unit id="f8c8b903cb2e4f297e4b96d4b9c1e98a" approved="yes">
+        <source>Employee</source>
+        <target state="final">Employé</target>
+      </trans-unit>
+      <trans-unit id="b741be186468ccecae924e483d81de5a" approved="yes">
+        <source>Employees connect Claude by logging in with their back-office account</source>
+        <target state="final">Les employés connectent Claude en se connectant avec leur compte du back-office</target>
+      </trans-unit>
+      <trans-unit id="3f28d0831440f7e61ff12e83506c27f4" approved="yes">
+        <source>Enable SSL in Shop Parameters &gt; General: without HTTPS the access key travels unencrypted.</source>
+        <target state="final">Activez le SSL dans Paramètres de la boutique &gt; Général : sans HTTPS, la clé d'accès circule en clair.</target>
+      </trans-unit>
+      <trans-unit id="65ceed03b53e44ccf8dc7fe5b17c2ce2" approved="yes">
+        <source>Enable or disable modules</source>
+        <target state="final">Activer ou désactiver des modules</target>
+      </trans-unit>
+      <trans-unit id="fa6ea3d29260dc056a510b6815acedc5" approved="yes">
+        <source>Enable the MCP server</source>
+        <target state="final">Activer le serveur MCP</target>
+      </trans-unit>
+      <trans-unit id="6455d3eb4565d82c3d0727a48789dc8f" approved="yes">
+        <source>Enable them in Shop Parameters &gt; Traffic &amp; SEO: connecting Claude with the back-office account needs them.</source>
+        <target state="final">Activez-les dans Paramètres de la boutique &gt; Trafic et SEO : la connexion de Claude avec le compte du back-office en a besoin.</target>
+      </trans-unit>
+      <trans-unit id="902b0d55fddef6f8d651fe1035b7d4bd" approved="yes">
+        <source>Error</source>
+        <target state="final">Erreur</target>
+      </trans-unit>
+      <trans-unit id="4f200f0eb2387a047c1c094fccfdae40" approved="yes">
+        <source>Every tool call is logged. Tools that touch personal data or secrets keep only the names of their arguments. Entries older than %days% days are deleted.</source>
+        <target state="final">Chaque appel d'outil est journalisé. Les outils qui touchent des données personnelles ou des secrets ne gardent que le nom de leurs arguments. Les entrées de plus de %days% jours sont supprimées.</target>
+      </trans-unit>
+      <trans-unit id="8629eb326680d2181d89fb921554d70b" approved="yes">
+        <source>Everything I am allowed to do</source>
+        <target state="final">Tout ce que mon compte permet</target>
+      </trans-unit>
+      <trans-unit id="3c71578fdf5ac83db82bb6c8e748b326" approved="yes">
+        <source>Everything your PrestaShop account is allowed to do: catalog, content, customers and addresses, orders, vouchers, statistics.</source>
+        <target state="final">Tout ce que votre compte PrestaShop a le droit de faire : catalogue, contenu, clients et adresses, commandes, bons de réduction, statistiques.</target>
+      </trans-unit>
+      <trans-unit id="ff7c0fcd6a31e735a61c001f75426961" approved="yes">
+        <source>Examples</source>
+        <target state="final">Exemples</target>
+      </trans-unit>
+      <trans-unit id="24fe48030f7d3097d5882535b04c3fa8" approved="yes">
+        <source>Expired</source>
+        <target state="final">Expirée</target>
+      </trans-unit>
+      <trans-unit id="cfc36842a01da69c484ffdcc6782f437" approved="yes">
+        <source>Expires</source>
+        <target state="final">Expiration</target>
+      </trans-unit>
+      <trans-unit id="0913e6c9dab8cee34eb710271f77c0f5" approved="yes">
+        <source>Expires after</source>
+        <target state="final">Expire après</target>
+      </trans-unit>
+      <trans-unit id="21021ea0e52be8e9c599f4dff41e5be0" approved="yes">
+        <source>Feature</source>
+        <target state="final">Caractéristique</target>
+      </trans-unit>
+      <trans-unit id="6c3205f235918451faca3dcd6e63d760" approved="yes">
+        <source>Feature value</source>
+        <target state="final">Valeur de caractéristique</target>
+      </trans-unit>
+      <trans-unit id="98f770b0af18ca763421bac22b4b6805" approved="yes">
+        <source>Features</source>
+        <target state="final">Caractéristiques</target>
+      </trans-unit>
+      <trans-unit id="6f16a5f8ff5d75ab84c018adacdfcbb7" approved="yes">
+        <source>Field</source>
+        <target state="final">Champ</target>
+      </trans-unit>
+      <trans-unit id="d7778d0c64b6ba21494c97f77a66885a" approved="yes">
+        <source>Filter</source>
+        <target state="final">Filtrer</target>
+      </trans-unit>
+      <trans-unit id="a3dcd9767d7e625d3b7710c2a4dc25fa" approved="yes">
+        <source>Find the products without any photo.</source>
+        <target state="final">Trouver les produits sans aucune photo.</target>
+      </trans-unit>
+      <trans-unit id="3787cb9fda70c7b54d5b68c3df770bcb" approved="yes">
+        <source>For a script or a tool that cannot log in by itself:</source>
+        <target state="final">Pour un script ou un outil qui ne sait pas se connecter tout seul :</target>
+      </trans-unit>
+      <trans-unit id="506c2c0c7f5b70af3df68c45c46f45a7" approved="yes">
+        <source>For example:</source>
+        <target state="final">Par exemple :</target>
+      </trans-unit>
+      <trans-unit id="b01eab6582d3d00948bbb96d7db59e23" approved="yes">
+        <source>Friendly URLs are enabled</source>
+        <target state="final">Les URL simplifiées sont activées</target>
+      </trans-unit>
+      <trans-unit id="04ba6e6fe04aa38c355715b78967a2a3" approved="yes">
+        <source>Given to other products since: removing it would take it off them</source>
+        <target state="final">Donné à d'autres produits depuis : le supprimer le leur retirerait</target>
+      </trans-unit>
+      <trans-unit id="31d109d162629f8d0cfc8ce8316c0567" approved="yes">
+        <source>Glossary</source>
+        <target state="final">Glossaire</target>
+      </trans-unit>
+      <trans-unit id="13e0c5f760d226e17e9c8c4056730214" approved="yes">
+        <source>Glossary: "sérum = serum", one per line.</source>
+        <target state="final">Glossaire : « sérum = serum », un par ligne.</target>
+      </trans-unit>
+      <trans-unit id="9f94ee40ef4d45b5020f80195b9e4f78" approved="yes">
+        <source>Helps you recognise the key. Create one key per device or usage.</source>
+        <target state="final">Pour la reconnaître. Créez une clé par appareil ou par usage.</target>
+      </trans-unit>
+      <trans-unit id="16d2b386b2034b9488996466aaae0b57" approved="yes">
+        <source>History</source>
+        <target state="final">Historique</target>
+      </trans-unit>
+      <trans-unit id="821ece692c0a2c27cbfe08c3e35fbee8" approved="yes">
+        <source>History of the changes</source>
+        <target state="final">Historique des modifications</target>
+      </trans-unit>
+      <trans-unit id="5f52026152504980bc59909c50bbb960" approved="yes">
+        <source>How Claude connects</source>
+        <target state="final">Comment Claude se connecte</target>
+      </trans-unit>
+      <trans-unit id="5335e0f9677ee564496143286e81fd1f" approved="yes">
+        <source>How Claude translates this shop</source>
+        <target state="final">Comment Claude traduit cette boutique</target>
+      </trans-unit>
+      <trans-unit id="e38e0415361a0be06eefe814d101dfab" approved="yes">
+        <source>IP addresses or ranges of your load balancer, allowed to report the visitor address (X-Forwarded-For). Leave empty when PHP is reached directly.</source>
+        <target state="final">Adresses IP ou plages de votre répartiteur de charge, autorisé à transmettre l'adresse du visiteur (X-Forwarded-For). Laissez vide si PHP est joint directement.</target>
+      </trans-unit>
+      <trans-unit id="fb284ff4685d91fac181139bdaddda88" approved="yes">
+        <source>IP restricted:</source>
+        <target state="final">IP limitées :</target>
+      </trans-unit>
+      <trans-unit id="a74ad7017b6e4ce5c8c57bb81f74dd1b" approved="yes">
+        <source>Imposed translations, one per line.</source>
+        <target state="final">Traductions imposées, une par ligne.</target>
+      </trans-unit>
+      <trans-unit id="f8ac9af6c170feccd266a40db20fec81" approved="yes">
+        <source>In Claude Desktop, open Settings, then Developer, then click "Edit Config": a folder opens with a file of the same name.</source>
+        <target state="final">Dans Claude Desktop, ouvrez Réglages, puis Développeur, puis cliquez sur « Modifier la configuration » : un dossier s'ouvre avec un fichier du même nom.</target>
+      </trans-unit>
+      <trans-unit id="6ff7b0ba0e71a324ad40e4c9e717f2dc" approved="yes">
+        <source>In Claude, open Settings, then Connectors, and click "Add custom connector".</source>
+        <target state="final">Dans Claude, ouvrez Paramètres, puis Connecteurs, et cliquez sur « Ajouter un connecteur personnalisé ».</target>
+      </trans-unit>
+      <trans-unit id="a84a519d6a77140f0423e610993faf81" approved="yes">
+        <source>Install Node.js (free) from nodejs.org if it is not already on this computer: Claude Desktop needs it to reach the shop.</source>
+        <target state="final">Installez Node.js (gratuit) depuis nodejs.org s'il n'est pas déjà sur cet ordinateur : Claude Desktop en a besoin pour joindre la boutique.</target>
+      </trans-unit>
+      <trans-unit id="7edc1c7d3681d9ec643354bcade67b8f" approved="yes">
+        <source>Invalid IP address or range: %rule%</source>
+        <target state="final">Adresse IP ou plage invalide : %rule%</target>
+      </trans-unit>
+      <trans-unit id="a3f8cc168395f39cb4c4d32df172c669" approved="yes">
+        <source>Invalid domain name: %host% (write only the domain, for example app.example.com).</source>
+        <target state="final">Nom de domaine invalide : %host% (indiquez seulement le domaine, par exemple app.exemple.fr).</target>
+      </trans-unit>
+      <trans-unit id="446b416d535ed3f547fcd653dc11d49c" approved="yes">
+        <source>Invalid request</source>
+        <target state="final">Demande invalide</target>
+      </trans-unit>
+      <trans-unit id="853e0b6934a0808c20231177c795df2d" approved="yes">
+        <source>Invalid security token, please try again.</source>
+        <target state="final">La page a expiré. Réessayez.</target>
+      </trans-unit>
+      <trans-unit id="71ccd3ba3e75466fdade8def5ef859cc" approved="yes">
+        <source>It overrides core classes: only the Module Manager can switch it here</source>
+        <target state="final">Il surcharge des classes du cœur : seul le Gestionnaire de modules peut l'activer ou le désactiver ici</target>
+      </trans-unit>
+      <trans-unit id="8004609e3570b84b6f99a51a33810106" approved="yes">
+        <source>It was deleted with its pages and sub-categories</source>
+        <target state="final">Il a été supprimé avec ses pages et ses sous-catégories</target>
+      </trans-unit>
+      <trans-unit id="c6677fea0653c97a4ff72d982df0c24f" approved="yes">
+        <source>It works: the shop answers and Claude will see %count% tools.</source>
+        <target state="final">Ça fonctionne : la boutique répond et Claude verra %count% outils.</target>
+      </trans-unit>
+      <trans-unit id="5e5612d96bdcf3f9490ecc2af2c914f6" approved="yes">
+        <source>Its state could not be read before the deletion</source>
+        <target state="final">Son état n'a pas pu être lu avant la suppression</target>
+      </trans-unit>
+      <trans-unit id="cb9c32c0e4b13a517d8bdd49bdd46ac3" approved="yes">
+        <source>JPG, PNG, WebP or GIF, as many as you want. In a folder, the other files are left aside.</source>
+        <target state="final">JPG, PNG, WebP ou GIF, autant que nécessaire. Dans un dossier, les autres fichiers sont ignorés.</target>
+      </trans-unit>
+      <trans-unit id="e9dcf4e5ba3d278c34886f97dae9ccf9" approved="yes">
+        <source>Keep this page open until Claude is connected: the access key is shown only once.</source>
+        <target state="final">Gardez cette page ouverte jusqu'à ce que Claude soit connecté : la clé d'accès n'est affichée qu'une seule fois.</target>
+      </trans-unit>
+      <trans-unit id="85938b9f5afd7ac3abe5621a9cfec1b5" approved="yes">
+        <source>Larger than %size% MB.</source>
+        <target state="final">Plus de %size% Mo.</target>
+      </trans-unit>
+      <trans-unit id="135daaf0d59548436c6858c7f0798c45" approved="yes">
+        <source>Last used</source>
+        <target state="final">Dernière utilisation</target>
+      </trans-unit>
+      <trans-unit id="966f2d0d6253bc11d08cfb57eceb0002" approved="yes">
+        <source>Later changes to undo first:</source>
+        <target state="final">Modifications plus récentes à annuler d'abord :</target>
+      </trans-unit>
+      <trans-unit id="8c48abffae0c09db432ba70243d49e34" approved="yes">
+        <source>Limit reached</source>
+        <target state="final">Limite atteinte</target>
+      </trans-unit>
+      <trans-unit id="1cf17f876e3974b61b962da7eafa1742" approved="yes">
+        <source>Limits and network</source>
+        <target state="final">Limites et réseau</target>
+      </trans-unit>
+      <trans-unit id="024588fa3c938f335a36fec9f17624f4" approved="yes">
+        <source>Login page</source>
+        <target state="final">Page de connexion</target>
+      </trans-unit>
+      <trans-unit id="3a4772b5c606df6876138662daf5d482" approved="yes">
+        <source>Look only</source>
+        <target state="final">Consulter seulement</target>
+      </trans-unit>
+      <trans-unit id="984864d008be3f5689c3c92d375e4594" approved="yes">
+        <source>MCP audit log</source>
+        <target state="final">Journal d'audit MCP</target>
+      </trans-unit>
+      <trans-unit id="8f3ff80f8ff223b8b8d356ee76c62fed" approved="yes">
+        <source>MCP for Claude</source>
+        <target state="final">MCP pour Claude</target>
+      </trans-unit>
+      <trans-unit id="43df425b9f870501070fe7214ec167fd" approved="yes">
+        <source>MCP server URL</source>
+        <target state="final">URL du serveur MCP</target>
+      </trans-unit>
+      <trans-unit id="6e7d6ae4bd2477cab2f27aef3e0d2b8f" approved="yes">
+        <source>MCP server URL:</source>
+        <target state="final">URL du serveur MCP :</target>
+      </trans-unit>
+      <trans-unit id="0b73389719081a413defa3e61db02511" approved="yes">
+        <source>MCP settings</source>
+        <target state="final">Réglages MCP</target>
+      </trans-unit>
+      <trans-unit id="f926fb9df272918c050a1058c5018991" approved="yes">
+        <source>Manage the catalog, content and promotions</source>
+        <target state="final">Gérer le catalogue, le contenu et les promotions</target>
+      </trans-unit>
+      <trans-unit id="8416dd84414710ea9edf27f943d648e3" approved="yes">
+        <source>Maximum lifetime of a connection or access key (days, 0 = unlimited)</source>
+        <target state="final">Durée maximale d'une connexion ou d'une clé d'accès (jours, 0 = illimitée)</target>
+      </trans-unit>
+      <trans-unit id="b78ce8330e64d1b23442b0725c8250bd" approved="yes">
+        <source>Minty MCP Server</source>
+        <target state="final">Minty MCP Server</target>
+      </trans-unit>
+      <trans-unit id="e55f75a29310d7b60f7ac1d390c8ae42" approved="yes">
+        <source>Module</source>
+        <target state="final">Module</target>
+      </trans-unit>
+      <trans-unit id="d4b1ea1c514488f83c85c6b186d9cd2d" approved="yes">
+        <source>Modules, theme and performance</source>
+        <target state="final">Modules, thème et performances</target>
+      </trans-unit>
+      <trans-unit id="c491a4e70e431e2de06e8db86d9429b8" approved="yes">
+        <source>My Claude connections</source>
+        <target state="final">Mes connexions Claude</target>
+      </trans-unit>
+      <trans-unit id="49ee3087348e8d44e1feda1917443987" approved="yes">
+        <source>Name</source>
+        <target state="final">Nom</target>
+      </trans-unit>
+      <trans-unit id="c633bd6e0d332a003fbd3163b56607dd" approved="yes">
+        <source>Name it (for example after your shop) and paste the address above.</source>
+        <target state="final">Donnez-lui un nom (par exemple celui de votre boutique) et collez l'adresse ci-dessus.</target>
+      </trans-unit>
+      <trans-unit id="6e7b34fa59e1bd229b207892956dc41c" approved="yes">
+        <source>Never</source>
+        <target state="final">Jamais</target>
+      </trans-unit>
+      <trans-unit id="b194bd82d0bca93b81c96976e8d93b1f" approved="yes">
+        <source>Never expires</source>
+        <target state="final">N'expire jamais</target>
+      </trans-unit>
+      <trans-unit id="6d1449a69d6441d3d6a955879c9ac683" approved="yes">
+        <source>Never translate</source>
+        <target state="final">Ne jamais traduire</target>
+      </trans-unit>
+      <trans-unit id="f7a02c2f580e1fb2cb5e917c0bf4dbf4" approved="yes">
+        <source>Never translate: the brand and range names, one per line.</source>
+        <target state="final">Ne jamais traduire : les noms de marque et de gamme, un par ligne.</target>
+      </trans-unit>
+      <trans-unit id="59c73af4d807a1dab868f1c65b83db57" approved="yes">
+        <source>Never used</source>
+        <target state="final">Jamais utilisé</target>
+      </trans-unit>
+      <trans-unit id="374bea6cf8bd1e8fd64570b629cc6562" approved="yes">
+        <source>Next page</source>
+        <target state="final">Page suivante</target>
+      </trans-unit>
+      <trans-unit id="b6716fe2cb66c983684115fd9fd5dd26" approved="yes">
+        <source>No call logged yet.</source>
+        <target state="final">Aucun appel journalisé pour l'instant.</target>
+      </trans-unit>
+      <trans-unit id="c70738d4694726f7590cb7469caa4140" approved="yes">
+        <source>No change recorded yet.</source>
+        <target state="final">Aucune modification enregistrée pour l'instant.</target>
+      </trans-unit>
+      <trans-unit id="5dc50c76bfea3b08c8c345e5b02318a5" approved="yes">
+        <source>No connection yet.</source>
+        <target state="final">Aucune connexion pour l'instant.</target>
+      </trans-unit>
+      <trans-unit id="b67a6ba113914f68c630e7e1d4dc828b" approved="yes">
+        <source>No key to copy: Claude opens the login page of this shop, you log in with your back-office account and choose what Claude may do. Claude never does more than your PrestaShop account allows.</source>
+        <target state="final">Aucune clé à copier : Claude ouvre la page de connexion de la boutique, vous vous connectez avec votre compte du back-office et vous choisissez ce que Claude peut faire. Claude ne fait jamais plus que ce que permet votre compte PrestaShop.</target>
+      </trans-unit>
+      <trans-unit id="37f99cb81372c28fc0d418abcbccefc6" approved="yes">
+        <source>No longer on this shop</source>
+        <target state="final">N'est plus sur cette boutique</target>
+      </trans-unit>
+      <trans-unit id="c8d7130acc39e5b4023d9ebe0baf192f" approved="yes">
+        <source>No other profile exists yet (Advanced Parameters &gt; Team &gt; Profiles).</source>
+        <target state="final">Aucun autre profil n'existe pour l'instant (Paramètres avancés &gt; Équipe &gt; Profils).</target>
+      </trans-unit>
+      <trans-unit id="7d9968c703f8ca2e1eec3947ff6913dd" approved="yes">
+        <source>No photo waiting.</source>
+        <target state="final">Aucune photo en attente.</target>
+      </trans-unit>
+      <trans-unit id="43cd0559e18f978449d6ffd1bd5138c6" approved="yes">
+        <source>Not a picture: only JPG, PNG, WebP and GIF.</source>
+        <target state="final">Pas une image : JPG, PNG, WebP et GIF uniquement.</target>
+      </trans-unit>
+      <trans-unit id="1e1cc9bdeb2f29f5480106aec7e9bc48" approved="yes">
+        <source>Now</source>
+        <target state="final">Actuellement</target>
+      </trans-unit>
+      <trans-unit id="a387f89dbf469ebb0d0aa6da77c6147c" approved="yes">
+        <source>Off until you tick them, and never set by the choices above.</source>
+        <target state="final">Désactivés tant que vous ne les cochez pas, et jamais réglés par les choix ci-dessus.</target>
+      </trans-unit>
+      <trans-unit id="8a7194d9a61848406015db81d1106b1c" approved="yes">
+        <source>On Claude Team and Enterprise plans, an owner of the Claude organization adds the connector first, then each person connects their own account.</source>
+        <target state="final">Avec les offres Claude Team et Enterprise, un propriétaire de l'organisation Claude ajoute d'abord le connecteur, puis chacun connecte son propre compte.</target>
+      </trans-unit>
+      <trans-unit id="25f2939ad73545a1b43c866d7a22477f" approved="yes">
+        <source>Only JPG, PNG, WebP and GIF pictures are accepted.</source>
+        <target state="final">Seules les images JPG, PNG, WebP et GIF sont acceptées.</target>
+      </trans-unit>
+      <trans-unit id="251eb9b80e2a90072156728891052b02" approved="yes">
+        <source>Only a super administrator can change the MCP settings.</source>
+        <target state="final">Seul un super administrateur peut modifier les réglages MCP.</target>
+      </trans-unit>
+      <trans-unit id="7a9f0e2968536d3c68f62771c380b199" approved="yes">
+        <source>Only add an application you trust: after login, it receives an access limited to what the employee approves.</source>
+        <target state="final">N'ajoutez qu'une application de confiance : après la connexion, elle reçoit un accès limité à ce que l'employé approuve.</target>
+      </trans-unit>
+      <trans-unit id="524e7df4bdf352410e8fd3f2f2700173" approved="yes">
+        <source>Only its author or a super administrator can undo this change.</source>
+        <target state="final">Seul son auteur ou un super administrateur peut annuler cette modification.</target>
+      </trans-unit>
+      <trans-unit id="c3bf447eabe632720a3aa1a7ce401274" approved="yes">
+        <source>Open</source>
+        <target state="final">Ouverte</target>
+      </trans-unit>
+      <trans-unit id="66d8794fa6494420c098216526c6ea31" approved="yes">
+        <source>Open for</source>
+        <target state="final">Ouvrir pour</target>
+      </trans-unit>
+      <trans-unit id="ddbf5ccec8a9ea77eb32a327f15c2ddf" approved="yes">
+        <source>Open for %minutes% min</source>
+        <target state="final">Ouvrir pour %minutes% min</target>
+      </trans-unit>
+      <trans-unit id="217e5c0a578d1b0ed9404be283005ba7" approved="yes">
+        <source>Open or close it</source>
+        <target state="final">L'ouvrir ou la fermer</target>
+      </trans-unit>
+      <trans-unit id="7daddf4e5a7c60e883e82684e410f46b" approved="yes">
+        <source>Open the login page</source>
+        <target state="final">Ouvrir la page de connexion</target>
+      </trans-unit>
+      <trans-unit id="7442e29d7d53e549b78d93c46b8cdcfc" approved="yes">
+        <source>Orders</source>
+        <target state="final">Commandes</target>
+      </trans-unit>
+      <trans-unit id="f496a56c2769b673b80061813ad4ff02" approved="yes">
+        <source>Other tools</source>
+        <target state="final">Autres outils</target>
+      </trans-unit>
+      <trans-unit id="888f6d39dac0d1fc61c26c2447484e8c" approved="yes">
+        <source>Packs lowered with this product are not raised back: adjust their stock by hand</source>
+        <target state="final">Les packs baissés avec ce produit ne remontent pas : ajustez leur stock à la main</target>
+      </trans-unit>
+      <trans-unit id="c2b110a70a78af07cb5f50a5f30d2314" approved="yes">
+        <source>Pages of the history</source>
+        <target state="final">Pages de l'historique</target>
+      </trans-unit>
+      <trans-unit id="3d40b9e30c433e5bae5ae090d12fdbda" approved="yes">
+        <source>Pages of the log</source>
+        <target state="final">Pages du journal</target>
+      </trans-unit>
+      <trans-unit id="5e5657a2723eea3a59e84a92c83f009d" approved="yes">
+        <source>Part of it could not be recorded</source>
+        <target state="final">Une partie n'a pas pu être enregistrée</target>
+      </trans-unit>
+      <trans-unit id="9ed956c31a44804ba74d9da2958ef0a0" approved="yes">
+        <source>Paste it in Claude</source>
+        <target state="final">Collez-la dans Claude</target>
+      </trans-unit>
+      <trans-unit id="9be82ef31d9cb12aad60d568c6203520" approved="yes">
+        <source>Paste the address above in Claude, or</source>
+        <target state="final">Collez l'adresse ci-dessus dans Claude, ou</target>
+      </trans-unit>
+      <trans-unit id="c03d53b70feba4ea842510abecd6c45e" approved="yes">
+        <source>Photo</source>
+        <target state="final">Photo</target>
+      </trans-unit>
+      <trans-unit id="5daaf223b01f8f3e1bd9287170826fbc" approved="yes">
+        <source>Photos</source>
+        <target state="final">Photos</target>
+      </trans-unit>
+      <trans-unit id="98ed8bdebcfbfcc6a5c5718e1c0eb54d" approved="yes">
+        <source>Photos not attached are deleted after %days% days.</source>
+        <target state="final">Les photos non rattachées sont supprimées au bout de %days% jours.</target>
+      </trans-unit>
+      <trans-unit id="e5d7c60baa4bc1d3a2fd327e5493f781" approved="yes">
+        <source>PrestaShop permission: %permission%</source>
+        <target state="final">Permission PrestaShop : %permission%</target>
+      </trans-unit>
+      <trans-unit id="16ded2dc32322d80ce2362a47f4d7ef4" approved="yes">
+        <source>Previous page</source>
+        <target state="final">Page précédente</target>
+      </trans-unit>
+      <trans-unit id="deb10517653c255364175796ace3553f" approved="yes">
+        <source>Product</source>
+        <target state="final">Produit</target>
+      </trans-unit>
+      <trans-unit id="068f80c7519d0528fb08e82137a72131" approved="yes">
+        <source>Products</source>
+        <target state="final">Produits</target>
+      </trans-unit>
+      <trans-unit id="70719754b29b359a20c297898ee618f8" approved="yes">
+        <source>Promotions</source>
+        <target state="final">Promotions</target>
+      </trans-unit>
+      <trans-unit id="a1aae343c280490a763a01be52b742d6" approved="yes">
+        <source>Put back the old values of this change? The undo is recorded too, so it can be undone.</source>
+        <target state="final">Remettre les anciennes valeurs de cette modification ? L'annulation est enregistrée elle aussi : elle pourra être annulée.</target>
+      </trans-unit>
+      <trans-unit id="e02cc9fbfbe509787f4da4cf8ed18e89" approved="yes">
+        <source>Quit Claude Desktop completely and open it again: the shop tools appear in the tools menu of a new conversation.</source>
+        <target state="final">Quittez complètement Claude Desktop puis rouvrez-le : les outils de la boutique apparaissent dans le menu des outils d'une nouvelle conversation.</target>
+      </trans-unit>
+      <trans-unit id="b76af138130de40285132546fdcee409" approved="yes">
+        <source>Read CMS pages</source>
+        <target state="final">Consulter les pages CMS</target>
+      </trans-unit>
+      <trans-unit id="70551b61a2b9cc055678ea71526d0f29" approved="yes">
+        <source>Read PrettyBlocks content</source>
+        <target state="final">Consulter les contenus PrettyBlocks</target>
+      </trans-unit>
+      <trans-unit id="92f11b07c7d2f4dbe4e17404efd09d75" approved="yes">
+        <source>Read SEO settings and audit public pages</source>
+        <target state="final">Consulter les réglages SEO et auditer les pages publiques</target>
+      </trans-unit>
+      <trans-unit id="d3906c46729dd063d87603d53bc4ec1f" approved="yes">
+        <source>Read access, plus creating and changing products, photos, categories, CMS pages, PrettyBlocks content and vouchers.</source>
+        <target state="final">La consultation, plus la création et la modification des produits, photos, catégories, pages CMS, contenus PrettyBlocks et bons de réduction.</target>
+      </trans-unit>
+      <trans-unit id="f38cd716d45e73fef3cc32ce2204b983" approved="yes">
+        <source>Read attributes (combination options)</source>
+        <target state="final">Consulter les attributs (options des déclinaisons)</target>
+      </trans-unit>
+      <trans-unit id="29f5e15977d5adb1d10693715e5fe416" approved="yes">
+        <source>Read brands</source>
+        <target state="final">Consulter les marques</target>
+      </trans-unit>
+      <trans-unit id="350c6ec7834e8142e2c9e97b5f17ff11" approved="yes">
+        <source>Read carriers</source>
+        <target state="final">Consulter les transporteurs</target>
+      </trans-unit>
+      <trans-unit id="5705bab6e591f89f31df9fe0719316b3" approved="yes">
+        <source>Read cart rules</source>
+        <target state="final">Lire les bons de réduction</target>
+      </trans-unit>
+      <trans-unit id="3be208e4dd5bb9b7bf83ccd8cb2c2419" approved="yes">
+        <source>Read catalog price rules</source>
+        <target state="final">Consulter les règles de prix catalogue</target>
+      </trans-unit>
+      <trans-unit id="899b617751f5ebe355a4cbd7990e76f4" approved="yes">
+        <source>Read customer addresses</source>
+        <target state="final">Lire les adresses clients</target>
+      </trans-unit>
+      <trans-unit id="d8d9e7f5c7fb9d9d37a103129c14272d" approved="yes">
+        <source>Read customer groups</source>
+        <target state="final">Consulter les groupes de clients</target>
+      </trans-unit>
+      <trans-unit id="a8405260a9577ec83d30782bd43fd25d" approved="yes">
+        <source>Read customers (personal data masked)</source>
+        <target state="final">Lire les clients (données personnelles masquées)</target>
+      </trans-unit>
+      <trans-unit id="ddd5e7b2b9cf935e252392d75465ace5" approved="yes">
+        <source>Read installed modules</source>
+        <target state="final">Consulter les modules installés</target>
+      </trans-unit>
+      <trans-unit id="450a4e743f1919dd9fde3ef37d85b96c" approved="yes">
+        <source>Read order and return statuses</source>
+        <target state="final">Consulter les statuts de commande et de retour</target>
+      </trans-unit>
+      <trans-unit id="dfaf146586fb0b733aa578486baf1b2c" approved="yes">
+        <source>Read orders</source>
+        <target state="final">Lire les commandes</target>
+      </trans-unit>
+      <trans-unit id="6892f099cad6fca82f499742348d0798" approved="yes">
+        <source>Read performance and cache settings</source>
+        <target state="final">Consulter les réglages de performances et de cache</target>
+      </trans-unit>
+      <trans-unit id="9ed04c87dcfdefd03851f39987e21613" approved="yes">
+        <source>Read product attachments (files)</source>
+        <target state="final">Consulter les fichiers joints aux produits</target>
+      </trans-unit>
+      <trans-unit id="e728f907211bf20a0f9ca39102e3a535" approved="yes">
+        <source>Read products and catalog</source>
+        <target state="final">Lire les produits et le catalogue</target>
+      </trans-unit>
+      <trans-unit id="2ccf0184e80e748a58e37da330347cd9" approved="yes">
+        <source>Read shopping carts (abandoned carts)</source>
+        <target state="final">Consulter les paniers (paniers abandonnés)</target>
+      </trans-unit>
+      <trans-unit id="468856ceb497e055c82adf341b762bc6" approved="yes">
+        <source>Read statistics</source>
+        <target state="final">Lire les statistiques</target>
+      </trans-unit>
+      <trans-unit id="439cc8e20a3ef700597083687e12a185" approved="yes">
+        <source>Read stock and stock movements</source>
+        <target state="final">Consulter le stock et ses mouvements</target>
+      </trans-unit>
+      <trans-unit id="8c405b897484ae78ae91549c72eb9995" approved="yes">
+        <source>Read suppliers</source>
+        <target state="final">Consulter les fournisseurs</target>
+      </trans-unit>
+      <trans-unit id="5ec6608290bd23bf34c534edd7bd72f1" approved="yes">
+        <source>Read taxes and tax rules</source>
+        <target state="final">Consulter les taxes et règles de taxes</target>
+      </trans-unit>
+      <trans-unit id="474b8293ab570eda9985853df0ea4b7a" approved="yes">
+        <source>Read the main menu</source>
+        <target state="final">Consulter le menu principal</target>
+      </trans-unit>
+      <trans-unit id="bfcb3b5484d02e391e0049ff5f33dd6d" approved="yes">
+        <source>Read the theme and page layouts</source>
+        <target state="final">Consulter le thème et les mises en page</target>
+      </trans-unit>
+      <trans-unit id="e7d31fc0602fb2ede144d18cdffd816b" approved="yes">
+        <source>Ready</source>
+        <target state="final">Prête</target>
+      </trans-unit>
+      <trans-unit id="0b28b03ad8d44dc92672747ff22d23bc" approved="yes">
+        <source>Ready: Claude will find the login page of this shop.</source>
+        <target state="final">Tout est prêt : Claude trouvera la page de connexion de la boutique.</target>
+      </trans-unit>
+      <trans-unit id="9663ce41fd0c266b60d3ee540007416f" approved="yes">
+        <source>Recommended: nobody has to copy a key. Access keys keep working either way.</source>
+        <target state="final">Recommandé : personne n'a de clé à copier. Les clés d'accès continuent de fonctionner dans tous les cas.</target>
+      </trans-unit>
+      <trans-unit id="c7f953163fc2c5b4ce0144e39f0c0e35" approved="yes">
+        <source>Refund, return and cancel order products</source>
+        <target state="final">Rembourser, retourner et annuler des produits de commande</target>
+      </trans-unit>
+      <trans-unit id="ca4807a895f77f9a3055f39a9ab3ff6b" approved="yes">
+        <source>Refused (rights)</source>
+        <target state="final">Refusé (droits)</target>
+      </trans-unit>
+      <trans-unit id="57ab9b0aef52500977d1e68be972184d" approved="yes">
+        <source>Refused: %reason%</source>
+        <target state="final">Refusée : %reason%</target>
+      </trans-unit>
+      <trans-unit id="38070661d5ad384d9c7d21895dc4e784" approved="yes">
+        <source>Related products</source>
+        <target state="final">Produits associés</target>
+      </trans-unit>
+      <trans-unit id="ed4e8f506bbe310f5d0f7bc26ca8c1f9" approved="yes">
+        <source>Replace that file with the downloaded one. If it already lists other servers, copy only the block below into its "mcpServers" section instead.</source>
+        <target state="final">Remplacez ce fichier par celui téléchargé. S'il contient déjà d'autres serveurs, copiez plutôt le bloc ci-dessous dans sa section « mcpServers ».</target>
+      </trans-unit>
+      <trans-unit id="8eea62084ca7e541d918e823422bd82e" approved="yes">
+        <source>Result</source>
+        <target state="final">Résultat</target>
+      </trans-unit>
+      <trans-unit id="21313f76b111bc0df501bf89fc96ba46" approved="yes">
+        <source>Revoke</source>
+        <target state="final">Révoquer</target>
+      </trans-unit>
+      <trans-unit id="085b392b4a15d191234798236dc9886a" approved="yes">
+        <source>Revoke this access? Claude will lose it immediately.</source>
+        <target state="final">Révoquer cet accès ? Claude le perd immédiatement.</target>
+      </trans-unit>
+      <trans-unit id="efb216eb79453b9aab85cee34f38c055" approved="yes">
+        <source>Revoked</source>
+        <target state="final">Révoquée</target>
+      </trans-unit>
+      <trans-unit id="72670177480da92f72dc55e4aaff219b" approved="yes">
+        <source>Rights</source>
+        <target state="final">Droits</target>
+      </trans-unit>
+      <trans-unit id="52cf138232b25bf0ec6b411df7815c4e" approved="yes">
+        <source>Rights added by other modules</source>
+        <target state="final">Droits ajoutés par d'autres modules</target>
+      </trans-unit>
+      <trans-unit id="e2507fe41b2411457d62df6605fe5a14" approved="yes">
+        <source>Rights one by one</source>
+        <target state="final">Les droits un par un</target>
+      </trans-unit>
+      <trans-unit id="47544853fa7d7f92a2b0d6bb51f5d8a8" approved="yes">
+        <source>Run this command once in a terminal:</source>
+        <target state="final">Lancez une fois cette commande dans un terminal :</target>
+      </trans-unit>
+      <trans-unit id="c1665588dcdd76ec1d3f6a6af1af5152" approved="yes">
+        <source>SEO and AI visibility</source>
+        <target state="final">SEO et visibilité dans les IA</target>
+      </trans-unit>
+      <trans-unit id="475efbccf7d4577fe4d83a72332608f9" approved="yes">
+        <source>SEO page</source>
+        <target state="final">Page SEO</target>
+      </trans-unit>
+      <trans-unit id="c9cc8cce247e49bae79f15173ce97354" approved="yes">
+        <source>Save</source>
+        <target state="final">Enregistrer</target>
+      </trans-unit>
+      <trans-unit id="ea883755990f5b29397c4a2c082bb7bb" approved="yes">
+        <source>See and undo</source>
+        <target state="final">Voir et annuler</target>
+      </trans-unit>
+      <trans-unit id="56a082c64467369f3b3cd0f4336cc138" approved="yes">
+        <source>See the connections</source>
+        <target state="final">Voir les connexions</target>
+      </trans-unit>
+      <trans-unit id="46440d7784038abc560cdbd24f7bf66a" approved="yes">
+        <source>See the details</source>
+        <target state="final">Voir le détail</target>
+      </trans-unit>
+      <trans-unit id="a2ebbc93ee992fda8429e9045a37886e" approved="yes">
+        <source>Select at least one capability.</source>
+        <target state="final">Sélectionnez au moins un droit.</target>
+      </trans-unit>
+      <trans-unit id="347fc196c1a6cbcba1507c4b533a3be8" approved="yes">
+        <source>Send me a test code</source>
+        <target state="final">M'envoyer un code de test</target>
+      </trans-unit>
+      <trans-unit id="4d01e82dfb57dcdc8e8c997db4a66219" approved="yes">
+        <source>Sending…</source>
+        <target state="final">Envoi…</target>
+      </trans-unit>
+      <trans-unit id="cbe596873e1d9514c27eaa6747d6fce2" approved="yes">
+        <source>Sends to %email%, without saving the settings.</source>
+        <target state="final">Envoi à %email%, sans enregistrer les réglages.</target>
+      </trans-unit>
+      <trans-unit id="51ac4bf63a0c6a9cefa7ba69b4154ef1" approved="yes">
+        <source>Setting</source>
+        <target state="final">Réglage</target>
+      </trans-unit>
+      <trans-unit id="f4f70727dc34561dfde1a3c529b6205c" approved="yes">
+        <source>Settings</source>
+        <target state="final">Réglages</target>
+      </trans-unit>
+      <trans-unit id="992faf96b3518e9a5db4fafeed7684b2" approved="yes">
+        <source>Settings saved. They apply to existing connections on their next call.</source>
+        <target state="final">Réglages enregistrés. Ils s'appliquent aux connexions existantes dès leur prochain appel.</target>
+      </trans-unit>
+      <trans-unit id="db5cbbabf889352395075915a1c3ca69" approved="yes">
+        <source>Shared with shops your account cannot manage</source>
+        <target state="final">Partagé avec des boutiques que votre compte ne peut pas gérer</target>
+      </trans-unit>
+      <trans-unit id="1ee625ee20ddd673543b015e9a46b13a" approved="yes">
+        <source>Show the %count% rights</source>
+        <target state="final">Voir les %count% droits</target>
+      </trans-unit>
+      <trans-unit id="77659491ac504b5cb63fc3ec3b9e64d2" approved="yes">
+        <source>Show the configuration</source>
+        <target state="final">Afficher la configuration</target>
+      </trans-unit>
+      <trans-unit id="6e4078d4ef11feb2f01734156f7c9ad8" approved="yes">
+        <source>Site content</source>
+        <target state="final">Contenu du site</target>
+      </trans-unit>
+      <trans-unit id="5df754fd2a3d8a30eee0806c48e20fce" approved="yes">
+        <source>Specific price</source>
+        <target state="final">Prix spécifique</target>
+      </trans-unit>
+      <trans-unit id="a6122a65eaa676f700ae68d393054a37" approved="yes">
+        <source>Start</source>
+        <target state="final">Commencer</target>
+      </trans-unit>
+      <trans-unit id="c33e404a441c6ba9648f88af3c68a1ca" approved="yes">
+        <source>Statistics</source>
+        <target state="final">Statistiques</target>
+      </trans-unit>
+      <trans-unit id="ec53a8c4f07baed5d8825072c89799be" approved="yes">
+        <source>Status</source>
+        <target state="final">Statut</target>
+      </trans-unit>
+      <trans-unit id="c6d384b710dc4acf00ec0aba03e33e93" approved="yes">
+        <source>Step 1: what may Claude do?</source>
+        <target state="final">Étape 1 : que peut faire Claude ?</target>
+      </trans-unit>
+      <trans-unit id="0a0e5ecbb408f44c251e74fd766bc49a" approved="yes">
+        <source>Step 2: name your access</source>
+        <target state="final">Étape 2 : nommez votre accès</target>
+      </trans-unit>
+      <trans-unit id="2d5f3d5581473f91fb0830283192323b" approved="yes">
+        <source>Step 3: connect Claude</source>
+        <target state="final">Étape 3 : connectez Claude</target>
+      </trans-unit>
+      <trans-unit id="27ce7f8b5623b2e2df568d64cf051607" approved="yes">
+        <source>Stock</source>
+        <target state="final">Stock</target>
+      </trans-unit>
+      <trans-unit id="6f7d6ef9bb698ea2a63a1d626dafb2d6" approved="yes">
+        <source>Stopped by an error</source>
+        <target state="final">Arrêtée par une erreur</target>
+      </trans-unit>
+      <trans-unit id="ae284f900f9d6e21ba69144cfc91e41b" approved="yes">
+        <source>Style</source>
+        <target state="final">Style</target>
+      </trans-unit>
+      <trans-unit id="05f18eda83904db31003ff413b6e11ef" approved="yes">
+        <source>Style: "Friendly and short, we use the informal you. British English for the English shop."</source>
+        <target state="final">Style : « Chaleureux et court, on tutoie. Anglais britannique pour la boutique anglaise. »</target>
+      </trans-unit>
+      <trans-unit id="30ae155507ba29253977f739580bd745" approved="yes">
+        <source>Super administrators always can. Tick the other profiles allowed to create their own access.</source>
+        <target state="final">Les super administrateurs le peuvent toujours. Cochez les autres profils autorisés à créer leur propre accès.</target>
+      </trans-unit>
+      <trans-unit id="ec136b444eede3bc85639fac0dd06229" approved="yes">
+        <source>Supplier</source>
+        <target state="final">Fournisseur</target>
+      </trans-unit>
+      <trans-unit id="c7455daa0656a41deca238476814aa6b" approved="yes">
+        <source>Switching this module back needs an explicit confirmation: do it in Modules &gt; Module Manager</source>
+        <target state="final">Remettre ce module dans son état précédent demande une confirmation explicite : faites-le dans Modules &gt; Gestionnaire de modules</target>
+      </trans-unit>
+      <trans-unit id="189f63f277cd73395561651753563065" approved="yes">
+        <source>Tags</source>
+        <target state="final">Mots-clés</target>
+      </trans-unit>
+      <trans-unit id="cf8b73adc4b473aa23e32ab52c279040" approved="yes">
+        <source>Taken off some shops only: the other shops keep it</source>
+        <target state="final">Retiré de certaines boutiques seulement : les autres boutiques le gardent</target>
+      </trans-unit>
+      <trans-unit id="4d66ee527ac9c2300d91755b8ee26834" approved="yes">
+        <source>Test now</source>
+        <target state="final">Tester maintenant</target>
+      </trans-unit>
+      <trans-unit id="cf0d36d9616d978f1f67b9106ce6141d" approved="yes">
+        <source>Test sent from the back office: the code below works nowhere.</source>
+        <target state="final">E-mail de test envoyé depuis le back-office : le code ci-dessous ne fonctionne nulle part.</target>
+      </trans-unit>
+      <trans-unit id="9d770c909c2c69b09eae2372c4cf405d" approved="yes">
+        <source>Testing...</source>
+        <target state="final">Test en cours...</target>
+      </trans-unit>
+      <trans-unit id="8a95d99a5b30f10057765687167e842d" approved="yes">
+        <source>The IP allow list is too long (255 characters maximum).</source>
+        <target state="final">La liste d'IP autorisées est trop longue (255 caractères maximum).</target>
+      </trans-unit>
+      <trans-unit id="d43d09309113b1305847fe66d34236ee" approved="yes">
+        <source>The MCP server is switched on</source>
+        <target state="final">Le serveur MCP est activé</target>
+      </trans-unit>
+      <trans-unit id="a214f099ee3dc672b8cc3262e0e7f62c" approved="yes">
+        <source>The change could not be undone. Details are in Advanced Parameters &gt; Logs.</source>
+        <target state="final">La modification n'a pas pu être annulée. Le détail est dans Paramètres avancés &gt; Logs.</target>
+      </trans-unit>
+      <trans-unit id="85a936e135e8d46131491e1a50dc7fe8" approved="yes">
+        <source>The check could not reach the shop from this page (different domain or network). Try directly in Claude.</source>
+        <target state="final">La vérification n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans Claude.</target>
+      </trans-unit>
+      <trans-unit id="41915791aa80bf4a54eb915d09846ccc" approved="yes">
+        <source>The customer was deleted: nothing of them is kept (GDPR)</source>
+        <target state="final">Le client a été supprimé : rien de lui n'est gardé (RGPD)</target>
+      </trans-unit>
+      <trans-unit id="c6224ac1f73eb0508201638979bf0572" approved="yes">
+        <source>The e-mail could not be sent. Check the SMTP settings in Advanced Parameters &gt; E-mail, and the PrestaShop logs.</source>
+        <target state="final">L'e-mail n'a pas pu partir. Vérifiez les réglages SMTP dans Paramètres avancés &gt; E-mail, et les logs de PrestaShop.</target>
+      </trans-unit>
+      <trans-unit id="58f390f6f74cc78e217ac9c90a7a4719" approved="yes">
+        <source>The e-mail could not be sent. The shop uses the PHP mail() function, often missing or blocked on servers: set an SMTP server in Advanced Parameters &gt; E-mail.</source>
+        <target state="final">L'e-mail n'a pas pu partir. La boutique utilise la fonction mail() de PHP, souvent absente ou bloquée sur les serveurs : réglez un serveur SMTP dans Paramètres avancés &gt; E-mail.</target>
+      </trans-unit>
+      <trans-unit id="1dec5b1955c2965ca0c232ace6d0fd3f" approved="yes">
+        <source>The guidelines are too long: %max% characters at most per field.</source>
+        <target state="final">Les consignes sont trop longues : %max% caractères au plus par champ.</target>
+      </trans-unit>
+      <trans-unit id="ce89788c66465b5c731017c67130891c" approved="yes">
+        <source>The ids of its conditions are taken again</source>
+        <target state="final">Les identifiants de ses conditions sont repris par d'autres</target>
+      </trans-unit>
+      <trans-unit id="592f98f6e063736351c28a387cd7a7ba" approved="yes">
+        <source>The login page is always open</source>
+        <target state="final">La page de connexion est toujours ouverte</target>
+      </trans-unit>
+      <trans-unit id="622a70d99555d2313338c643876c48bb" approved="yes">
+        <source>The login page is closed: it answers "page not found"</source>
+        <target state="final">La page de connexion est fermée : elle répond « page introuvable »</target>
+      </trans-unit>
+      <trans-unit id="6ed035706f80ce77bcac70e32ea29f45" approved="yes">
+        <source>The login page is open until %time% (%minutes% min left)</source>
+        <target state="final">La page de connexion est ouverte jusqu'à %time% (encore %minutes% min)</target>
+      </trans-unit>
+      <trans-unit id="11f77f026173a8e5220f561f9e127253" approved="yes">
+        <source>The logo is not put back: add it again from the back office</source>
+        <target state="final">Le logo n'est pas remis : l'ajouter de nouveau depuis le back-office</target>
+      </trans-unit>
+      <trans-unit id="924974d59a12866f86798aebd07c18bd" approved="yes">
+        <source>The module goes back to its previous state on these shops</source>
+        <target state="final">Le module retrouve son état précédent sur ces boutiques</target>
+      </trans-unit>
+      <trans-unit id="8088e2b0d061cc1d8350ff99187c2fa0" approved="yes">
+        <source>The old links are put back</source>
+        <target state="final">Les anciens liens sont remis</target>
+      </trans-unit>
+      <trans-unit id="f2535aa7443bcbdae4a0c438b885b1a8" approved="yes">
+        <source>The old value is put back</source>
+        <target state="final">L'ancienne valeur est remise</target>
+      </trans-unit>
+      <trans-unit id="ebead4b562979cf9ffa1d30558c68fdc" approved="yes">
+        <source>The old values are put back</source>
+        <target state="final">Les anciennes valeurs sont remises</target>
+      </trans-unit>
+      <trans-unit id="bffe57cace7e04dbc79fa946998ae6f6" approved="yes">
+        <source>The opposite stock movement is saved in your name, whatever was sold since</source>
+        <target state="final">Le mouvement de stock inverse est enregistré à votre nom, quelles que soient les ventes depuis</target>
+      </trans-unit>
+      <trans-unit id="4741c90aeec49220443c77ce9e76e415" approved="yes">
+        <source>The photo could not be deleted.</source>
+        <target state="final">La photo n'a pas pu être supprimée.</target>
+      </trans-unit>
+      <trans-unit id="75e2c06c294eaa796af1a3faaff90bbc" approved="yes">
+        <source>The photo could not be saved: %error%</source>
+        <target state="final">La photo n'a pas pu être enregistrée : %error%</target>
+      </trans-unit>
+      <trans-unit id="4c74c1e69b3eb561cbdfbad9497d46a8" approved="yes">
+        <source>The photo did not reach the server.</source>
+        <target state="final">La photo n'est pas arrivée sur le serveur.</target>
+      </trans-unit>
+      <trans-unit id="3ab194f9681920ac43c7aadd7e239988" approved="yes">
+        <source>The photo is larger than %size% MB.</source>
+        <target state="final">La photo dépasse %size% Mo.</target>
+      </trans-unit>
+      <trans-unit id="c36a95cbba26eab85504f8a19378526c" approved="yes">
+        <source>The photos are resized to %side% px on their longest side before they are sent, then compressed like the other product images.</source>
+        <target state="final">Les photos sont ramenées à %side% px sur leur plus grand côté avant l'envoi, puis compressées comme les autres images produits.</target>
+      </trans-unit>
+      <trans-unit id="e784e022431827ce1bcdc5cdad844719" approved="yes">
+        <source>The picture cannot be read.</source>
+        <target state="final">L'image ne peut pas être lue.</target>
+      </trans-unit>
+      <trans-unit id="bc3ece5ae62fafbe278c34731bb5c294" approved="yes">
+        <source>The picture is %width% × %height% pixels: at most %max% megapixels.</source>
+        <target state="final">L'image fait %width% × %height% pixels : %max% mégapixels au plus.</target>
+      </trans-unit>
+      <trans-unit id="59f61c3df107a0ca0b2d68e79e328c0e" approved="yes">
+        <source>The picture is too large for the memory of the server.</source>
+        <target state="final">L'image est trop grande pour la mémoire du serveur.</target>
+      </trans-unit>
+      <trans-unit id="ecaf7db9c689694a9feb3c7518057766" approved="yes">
+        <source>The server did not answer. Try again.</source>
+        <target state="final">Le serveur n'a pas répondu. Réessayer.</target>
+      </trans-unit>
+      <trans-unit id="faae051325c7b5dee564697a173939ce" approved="yes">
+        <source>The settings could not be saved.</source>
+        <target state="final">Les réglages n'ont pas pu être enregistrés.</target>
+      </trans-unit>
+      <trans-unit id="fd23cd059604fdd1274ee99e1542833c" approved="yes">
+        <source>The shop can send the login code by e-mail</source>
+        <target state="final">La boutique peut envoyer le code de connexion par e-mail</target>
+      </trans-unit>
+      <trans-unit id="b2bb7770d8fdb98b514e7875b3f71e6a" approved="yes">
+        <source>The shop does not publish its connection information correctly:</source>
+        <target state="final">La boutique ne publie pas correctement ses informations de connexion :</target>
+      </trans-unit>
+      <trans-unit id="3f8540373030e381692d379eb6233649" approved="yes">
+        <source>The shop handed the test e-mail to the mail server, for %email%. Check that it arrives (and the spam folder).</source>
+        <target state="final">La boutique a confié l'e-mail de test au serveur d'envoi, pour %email%. Vérifiez qu'il arrive (et regardez les indésirables).</target>
+      </trans-unit>
+      <trans-unit id="58499715868de24db8d40eb6ac5ddbc6" approved="yes">
+        <source>The shop refused the test:</source>
+        <target state="final">La boutique a refusé le test :</target>
+      </trans-unit>
+      <trans-unit id="32489dc1092c480184593493eda8fec6" approved="yes">
+        <source>The shop uses HTTPS</source>
+        <target state="final">La boutique utilise HTTPS</target>
+      </trans-unit>
+      <trans-unit id="0d32a0bd27e516350a2b8decbf204b9e" approved="yes">
+        <source>The test could not reach the shop from this page (different domain or network). Try directly in Claude.</source>
+        <target state="final">Le test n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans Claude.</target>
+      </trans-unit>
+      <trans-unit id="a124579e918c3716ad2769fc5deabdae" approved="yes">
+        <source>The token lifetime cannot exceed %days% days.</source>
+        <target state="final">La durée d'une clé d'accès ne peut pas dépasser %days% jours.</target>
+      </trans-unit>
+      <trans-unit id="144188265d2731a11f627a80890d3729" approved="yes">
+        <source>The token name is required (64 characters maximum).</source>
+        <target state="final">Le nom de la clé d'accès est obligatoire (64 caractères maximum).</target>
+      </trans-unit>
+      <trans-unit id="91dc3b7dfb27ee0c5aec7f2973df5d6b" approved="yes">
+        <source>The tool that made this change is no longer installed: only a super administrator can undo it.</source>
+        <target state="final">L'outil qui a fait cette modification n'est plus installé : seul un super administrateur peut l'annuler.</target>
+      </trans-unit>
+      <trans-unit id="9967986958d44a7d465e36a4e6e33e9e" approved="yes">
+        <source>The translation guidelines could not be saved.</source>
+        <target state="final">Les consignes de traduction n'ont pas pu être enregistrées.</target>
+      </trans-unit>
+      <trans-unit id="1c83cd935d0111e083d827a3486f10f2" approved="yes">
+        <source>The undo stopped half way. What was already put back is change %id%: undo it to cancel. The rest cannot be undone automatically any more: fix it by hand. Check the objects concerned.</source>
+        <target state="final">L'annulation s'est arrêtée en cours de route. Ce qui a déjà été remis en place est la modification %id% : annulez-la pour revenir en arrière. Le reste ne peut plus être annulé automatiquement : corrigez-le à la main. Vérifiez les objets concernés.</target>
+      </trans-unit>
+      <trans-unit id="22efa8265ee19f0a50c0bfa15dea0319" approved="yes">
+        <source>The value did not exist: it is removed</source>
+        <target state="final">La valeur n'existait pas : elle est retirée</target>
+      </trans-unit>
+      <trans-unit id="f1300fcd6ad7b6a725c5eb25ff6226a0" approved="yes">
+        <source>Then type /mcp in Claude Code, pick the shop and choose "Authenticate": the login page of the shop opens in your browser.</source>
+        <target state="final">Tapez ensuite /mcp dans Claude Code, choisissez la boutique puis « Authenticate » : la page de connexion de la boutique s'ouvre dans votre navigateur.</target>
+      </trans-unit>
+      <trans-unit id="51cd1ec66e57c213658ba212ea6209c6" approved="yes">
+        <source>Then, in Claude, ask: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” Claude shows you the result before adding anything.</source>
+        <target state="final">Ensuite, dans Claude, demander : « Rattache les photos déposées. Chaque dossier porte la référence ou l'EAN du produit, les sous-dossiers celle de la déclinaison. Garde l'ordre des numéros, 01 en couverture. » Claude montre le résultat avant d'ajouter quoi que ce soit.</target>
+      </trans-unit>
+      <trans-unit id="00d5f03c1ec43411c46997fcfe25cf61" approved="yes">
+        <source>These buttons apply at once, without "Save".</source>
+        <target state="final">Ces boutons s'appliquent tout de suite, sans « Enregistrer ».</target>
+      </trans-unit>
+      <trans-unit id="341139abd346fc5462bbd8d77dce898a" approved="yes">
+        <source>These guidelines apply to every shop that has no text of its own. Select a shop in the multistore menu to give it its own guidelines.</source>
+        <target state="final">Ces consignes s'appliquent à toutes les boutiques sans texte propre. Choisissez une boutique dans le menu multiboutique pour lui donner ses propres consignes.</target>
+      </trans-unit>
+      <trans-unit id="6196c0b9a84136bfc2a23387f4a2b416" approved="yes">
+        <source>These guidelines apply to the shop selected in the multistore menu. A shop without its own text uses the one of "All shops".</source>
+        <target state="final">Ces consignes s'appliquent à la boutique choisie dans le menu multiboutique. Une boutique sans texte propre reprend celui de « Toutes les boutiques ».</target>
+      </trans-unit>
+      <trans-unit id="fb4a6588ff5fd17aed5e4a9d4e7e341b" approved="yes">
+        <source>These links were not kept in the history</source>
+        <target state="final">Ces liens n'ont pas été gardés dans l'historique</target>
+      </trans-unit>
+      <trans-unit id="e79b897f553922896882e7e6b25e1a6b" approved="yes">
+        <source>These settings apply to the shop selected in the multistore menu.</source>
+        <target state="final">Ces réglages s'appliquent à la boutique sélectionnée dans le menu multiboutique.</target>
+      </trans-unit>
+      <trans-unit id="49a0568f6b8819fc58eefccb2e4966a7" approved="yes">
+        <source>This change is not in the history, or is not yours.</source>
+        <target state="final">Cette modification n'est pas dans l'historique, ou ce n'est pas la vôtre.</target>
+      </trans-unit>
+      <trans-unit id="8b9e2a9fbab3550322ab9cd17efcbfa6" approved="yes">
+        <source>This connection does not exist or is not yours.</source>
+        <target state="final">Cette connexion n'existe pas ou ne vous appartient pas.</target>
+      </trans-unit>
+      <trans-unit id="265f8144a226daaf22b7fd28bea5eb7a" approved="yes">
+        <source>This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.</source>
+        <target state="final">C'est le maximum pour tout le monde. Chaque employé donne ensuite à Claude au plus ce que son propre compte PrestaShop permet.</target>
+      </trans-unit>
+      <trans-unit id="08315d40386f6076327d7e2da8e33419" approved="yes">
+        <source>This pack takes its quantity from its products</source>
+        <target state="final">Ce pack tire sa quantité de ses produits</target>
+      </trans-unit>
+      <trans-unit id="c87ad46efa5d1b062ff2bd0c4f1113ea" approved="yes">
+        <source>This photo no longer exists.</source>
+        <target state="final">Cette photo n'existe plus.</target>
+      </trans-unit>
+      <trans-unit id="f84afe0f69c7a563ca2d8ffdd678ba5d" approved="yes">
+        <source>This stock is shared with shops your account cannot manage</source>
+        <target state="final">Ce stock est partagé avec des boutiques que votre compte ne peut pas gérer</target>
+      </trans-unit>
+      <trans-unit id="0a4e091fa98e2ddca0c80d9aece041c4" approved="yes">
+        <source>This undo would disable this MCP module itself</source>
+        <target state="final">Cette annulation désactiverait ce module MCP lui-même</target>
+      </trans-unit>
+      <trans-unit id="8097fef514e53c0af8612de696607163" approved="yes">
+        <source>Tick the rights one by one.</source>
+        <target state="final">Cochez les droits un par un.</target>
+      </trans-unit>
+      <trans-unit id="459a6f79ad9b13cbcb5f692d2cc7a94d" approved="yes">
+        <source>Token</source>
+        <target state="final">Connexion</target>
+      </trans-unit>
+      <trans-unit id="784f24d2b6236b11c155da649eab1134" approved="yes">
+        <source>Tone of the brand, audience, target market, spelling variant (e.g. British English).</source>
+        <target state="final">Ton de la marque, public, marché visé, variante d'orthographe (par exemple anglais britannique).</target>
+      </trans-unit>
+      <trans-unit id="2a39b0fdfd59fc4462219852481ab391" approved="yes">
+        <source>Too many carts or rows were linked to it to keep them</source>
+        <target state="final">Trop de paniers ou de lignes y étaient liés pour les garder</target>
+      </trans-unit>
+      <trans-unit id="2ab4782f760e7ab3a918da0ce985d605" approved="yes">
+        <source>Too many objects to be undone automatically</source>
+        <target state="final">Trop d'objets pour être annulée automatiquement</target>
+      </trans-unit>
+      <trans-unit id="86b9fc1e01653c1b8647bce3232b6ea5" approved="yes">
+        <source>Too old: newer versions replaced it in the history</source>
+        <target state="final">Trop ancienne : des versions plus récentes l'ont remplacée dans l'historique</target>
+      </trans-unit>
+      <trans-unit id="d421fd439cd14456726791338b3b397e" approved="yes">
+        <source>Tool</source>
+        <target state="final">Outil</target>
+      </trans-unit>
+      <trans-unit id="694472f5826e01269299964221a107dd" approved="yes">
+        <source>Tool calls per minute and per connection</source>
+        <target state="final">Appels d'outils par minute et par connexion</target>
+      </trans-unit>
+      <trans-unit id="1345bd56cc945fc4d1d963ffc21d8cfb" approved="yes">
+        <source>Touches shops you cannot manage, or left this shop</source>
+        <target state="final">Touche des boutiques que vous ne gérez pas, ou a quitté cette boutique</target>
+      </trans-unit>
+      <trans-unit id="6dd08874f83507e9c7b23f1a46b7fa7c" approved="yes">
+        <source>Translation</source>
+        <target state="final">Traduction</target>
+      </trans-unit>
+      <trans-unit id="13db1915a306f4498e31eb824fcca3b8" approved="yes">
+        <source>Translation guidelines</source>
+        <target state="final">Consignes de traduction</target>
+      </trans-unit>
+      <trans-unit id="64876010e4acbd9b2029ce7d81b5df49" approved="yes">
+        <source>Translation guidelines saved. Claude reads them before its next translation.</source>
+        <target state="final">Consignes de traduction enregistrées. Claude les lira avant sa prochaine traduction.</target>
+      </trans-unit>
+      <trans-unit id="62115d0ec3861558380d626b96aa3806" approved="yes">
+        <source>Treat it like a password: anyone holding it acts on the shop with your permissions.</source>
+        <target state="final">Traitez-le comme un mot de passe : toute personne qui le détient agit sur la boutique avec vos droits.</target>
+      </trans-unit>
+      <trans-unit id="d7ba6bf118ed68e6675391a2dffd5390" approved="yes">
+        <source>Trusted reverse proxies (all shops)</source>
+        <target state="final">Reverse proxys de confiance (toutes boutiques)</target>
+      </trans-unit>
+      <trans-unit id="f3fc627e30e975c6044e7be13f74fc8c" approved="yes">
+        <source>Typing a different text here gives this shop its own.</source>
+        <target state="final">Saisir un autre texte ici donne à cette boutique le sien.</target>
+      </trans-unit>
+      <trans-unit id="1cdc076b28f70afac5fcedadf99fa119" approved="yes">
+        <source>Undo</source>
+        <target state="final">Annuler</target>
+      </trans-unit>
+      <trans-unit id="c4484bcbd3c60986a9ac78d5b7db99a9" approved="yes">
+        <source>Undo this change</source>
+        <target state="final">Annuler cette modification</target>
+      </trans-unit>
+      <trans-unit id="571ccfc01110f28911ba00ca87e14efb" approved="yes">
+        <source>Undoes change %id%</source>
+        <target state="final">Annule la modification %id%</target>
+      </trans-unit>
+      <trans-unit id="01c907fb564ecc5fdc491f249c12d57c" approved="yes">
+        <source>Undoing this change needs the same rights as the tool that made it (%right%).</source>
+        <target state="final">Annuler cette modification demande les mêmes droits que l'outil qui l'a faite (%right%).</target>
+      </trans-unit>
+      <trans-unit id="b0a7ef209aa96f709f0b1f0925334888" approved="yes">
+        <source>Undoing this change would create or delete an object no right covers: only a super administrator can undo it.</source>
+        <target state="final">Annuler cette modification créerait ou supprimerait un objet qu'aucun droit ne couvre : seul un super administrateur peut l'annuler.</target>
+      </trans-unit>
+      <trans-unit id="1bff9abe229e342fe8013a120ebfd441" approved="yes">
+        <source>Undone by change %id%</source>
+        <target state="final">Annulée par la modification %id%</target>
+      </trans-unit>
+      <trans-unit id="11e862add52e9cb3857cab759bffabd4" approved="yes">
+        <source>Unmask personal data (emails, addresses, phones)</source>
+        <target state="final">Démasquer les données personnelles (e-mails, adresses, téléphones)</target>
+      </trans-unit>
+      <trans-unit id="986feb57933c99a3bfe779f89253aa3b" approved="yes">
+        <source>Update CMS pages and categories</source>
+        <target state="final">Modifier les pages et catégories CMS</target>
+      </trans-unit>
+      <trans-unit id="130f256d6641736f2dba7bb2e785c0ee" approved="yes">
+        <source>Update SEO settings, robots.txt and llms.txt</source>
+        <target state="final">Modifier les réglages SEO, le robots.txt et le llms.txt</target>
+      </trans-unit>
+      <trans-unit id="9c8becf53129d17744175ce8287db809" approved="yes">
+        <source>Update attributes and their values</source>
+        <target state="final">Modifier les attributs et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="d8b138e5d302e80cc0f78b7165c1e3e5" approved="yes">
+        <source>Update brands</source>
+        <target state="final">Modifier les marques</target>
+      </trans-unit>
+      <trans-unit id="dfff92b24e8774b326408f1b6b1f533e" approved="yes">
+        <source>Update cart rules</source>
+        <target state="final">Modifier les bons de réduction</target>
+      </trans-unit>
+      <trans-unit id="d51b8eb872c18128bdbd80b94948d085" approved="yes">
+        <source>Update catalog price rules</source>
+        <target state="final">Modifier les règles de prix catalogue</target>
+      </trans-unit>
+      <trans-unit id="c8641578fef63ba16fec42502ff46fb4" approved="yes">
+        <source>Update categories</source>
+        <target state="final">Modifier des catégories</target>
+      </trans-unit>
+      <trans-unit id="bef3abb58bf65f785b353fc256e2f538" approved="yes">
+        <source>Update customer addresses</source>
+        <target state="final">Modifier des adresses clients</target>
+      </trans-unit>
+      <trans-unit id="51487d446481e670b9f22d92cea66556" approved="yes">
+        <source>Update customers</source>
+        <target state="final">Modifier des clients</target>
+      </trans-unit>
+      <trans-unit id="094b09838ea58916039c52cdce0a168f" approved="yes">
+        <source>Update order and return statuses</source>
+        <target state="final">Modifier les statuts de commande et de retour</target>
+      </trans-unit>
+      <trans-unit id="69c206f1249034edf167752bf9f2de95" approved="yes">
+        <source>Update orders (status, tracking, notes, messages)</source>
+        <target state="final">Modifier des commandes (statut, suivi, notes, messages)</target>
+      </trans-unit>
+      <trans-unit id="9e38e2811df3235c14ebce03427573f4" approved="yes">
+        <source>Update product features and values</source>
+        <target state="final">Modifier les caractéristiques et leurs valeurs</target>
+      </trans-unit>
+      <trans-unit id="e6daf960d8aa69d30038e6977242cb6d" approved="yes">
+        <source>Update products</source>
+        <target state="final">Modifier les produits</target>
+      </trans-unit>
+      <trans-unit id="05f8b341927fecb41c5a66980f2a764b" approved="yes">
+        <source>Update suppliers</source>
+        <target state="final">Modifier les fournisseurs</target>
+      </trans-unit>
+      <trans-unit id="82069f69b5506aa985370dd0616479cd" approved="yes">
+        <source>Use the text of "All shops"</source>
+        <target state="final">Reprendre le texte de « Toutes les boutiques »</target>
+      </trans-unit>
+      <trans-unit id="9819c07078a551d1d08d623164f22631" approved="yes">
+        <source>Values changed again since: undo the later changes first</source>
+        <target state="final">Des valeurs ont encore changé depuis : annulez d'abord les modifications plus récentes</target>
+      </trans-unit>
+      <trans-unit id="37ae7927b10f06859db0c8f794a3eca7" approved="yes">
+        <source>Values were changed outside Claude since (back office): fix them by hand if needed</source>
+        <target state="final">Des valeurs ont été modifiées hors de Claude depuis (back-office) : corrigez-les à la main si besoin</target>
+      </trans-unit>
+      <trans-unit id="9a0ef0fe6c028ecb0f7aa4d6803cd719" approved="yes">
+        <source>Waiting to be attached</source>
+        <target state="final">En attente de rattachement</target>
+      </trans-unit>
+      <trans-unit id="8397de7d9c68d52ef8b6de92a91f7fd6" approved="yes">
+        <source>What Claude can do with the product photos</source>
+        <target state="final">Ce que Claude peut faire avec les photos produits</target>
+      </trans-unit>
+      <trans-unit id="ad0b6652f18f25a574f9f4900521e06b" approved="yes">
+        <source>What changed</source>
+        <target state="final">Ce qui a changé</target>
+      </trans-unit>
+      <trans-unit id="933b7d97fbeb2deef57a33f852969f70" approved="yes">
+        <source>What it belonged to was deleted since</source>
+        <target state="final">Ce à quoi il appartenait a été supprimé depuis</target>
+      </trans-unit>
+      <trans-unit id="9f80820b5052150f905dbdb955d9e320" approved="yes">
+        <source>What may Claude do on this shop?</source>
+        <target state="final">Que peut faire Claude sur cette boutique ?</target>
+      </trans-unit>
+      <trans-unit id="1eb9bd23d6dc25e5dab1064b4ca7a7f0" approved="yes">
+        <source>When disabled, every connection is refused on this shop.</source>
+        <target state="final">Désactivé, toutes les connexions sont refusées sur cette boutique.</target>
+      </trans-unit>
+      <trans-unit id="cf7bbe3408a64f0b53c417804dd8f633" approved="yes">
+        <source>While it is closed, connecting Claude fails. Open it just before you click "Connect" in Claude.</source>
+        <target state="final">Tant qu'elle est fermée, la connexion de Claude échoue. Ouvrez-la juste avant de cliquer sur « Se connecter » dans Claude.</target>
+      </trans-unit>
+      <trans-unit id="a49a6e90ee284a1b97ae767f4c8f961b" approved="yes">
+        <source>Who can use Claude?</source>
+        <target state="final">Qui peut utiliser Claude ?</target>
+      </trans-unit>
+      <trans-unit id="794c13c44d8948ba44ab9bb018ff3605" approved="yes">
+        <source>Whole group: %group%</source>
+        <target state="final">Tout le groupe : %group%</target>
+      </trans-unit>
+      <trans-unit id="831380d02c0ada73fe64979fc7329015" approved="yes">
+        <source>Without folder nor reference in the names, Claude has to recognise each product on the photo: slower, and risky between shades.</source>
+        <target state="final">Sans dossier ni référence dans les noms, Claude doit reconnaître chaque produit sur la photo : plus lent, et risqué entre deux teintes.</target>
+      </trans-unit>
+      <trans-unit id="04546d15f6cf02cb6df897cc335108ba" approved="yes">
+        <source>Written for another shop: undo it from that shop</source>
+        <target state="final">Écrite pour une autre boutique : à annuler depuis cette boutique</target>
+      </trans-unit>
+      <trans-unit id="b3ce37412e50e5c580e178ee911f5c21" approved="yes">
+        <source>Wrote several shops at once: undo it shop by shop by hand</source>
+        <target state="final">A modifié plusieurs boutiques à la fois : à reprendre boutique par boutique, à la main</target>
+      </trans-unit>
+      <trans-unit id="24fde389e7c8c6eb40dce08e89367554" approved="yes">
+        <source>You can read the guidelines, but changing them needs the permission to edit translations (International &gt; Translations) in your employee profile.</source>
+        <target state="final">Vous pouvez lire les consignes, mais les modifier demande le droit de modifier les traductions (International &gt; Traductions) dans votre profil employé.</target>
+      </trans-unit>
+      <trans-unit id="9e92d30e825d96eb0f904fb5ced1b112" approved="yes">
+        <source>You can see the photos waiting, but adding or deleting them needs the permission to edit products (Catalog &gt; Products) in your employee profile.</source>
+        <target state="final">Vous voyez les photos en attente, mais en ajouter ou en supprimer demande le droit de modifier les produits (Catalogue &gt; Produits) dans votre profil employé.</target>
+      </trans-unit>
+      <trans-unit id="017aacdfb236166c849d9d4ce91d8df1" approved="yes">
+        <source>You cannot grant the capability "%capability%".</source>
+        <target state="final">Vous ne pouvez pas accorder le droit « %capability% ».</target>
+      </trans-unit>
+      <trans-unit id="ba45a753cf1970806089605a2b363b3b" approved="yes">
+        <source>You have rights to give to Claude</source>
+        <target state="final">Vous avez des droits à donner à Claude</target>
+      </trans-unit>
+      <trans-unit id="f4b31e52f6c93ac1e668ae7668fcc09f" approved="yes">
+        <source>Your PrestaShop profile does not have this permission</source>
+        <target state="final">Votre profil PrestaShop n'a pas cette permission</target>
+      </trans-unit>
+      <trans-unit id="baf557ac7c1d4dea2d1d47ecdf69d4a0" approved="yes">
+        <source>Your employee account has no valid e-mail address.</source>
+        <target state="final">Votre compte employé n'a pas d'adresse e-mail valide.</target>
+      </trans-unit>
+      <trans-unit id="4620aa07753418d94e42c79b26dd3122" approved="yes">
+        <source>Your profile may not configure it on these shops</source>
+        <target state="final">Votre profil ne peut pas le configurer sur ces boutiques</target>
+      </trans-unit>
+      <trans-unit id="d5fecb929d9e878a63315a6d61e2aafc" approved="yes">
+        <source>Your profile may not configure this module on every shop concerned</source>
+        <target state="final">Votre profil ne peut pas configurer ce module sur toutes les boutiques concernées</target>
+      </trans-unit>
+      <trans-unit id="810d9a37f16003144640b3e0634b8370" approved="yes">
+        <source>Your shop seems to be behind a load balancer or proxy (%range%). Add it to the trusted reverse proxies so that IP restrictions see the real address of your computer.</source>
+        <target state="final">Votre boutique semble être derrière un répartiteur de charge ou un proxy (%range%). Ajoutez-le aux reverse proxys de confiance pour que les restrictions d'IP voient l'adresse réelle de votre ordinateur.</target>
+      </trans-unit>
+      <trans-unit id="e304b6e07a2799e01982cbff2da74c52" approved="yes">
+        <source>[Test] Your code to connect an application to the shop</source>
+        <target state="final">[Test] Votre code pour connecter une application à la boutique</target>
+      </trans-unit>
+      <trans-unit id="770d850345e31be0c33bd14f0e6f7275" approved="yes">
+        <source>and %count% more</source>
+        <target state="final">et %count% de plus</target>
+      </trans-unit>
+      <trans-unit id="8977dfac2f8e04cb96e66882235f5aba" approved="yes">
+        <source>changed</source>
+        <target state="final">modifié</target>
+      </trans-unit>
+      <trans-unit id="76ea0bebb3c22822b4f0dd9c9fd021c5" approved="yes">
+        <source>create</source>
+        <target state="final">création</target>
+      </trans-unit>
+      <trans-unit id="d8625cb679f18ad4d8d944e6d8251ac2" approved="yes">
+        <source>create an access key</source>
+        <target state="final">créez une clé d'accès</target>
+      </trans-unit>
+      <trans-unit id="8fa6c1f5024cd3efb39e416c67d1c8a7" approved="yes">
+        <source>create an access key for a script</source>
+        <target state="final">créez une clé d'accès pour un script</target>
+      </trans-unit>
+      <trans-unit id="e2fa538867c3830a859a5b17ab24644b" approved="yes">
+        <source>created</source>
+        <target state="final">créé</target>
+      </trans-unit>
+      <trans-unit id="099af53f601532dbd31e0ea99ffdeb64" approved="yes">
+        <source>delete</source>
+        <target state="final">suppression</target>
+      </trans-unit>
+      <trans-unit id="da602f0b162fccbf6b150cfcfc7a7379" approved="yes">
+        <source>deleted</source>
+        <target state="final">supprimé</target>
+      </trans-unit>
+      <trans-unit id="96ca620b2f8fe5acc461b474a2401efa" approved="yes">
+        <source>deleted, can be recreated</source>
+        <target state="final">supprimé, peut être recréé</target>
+      </trans-unit>
+      <trans-unit id="de95b43bceeb4b998aed4aed5cef1ae7" approved="yes">
+        <source>edit</source>
+        <target state="final">modification</target>
+      </trans-unit>
+      <trans-unit id="ffa9ad361ef2a89d29f496d22a0e4ac7" approved="yes">
+        <source>iPhone photo (HEIC): export it as JPG first.</source>
+        <target state="final">Photo iPhone (HEIC) : l'exporter d'abord en JPG.</target>
+      </trans-unit>
+      <trans-unit id="5b50a5cf68289b26d4fefd4198769e57" approved="yes">
+        <source>links changed</source>
+        <target state="final">liens modifiés</target>
+      </trans-unit>
+      <trans-unit id="ef38107a7c92e6623b8b12c582ebef73" approved="yes">
+        <source>look only, manage the catalog, or everything your account allows.</source>
+        <target state="final">consulter seulement, gérer le catalogue, ou tout ce que votre compte permet.</target>
+      </trans-unit>
+      <trans-unit id="a9839f47b1670219c97bdc3f15a57cb9" approved="yes">
+        <source>module enabled or disabled</source>
+        <target state="final">module activé ou désactivé</target>
+      </trans-unit>
+      <trans-unit id="17c40280de1fa93f2f9f7482cc16083c" approved="yes">
+        <source>one click, it is personal and can be revoked at any time.</source>
+        <target state="final">un clic, elle est personnelle et révocable à tout moment.</target>
+      </trans-unit>
+      <trans-unit id="7bdc8a923ea34af94c5d36604d0fb3dc" approved="yes">
+        <source>sensitive</source>
+        <target state="final">sensible</target>
+      </trans-unit>
+      <trans-unit id="371f73d1c5deeb5f179f5d03016d32a9" approved="yes">
+        <source>setting changed</source>
+        <target state="final">réglage modifié</target>
+      </trans-unit>
+      <trans-unit id="7fb28944c7258b316eede5e3d0eca3ec" approved="yes">
+        <source>shop %id%</source>
+        <target state="final">boutique %id%</target>
+      </trans-unit>
+      <trans-unit id="8a2cadb6b217f09da45940ec18b7907b" approved="yes">
+        <source>stock movement</source>
+        <target state="final">mouvement de stock</target>
+      </trans-unit>
+      <trans-unit id="943ca60b564d5084626b11b758dedbf3" approved="yes">
+        <source>the next page explains exactly where, and checks that it works.</source>
+        <target state="final">la page suivante explique exactement où, et vérifie que ça fonctionne.</target>
+      </trans-unit>
+      <trans-unit id="1bda80f2be4d3658e0baa43fbe7ae8c1" approved="yes">
+        <source>view</source>
+        <target state="final">lecture</target>
+      </trans-unit>
+      <trans-unit id="5f1b743ad5344f138a16bf8873bd368b" approved="yes">
+        <source>whole group</source>
+        <target state="final">tout le groupe</target>
+      </trans-unit>
+      <trans-unit id="2568f1c012c0a74b237fde9751e4973d" approved="yes">
+        <source>“Put the dropped photos on the right products, the packshot as cover.”</source>
+        <target state="final">« Rattache les photos déposées aux bons produits, le packshot en couverture. »</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

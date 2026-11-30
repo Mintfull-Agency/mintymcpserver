@@ -1,0 +1,82 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  <div class="card">
+    <h3 class="card-header"><i class="material-icons">restore</i> {{ 'History of the changes'|trans }} ({{ total }})</h3>
+    <div class="card-body">
+      <p class="mintymcpserver-muted">
+        {{ 'Each change made through Claude is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.'|trans({'%versions%': keepPerObject, '%days%': keepDays}) }}
+      </p>
+
+      {% if rows is empty %}
+        <p>{{ 'No change recorded yet.'|trans }}</p>
+      {% else %}
+        <div class="table-responsive">
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th>{{ 'Date'|trans }}</th>
+                {% if isSuperAdmin %}<th>{{ 'Employee'|trans }}</th>{% endif %}
+                <th>{{ 'Connection'|trans }}</th>
+                <th>{{ 'Tool'|trans }}</th>
+                <th>{{ 'What changed'|trans }}</th>
+                <th>{{ 'Undo'|trans }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+                <tr>
+                  <td class="text-nowrap">{{ row.date }}<br><span class="mintymcpserver-muted">#{{ row.id }}</span></td>
+                  {% if isSuperAdmin %}<td>{{ row.employee }}</td>{% endif %}
+                  <td>{{ row.connection }}</td>
+                  <td>
+                    <code>{{ row.tool }}</code>
+                    {% if row.failed %}<br><span class="badge badge-warning">{{ 'Stopped by an error'|trans }}</span>{% endif %}
+                    {% if row.revertsId %}<br><span class="mintymcpserver-muted">{{ 'Undoes change %id%'|trans({'%id%': row.revertsId}) }}</span>{% endif %}
+                  </td>
+                  <td>
+                    <ul class="list-unstyled mb-0">
+                      {% for object in row.objects|slice(0, 5) %}
+                        <li>
+                          {{ object.type }} {% if object.id %}#{{ object.id }}{% endif %}
+                          {% if object.label %}<strong>{{ object.label }}</strong>{% endif %}
+                          <span class="mintymcpserver-muted">{{ object.operation }}{% if object.fields is not empty %} : {{ object.fields|join(', ') }}{% endif %}</span>
+                        </li>
+                      {% endfor %}
+                      {% if row.objects|length > 5 %}
+                        <li class="mintymcpserver-muted">{{ 'and %count% more'|trans({'%count%': row.objects|length - 5}) }}</li>
+                      {% endif %}
+                    </ul>
+                  </td>
+                  <td class="text-nowrap">
+                    {% if row.undoable %}
+                      <a class="btn btn-sm btn-outline-primary" href="{{ path('mintymcpserver_history_show', {'changeId': row.id}) }}">{{ 'See and undo'|trans }}</a>
+                    {% else %}
+                      <span class="mintymcpserver-muted">{{ row.revertedById ? 'Undone by change %id%'|trans({'%id%': row.revertedById}) : row.blocker }}</span>
+                      <br><a href="{{ path('mintymcpserver_history_show', {'changeId': row.id}) }}">{{ 'See the details'|trans }}</a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if pages > 1 %}
+          <nav aria-label="{{ 'Pages of the history'|trans }}">
+            <ul class="pagination">
+              {% if page > 1 %}
+                <li class="page-item"><a class="page-link" href="{{ path('mintymcpserver_history', {'page': page - 1}) }}" aria-label="{{ 'Previous page'|trans }}">&laquo;</a></li>
+              {% endif %}
+              <li class="page-item disabled"><span class="page-link">{{ page }} / {{ pages }}</span></li>
+              {% if page < pages %}
+                <li class="page-item"><a class="page-link" href="{{ path('mintymcpserver_history', {'page': page + 1}) }}" aria-label="{{ 'Next page'|trans }}">&raquo;</a></li>
+              {% endif %}
+            </ul>
+          </nav>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

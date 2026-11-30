@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# lint + test run on plain PHP: the tested logic does not need PrestaShop
+# (tests/stubs.php covers the few core classes it touches).
+# phpstan needs the core: it runs in a PrestaShop Flashlight image and points
+# prestashop/php-dev-tools at it through _PS_ROOT_DIR_.
+# PrestaShop 9.0.0 + PHP 8.1 is the floor the module declares.
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+      - name: PHP syntax
+        run: find . -path ./vendor -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Committed vendor/ is up to date (production dependencies only)
+        run: |
+          composer build-vendor
+          git diff --exit-code -- vendor composer.lock ':(exclude)vendor/composer/installed.php'
+      - name: Install dev dependencies
+        run: composer install --no-interaction --no-progress
+      - name: PHP CS Fixer
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no
+      - name: Documentation catalog is up to date
+        run: python3 bin/build-tool-catalog.py --check
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit --testsuite unit
+
+  phpstan:
+    runs-on: ubuntu-latest
+    container:
+      image: prestashop/prestashop-flashlight:9.0.0-8.1-nginx
+    env:
+      _PS_ROOT_DIR_: /var/www/html
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpstan analyse --memory-limit=-1 --no-progress

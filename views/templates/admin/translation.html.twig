@@ -1,0 +1,58 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  <form method="post" action="{{ path('mintymcpserver_translation') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">translate</i> {{ 'How Claude translates this shop'|trans }}</h3>
+      <div class="card-body">
+        <p>{{ 'Claude reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.'|trans }}</p>
+        {% if allShopsContext %}
+          <div class="alert alert-info" role="alert">
+            <p class="alert-text">{{ 'These guidelines apply to every shop that has no text of its own. Select a shop in the multistore menu to give it its own guidelines.'|trans }}</p>
+          </div>
+        {% elseif multistore %}
+          <div class="alert alert-info" role="alert">
+            <p class="alert-text">{{ 'These guidelines apply to the shop selected in the multistore menu. A shop without its own text uses the one of "All shops".'|trans }}</p>
+          </div>
+        {% endif %}
+        {% if not canEdit %}
+          <div class="alert alert-warning" role="alert">
+            <p class="alert-text">{{ 'You can read the guidelines, but changing them needs the permission to edit translations (International > Translations) in your employee profile.'|trans }}</p>
+          </div>
+        {% endif %}
+
+        {% for field in fields %}
+          <div class="form-group">
+            <label class="form-control-label" for="mintymcpserver-{{ field.name }}"><strong>{{ field.label }}</strong></label>
+            <textarea id="mintymcpserver-{{ field.name }}" name="{{ field.name }}" class="form-control" rows="5" maxlength="{{ maxLength }}" {{ canEdit ? '' : 'disabled' }}>{{ field.value }}</textarea>
+            <small class="form-text text-muted">{{ field.help }}</small>
+            {% if multistore %}
+              <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" name="inherit_{{ field.name }}" value="1" id="mintymcpserver-inherit-{{ field.name }}" {{ field.inherited ? 'checked' : '' }} {{ canEdit ? '' : 'disabled' }}>
+                <label class="form-check-label" for="mintymcpserver-inherit-{{ field.name }}">{{ 'Use the text of "All shops"'|trans }}</label>
+                <small class="form-text text-muted">{{ 'Typing a different text here gives this shop its own.'|trans }}</small>
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+
+        <div class="mintymcpserver-guide">
+          <p><strong>{{ 'Examples'|trans }}</strong></p>
+          <ul>
+            <li>{{ 'Style: "Friendly and short, we use the informal you. British English for the English shop."'|trans }}</li>
+            <li>{{ 'Glossary: "sérum = serum", one per line.'|trans }}</li>
+            <li>{{ 'Never translate: the brand and range names, one per line.'|trans }}</li>
+          </ul>
+        </div>
+      </div>
+      {% if canEdit %}
+        <div class="card-footer text-right">
+          <button type="submit" class="btn btn-primary">{{ 'Save'|trans }}</button>
+        </div>
+      {% endif %}
+    </div>
+  </form>
+{% endblock %}

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="modules/mintymcpserver" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="74a02dbf02c8844cf7cc3a1a61fef1b8" approved="yes">
+        <source>%client% (%host%) asks to access your shop on your behalf.</source>
+        <target state="final">%client% (%host%) demande à accéder à votre boutique en votre nom.</target>
+      </trans-unit>
+      <trans-unit id="331e29aae856843f3f3efc435ef14da5" approved="yes">
+        <source>A 6-digit code has just been sent to %email%. It works for %minutes% minutes, once.</source>
+        <target state="final">Nous venons d'envoyer un code à 6 chiffres à %email%. Il est valable %minutes% minutes, une seule fois.</target>
+      </trans-unit>
+      <trans-unit id="67185b215fa126907fc20bf2301366ba" approved="yes">
+        <source>A new code has been sent. The previous one no longer works.</source>
+        <target state="final">Un nouveau code vient d'être envoyé. Le précédent ne fonctionne plus.</target>
+      </trans-unit>
+      <trans-unit id="45f0fb72a0defdfdb01de4b5a5a6876b" approved="yes">
+        <source>Allow</source>
+        <target state="final">Autoriser</target>
+      </trans-unit>
+      <trans-unit id="d67c038ae713b8f1824546dce2a22a87" approved="yes">
+        <source>Back-office email</source>
+        <target state="final">E-mail du back-office</target>
+      </trans-unit>
+      <trans-unit id="ea4788705e6873b424c65e91c2846b19" approved="yes">
+        <source>Cancel</source>
+        <target state="final">Annuler</target>
+      </trans-unit>
+      <trans-unit id="f5be4ebbae82892b16b7973179fb8193" approved="yes">
+        <source>Catalog, content, customers and addresses, orders, vouchers and statistics, within the limits of your PrestaShop account.</source>
+        <target state="final">Catalogue, contenu, clients et adresses, commandes, bons de réduction et statistiques, dans les limites de votre compte PrestaShop.</target>
+      </trans-unit>
+      <trans-unit id="7f27317e84e28bf5a0ae9e4f52bf254d" approved="yes">
+        <source>Check your e-mail</source>
+        <target state="final">Consultez vos e-mails</target>
+      </trans-unit>
+      <trans-unit id="b0437b9706b1a02806dbb18a188361f5" approved="yes">
+        <source>Choose at least one thing Claude may do.</source>
+        <target state="final">Choisissez au moins une chose que Claude peut faire.</target>
+      </trans-unit>
+      <trans-unit id="2474b833a25e6096901c7f36be6ae9bf" approved="yes">
+        <source>Choose precisely</source>
+        <target state="final">Choisir précisément</target>
+      </trans-unit>
+      <trans-unit id="b810bf81537ba77f0c67e7634e59e568" approved="yes">
+        <source>Claude can never do more than your PrestaShop account allows.</source>
+        <target state="final">Claude ne pourra jamais faire plus que ce que permet votre compte PrestaShop.</target>
+      </trans-unit>
+      <trans-unit id="8932883943f1c13df6e7a75171a15206" approved="yes">
+        <source>Connect %client% to %shop%</source>
+        <target state="final">Connecter %client% à %shop%</target>
+      </trans-unit>
+      <trans-unit id="4beef3b05a8c12b5d545c1acb63c43c9" approved="yes">
+        <source>Connecting Claude is switched off on this shop. A super administrator can switch it on in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
+        <target state="final">La connexion de Claude est désactivée sur cette boutique. Un super administrateur peut l'activer dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      </trans-unit>
+      <trans-unit id="a0bfb8e59e6c13fc8d990781f77694fe" approved="yes">
+        <source>Continue</source>
+        <target state="final">Continuer</target>
+      </trans-unit>
+      <trans-unit id="9b7dff9bf6ce8a5efb42ad090cf20980" approved="yes">
+        <source>Did not try to connect an application? Someone knows your password: change it now in the back office.</source>
+        <target state="final">Vous n'avez pas demandé à connecter une application ? Quelqu'un connaît votre mot de passe : changez-le dès maintenant dans le back-office.</target>
+      </trans-unit>
+      <trans-unit id="8629eb326680d2181d89fb921554d70b" approved="yes">
+        <source>Everything I am allowed to do</source>
+        <target state="final">Tout ce que mon compte permet</target>
+      </trans-unit>
+      <trans-unit id="bffe9a3c9a7e00ba00a11749e022d911" approved="yes">
+        <source>Log in</source>
+        <target state="final">Se connecter</target>
+      </trans-unit>
+      <trans-unit id="b046ed95f719df2e79c9cb3e3bc23bf1" approved="yes">
+        <source>Logged in as</source>
+        <target state="final">Connecté en tant que</target>
+      </trans-unit>
+      <trans-unit id="3a4772b5c606df6876138662daf5d482" approved="yes">
+        <source>Look only</source>
+        <target state="final">Consulter seulement</target>
+      </trans-unit>
+      <trans-unit id="b3fa1bcff7ccabf63dbeb1019101782e" approved="yes">
+        <source>Look, plus create and change products, photos, categories, CMS pages, PrettyBlocks content and vouchers.</source>
+        <target state="final">Tout consulter, et créer ou modifier les produits, photos, catégories, pages CMS, contenus PrettyBlocks et bons de réduction.</target>
+      </trans-unit>
+      <trans-unit id="f926fb9df272918c050a1058c5018991" approved="yes">
+        <source>Manage the catalog, content and promotions</source>
+        <target state="final">Gérer le catalogue, le contenu et les promotions</target>
+      </trans-unit>
+      <trans-unit id="d8ca3cfd29e48ddb9924a8e367052b2c" approved="yes">
+        <source>No more codes can be sent for this login. Log in again to receive a new one.</source>
+        <target state="final">Plus aucun code ne peut être envoyé pour cette connexion. Reconnectez-vous pour en recevoir un nouveau.</target>
+      </trans-unit>
+      <trans-unit id="e44d34afa2de844e6e565bfe2afd334a" approved="yes">
+        <source>Not you?</source>
+        <target state="final">Ce n'est pas vous ?</target>
+      </trans-unit>
+      <trans-unit id="d7ec5076c92dc512c40c68c9c9992ee0" approved="yes">
+        <source>Only continue if you have just started this connection yourself.</source>
+        <target state="final">Ne continuez que si vous venez de lancer cette connexion vous-même.</target>
+      </trans-unit>
+      <trans-unit id="dc647eb65e6711e155375218212b3964" approved="yes">
+        <source>Password</source>
+        <target state="final">Mot de passe</target>
+      </trans-unit>
+      <trans-unit id="0ef19f125775af0be938080a26856b84" approved="yes">
+        <source>Products, customers (without personal data), orders, vouchers, sales figures and site content. Claude cannot change anything.</source>
+        <target state="final">Produits, clients (sans leurs données personnelles), commandes, bons de réduction, chiffres de vente et contenu du site. Claude ne peut rien modifier.</target>
+      </trans-unit>
+      <trans-unit id="dc7176d0b9ec5492c6a8f43f8a4b6d92" approved="yes">
+        <source>Refuse</source>
+        <target state="final">Refuser</target>
+      </trans-unit>
+      <trans-unit id="af0f9d1d9dc31145d44cf18a811fac91" approved="yes">
+        <source>Send a new code</source>
+        <target state="final">Recevoir un nouveau code</target>
+      </trans-unit>
+      <trans-unit id="d6ac5a678a491da36b77d4b246865e33" approved="yes">
+        <source>Start again</source>
+        <target state="final">Recommencer</target>
+      </trans-unit>
+      <trans-unit id="8a8d46e56e45ee3383e72a94c586e561" approved="yes">
+        <source>The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters &gt; MCP for Claude.</source>
+        <target state="final">La connexion dure %days% jours au maximum. Vous pouvez la couper à tout moment dans Paramètres avancés &gt; MCP pour Claude.</target>
+      </trans-unit>
+      <trans-unit id="8f9d4cdfb4cc66e07e94f32e4fb7a709" approved="yes">
+        <source>The connection request is incomplete. In Claude, remove the connector and add it again.</source>
+        <target state="final">La demande de connexion est incomplète. Dans Claude, supprimez le connecteur puis ajoutez-le à nouveau.</target>
+      </trans-unit>
+      <trans-unit id="6ab14752aeaaf6ce8b0c0d7e569cfe15" approved="yes">
+        <source>The verification code could not be sent by e-mail, so the connection cannot go on. Ask a super administrator to check the e-mail settings of the shop (Advanced Parameters &gt; E-mail), then try again.</source>
+        <target state="final">Le code n'a pas pu être envoyé par e-mail : la connexion ne peut pas continuer. Demandez à un super administrateur de vérifier l'envoi des e-mails de la boutique (Paramètres avancés &gt; E-mail), puis réessayez.</target>
+      </trans-unit>
+      <trans-unit id="4ec5cf9bf72f74cff36ecb3749f9a6c3" approved="yes">
+        <source>This application is not allowed to connect to this shop. A super administrator can allow it in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
+        <target state="final">Cette application n'est pas autorisée à se connecter à cette boutique. Un super administrateur peut l'autoriser dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      </trans-unit>
+      <trans-unit id="15cd67407f6afdacdb8b197abf75c7c3" approved="yes">
+        <source>This application is unknown on this shop. In Claude, remove the connector and add it again.</source>
+        <target state="final">Cette application est inconnue de la boutique. Dans Claude, supprimez le connecteur puis ajoutez-le à nouveau.</target>
+      </trans-unit>
+      <trans-unit id="41d2ec2ceeb35ddaf7263dc5f2156943" approved="yes">
+        <source>This code has expired. Ask for a new one.</source>
+        <target state="final">Ce code a expiré. Demandez-en un nouveau.</target>
+      </trans-unit>
+      <trans-unit id="a19d95a6de9d5713ca95c469138c6faa" approved="yes">
+        <source>This connection cannot continue</source>
+        <target state="final">Cette connexion ne peut pas aboutir</target>
+      </trans-unit>
+      <trans-unit id="0dde8b19260f2fb05670a582d04de68a" approved="yes">
+        <source>Too many codes were sent to your e-mail. Wait %minutes% minutes, then try again.</source>
+        <target state="final">Trop de codes ont été envoyés à votre adresse. Attendez %minutes% minutes, puis réessayez.</target>
+      </trans-unit>
+      <trans-unit id="f52a3610e05b335a597568273bde2551" approved="yes">
+        <source>Too many failed attempts. Wait %minutes% minutes, then try again.</source>
+        <target state="final">Trop de tentatives échouées. Attendez %minutes% minutes, puis réessayez.</target>
+      </trans-unit>
+      <trans-unit id="93a94f5f05de17b2a6f49d49711771e6" approved="yes">
+        <source>Too many wrong codes. Ask for a new one.</source>
+        <target state="final">Trop de codes incorrects. Demandez-en un nouveau.</target>
+      </trans-unit>
+      <trans-unit id="943769b205da24c9b0fe9808370b97b1" approved="yes">
+        <source>Verification code</source>
+        <target state="final">Code de vérification</target>
+      </trans-unit>
+      <trans-unit id="d0e240e1bc5a5e7c5f03aabfa6c64260" approved="yes">
+        <source>Wait %seconds% seconds before asking for a new code.</source>
+        <target state="final">Attendez %seconds% secondes avant de demander un nouveau code.</target>
+      </trans-unit>
+      <trans-unit id="2455585bd12011d25f7444aa3a0977b3" approved="yes">
+        <source>What may Claude do?</source>
+        <target state="final">Que peut faire Claude ?</target>
+      </trans-unit>
+      <trans-unit id="b3566345783d63f8f3d59b893dec4439" approved="yes">
+        <source>Wrong code. Attempts left: %count%.</source>
+        <target state="final">Code incorrect. Essais restants : %count%.</target>
+      </trans-unit>
+      <trans-unit id="36ae4b1e59919f0e2c495ad54d81f583" approved="yes">
+        <source>Wrong email or password. Use the email and password of your back-office account.</source>
+        <target state="final">E-mail ou mot de passe incorrect. Utilisez l'e-mail et le mot de passe de votre compte du back-office.</target>
+      </trans-unit>
+      <trans-unit id="0d32f910b7153d8c4f5191322c7b2aef" approved="yes">
+        <source>You can close this page.</source>
+        <target state="final">Vous pouvez fermer cette page.</target>
+      </trans-unit>
+      <trans-unit id="478394d39cb2e3f73f6cb5d804c83068" approved="yes">
+        <source>You can cut the connection at any time in Advanced Parameters &gt; MCP for Claude.</source>
+        <target state="final">Vous pouvez couper la connexion à tout moment dans Paramètres avancés &gt; MCP pour Claude.</target>
+      </trans-unit>
+      <trans-unit id="6efe44535c5d93323fd570aa1135f5da" approved="yes">
+        <source>Your account has no access to this shop.</source>
+        <target state="final">Votre compte n'a pas accès à cette boutique.</target>
+      </trans-unit>
+      <trans-unit id="da52bedae09a8ffeb80dea5773a536e0" approved="yes">
+        <source>Your code to connect an application to the shop</source>
+        <target state="final">Votre code pour connecter une application à la boutique</target>
+      </trans-unit>
+      <trans-unit id="63efda64585fbd8f285128226fac9ade" approved="yes">
+        <source>Your password stays on your shop: Claude never sees it.</source>
+        <target state="final">Votre mot de passe reste sur votre boutique : Claude ne le voit jamais.</target>
+      </trans-unit>
+      <trans-unit id="df2c798dcde0d0f9f635d7c75ec00235" approved="yes">
+        <source>Your profile is not allowed to use Claude on this shop. Ask a super administrator to tick it in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
+        <target state="final">Votre profil n'est pas autorisé à utiliser Claude sur cette boutique. Demandez à un super administrateur de le cocher dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      </trans-unit>
+      <trans-unit id="c52a96d67f00273196a818c747912148" approved="yes">
+        <source>Your session has expired. Please log in again.</source>
+        <target state="final">Votre session a expiré. Reconnectez-vous.</target>
+      </trans-unit>
+      <trans-unit id="385f8e33cb1f02796be64dd3c6597845" approved="yes">
+        <source>Your session has expired. Please try again.</source>
+        <target state="final">Votre session a expiré. Recommencez.</target>
+      </trans-unit>
+      <trans-unit id="7bdc8a923ea34af94c5d36604d0fb3dc" approved="yes">
+        <source>sensitive</source>
+        <target state="final">sensible</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

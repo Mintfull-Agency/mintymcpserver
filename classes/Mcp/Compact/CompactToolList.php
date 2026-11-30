@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Mcp\Compact;
+
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Support\Args;
+
+/**
+ * "Compact list of tools": tools/list carries shop_get_context and three tools that search the
+ * others and run them, instead of a hundred tools that weigh on every request of the AI client
+ * (and exceed the cap of some clients).
+ *
+ * Nothing else changes: a runner only reaches the tools the caller may see, then the call goes
+ * through the same checks, rate limit and audit as a direct call (McpServer), under the name of
+ * the tool actually run. The runners answer whatever the mode, so a client that read the compact
+ * list before the administrator switched it off keeps working until it reads the list again; the
+ * other way round, a direct call by name keeps working in compact mode.
+ */
+final class CompactToolList
+{
+    public const SEARCH_TOOL = 'shop_search_tools';
+    public const READ_TOOL = 'shop_run_read_tool';
+    public const WRITE_TOOL = 'shop_run_write_tool';
+    public const META_TOOLS = [self::SEARCH_TOOL, self::READ_TOOL, self::WRITE_TOOL];
+
+    /** Tools listed as themselves in compact mode. */
+    public const PINNED = ['shop_get_context'];
+
+    public function __construct(
+        private readonly ToolRegistry $registry,
+        private readonly ToolSearch $search = new ToolSearch(),
+    ) {
+    }
+
+    public static function isMetaTool(string $name): bool
+    {
+        return in_array($name, self::META_TOOLS, true);
+    }
+
+    /**
+     * tools/list in compact mode: the pinned tools the caller may use, then the three tools.
+     *
+     * @return list<ToolDefinition>
+     */
+    public function listFor(AuthContext $context): array
+    {
+        $listed = [];
+        foreach (self::PINNED as $name) {
+            $tool = $this->registry->get($name);
+            if (null !== $tool && $this->registry->isVisibleFor($tool, $context)) {
+                $listed[] = $tool;
+            }
+        }
+
+        return array_merge($listed, [$this->searchTool(), $this->runnerTool(false), $this->runnerTool(true)]);
+    }
+
+    public function definition(string $name): ?ToolDefinition
+    {
+        return match ($name) {
+            self::SEARCH_TOOL => $this->searchTool(),
+            self::READ_TOOL => $this->runnerTool(false),
+            self::WRITE_TOOL => $this->runnerTool(true),
+            default => null,
+        };
+    }
+
+    /**
+     * The tool a runner names, when the caller may use it: an unknown tool and a tool out of
+     * reach get the same answer, so that the runners cannot be used to map the shop.
+     */
+    public function target(string $name, AuthContext $context): ?ToolDefinition
+    {
+        $tool = $this->registry->get($name);
+
+        return null !== $tool && $this->registry->isVisibleFor($tool, $context) ? $tool : null;
+    }
+
+    public static function runnerFor(ToolDefinition $tool): string
+    {
+        return $tool->readOnly ? self::READ_TOOL : self::WRITE_TOOL;
+    }
+
+    /**
+     * Put before the text of a prompt in compact mode: the tools it names are not in the list.
+     */
+    public function promptPreamble(string $promptText): string
+    {
+        $read = [];
+        $write = [];
+        foreach ($this->registry->all() as $tool) {
+            if (in_array($tool->name, self::PINNED, true) || 1 !== preg_match('/(?<![a-z0-9_])' . preg_quote($tool->name, '/') . '(?![a-z0-9_])/', $promptText)) {
+                continue;
+            }
+            if ($tool->readOnly) {
+                $read[] = $tool->name;
+            } else {
+                $write[] = $tool->name;
+            }
+        }
+
+        $lines = [sprintf(
+            'Compact tool list: apart from %s, the tools named below are not in your list of tools. Find a tool and its parameters with %s, then run it by its exact name:',
+            implode(', ', self::PINNED),
+            self::SEARCH_TOOL
+        )];
+        if ([] !== $read) {
+            $lines[] = sprintf('- with %s (read only): %s', self::READ_TOOL, implode(', ', $read));
+        }
+        if ([] !== $write) {
+            $lines[] = sprintf('- with %s (changes the shop, confirm with the user first): %s', self::WRITE_TOOL, implode(', ', $write));
+        }
+        if ([] === $read && [] === $write) {
+            $lines[] = sprintf('- with %s for tools that only read, %s for tools that change the shop.', self::READ_TOOL, self::WRITE_TOOL);
+        }
+
+        return implode("\n", $lines) . "\n\n";
+    }
+
+    public static function instructions(): string
+    {
+        return sprintf(
+            'The tools are listed in compact form: call %s directly; find the other tools with %s, then run them with %s (tools that only read) or %s (tools that change the shop). A tool the search does not return is not available on this connection.',
+            implode(', ', self::PINNED),
+            self::SEARCH_TOOL,
+            self::READ_TOOL,
+            self::WRITE_TOOL
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function search(Args $args, AuthContext $context): array
+    {
+        $query = trim((string) $args->string('query', '', 200));
+        $limit = (int) $args->int('limit', ToolSearch::DEFAULT_LIMIT, 1, ToolSearch::MAX_LIMIT);
+
+        $candidates = array_values(array_filter(
+            $this->registry->visibleFor($context),
+            static fn (ToolDefinition $tool): bool => !in_array($tool->name, self::PINNED, true)
+        ));
+        $found = $this->search->search($query, $candidates, $limit);
+
+        return [
+            'query' => $query,
+            'tools_available' => count($candidates),
+            'count' => count($found),
+            'tools' => array_map(static fn (array $result): array => $result['tool']->toMcpArray() + [
+                'run_with' => self::runnerFor($result['tool']),
+            ], $found),
+            'how_to_run' => sprintf(
+                'Call %s (read-only tools) or %s (tools that change the shop) with {"name": "<tool name>", "arguments": {...}}, the arguments following the inputSchema of the tool.',
+                self::READ_TOOL,
+                self::WRITE_TOOL
+            ),
+        ] + ([] === $found ? ['hint' => 'No tool matches these words on this connection. Try other words (English works best), or an empty query to list the tools available.'] : []);
+    }
+
+    private function searchTool(): ToolDefinition
+    {
+        return new ToolDefinition(
+            self::SEARCH_TOOL,
+            'Search the shop tools',
+            'Find the shop tools this connection may use, best match first: describe the action and the object in a few words, '
+            . 'e.g. "update product price", "orders awaiting shipment", "commandes en attente". Returns each tool with its description, input schema and annotations. '
+            . 'Then run it with ' . self::READ_TOOL . ' (read-only tools) or ' . self::WRITE_TOOL . ' (tools that change the shop). An empty query lists the tools available.',
+            [
+                'query' => ['type' => 'string', 'description' => 'A few words: action and object, in English or French.', 'maxLength' => 200],
+                'limit' => ['type' => 'integer', 'description' => 'Number of tools to return.', 'minimum' => 1, 'maximum' => ToolSearch::MAX_LIMIT, 'default' => ToolSearch::DEFAULT_LIMIT],
+            ],
+            [],
+            null,
+            fn (Args $args, AuthContext $context): array => $this->search($args, $context),
+            logArguments: false
+        );
+    }
+
+    private function runnerTool(bool $write): ToolDefinition
+    {
+        $properties = [
+            'name' => ['type' => 'string', 'description' => 'Exact name of the tool, as returned by ' . self::SEARCH_TOOL . '.', 'maxLength' => 64],
+            'arguments' => ['type' => 'object', 'description' => 'Arguments of the tool, following its inputSchema.', 'additionalProperties' => true],
+        ];
+        // McpServer runs the target itself (checks, rate limit and audit under the real name).
+        $handler = static function (): array {
+            throw new InvalidArgumentsException('This tool is run by the MCP server itself.');
+        };
+
+        return $write
+            ? new ToolDefinition(
+                self::WRITE_TOOL,
+                'Run a tool that changes the shop',
+                'Run a shop tool that creates, changes or deletes data, found with ' . self::SEARCH_TOOL . '. '
+                . 'Summarise the change and get the user\'s confirmation first; when the tool offers dry_run, run it with dry_run first. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
+                $properties,
+                ['name'],
+                null,
+                $handler,
+                readOnly: false,
+                destructive: true,
+                idempotent: false,
+                logArguments: false
+            )
+            : new ToolDefinition(
+                self::READ_TOOL,
+                'Run a read-only tool',
+                'Run a shop tool that only reads, found with ' . self::SEARCH_TOOL . '. Refuses tools that change the shop: use ' . self::WRITE_TOOL . ' for them.',
+                $properties,
+                ['name'],
+                null,
+                $handler,
+                logArguments: false
+            );
+    }
+}

@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Admin;
+
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\RightInterface;
+
+/**
+ * Which rights get the "sensitive" mark on the rights lists. Marking every write right made the
+ * mark meaningless; it is kept for what is hard to undo or exposes people: deletions, refunds,
+ * personal data, switching modules off and clearing the cache. Display only: the access rules
+ * (RightInterface::isSensitive()) do not change.
+ */
+final class SensitiveRight
+{
+    private const BUILT_IN = [
+        Capability::ORDERS_REFUND,
+        Capability::PERSONAL_DATA_READ,
+        Capability::MODULES_UPDATE,
+        Capability::CACHE_CLEAR,
+    ];
+
+    public static function isHighlighted(RightInterface $right): bool
+    {
+        if ('delete' === $right->permission()) {
+            return true;
+        }
+        if ($right instanceof Capability) {
+            return in_array($right, self::BUILT_IN, true);
+        }
+
+        // A module right: a read right is only sensitive when its module says so (personal data...).
+        return $right->isSensitive() && !$right->isWrite();
+    }
+}

@@ -1,0 +1,238 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+{% import '@Modules/mintymcpserver/views/templates/admin/_assets.html.twig' as assets %}
+
+{% block mintymcpserver_content %}
+  {% if multistore %}
+    <div class="alert alert-info" role="alert">
+      <p class="alert-text">{{ 'These settings apply to the shop selected in the multistore menu.'|trans }}</p>
+    </div>
+  {% endif %}
+
+  <form method="post" action="{{ path('mintymcpserver_settings') }}" id="mintymcpserver-settings-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+
+    {# 1. Is Claude allowed on this shop at all? #}
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">power_settings_new</i> {{ 'Claude on this shop'|trans }}</h3>
+      <div class="card-body">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="enabled" value="1" id="mintymcpserver-enabled" {{ enabled ? 'checked' : '' }} aria-describedby="mintymcpserver-enabled-help">
+          <label class="form-check-label" for="mintymcpserver-enabled"><strong>{{ 'Enable the MCP server'|trans }}</strong></label>
+        </div>
+        <small class="form-text" id="mintymcpserver-enabled-help">{{ 'When disabled, every connection is refused on this shop.'|trans }}</small>
+      </div>
+    </div>
+
+    {# 2. What may Claude do? #}
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">tune</i> {{ 'What may Claude do on this shop?'|trans }}</h3>
+      <div class="card-body">
+        <p class="mintymcpserver-muted">{{ 'This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.'|trans }}</p>
+        <div class="mintymcpserver-presets">
+          {% for preset in presetChoices %}
+            <label class="mintymcpserver-preset">
+              <input type="radio" name="preset" value="{{ preset.value }}" {{ currentPreset == preset.value ? 'checked' : '' }}>
+              <strong>{{ preset.label }}</strong>
+              <span>{{ preset.help }}</span>
+            </label>
+          {% endfor %}
+          <label class="mintymcpserver-preset">
+            <input type="radio" name="preset" value="custom" {{ currentPreset == 'custom' ? 'checked' : '' }}>
+            <strong>{{ 'Choose precisely'|trans }}</strong>
+            <span>{{ 'Tick the rights one by one.'|trans }}</span>
+          </label>
+        </div>
+
+        <details class="mintymcpserver-details" {{ currentPreset == 'custom' ? 'open' : '' }}>
+          <summary>{{ 'Rights one by one'|trans }}</summary>
+          {{ include('@Modules/mintymcpserver/views/templates/admin/_rights_groups.html.twig', {groups: groups, fieldName: 'capabilities[]', idPrefix: 'mintymcpserver-cap', presetField: 'preset'}) }}
+        </details>
+
+        {% if extensionGroups is not empty %}
+          <h4 class="mt-4">{{ 'Rights added by other modules'|trans }}</h4>
+          <p class="mintymcpserver-muted">{{ 'Off until you tick them, and never set by the choices above.'|trans }}</p>
+          {{ include('@Modules/mintymcpserver/views/templates/admin/_rights_groups.html.twig', {groups: extensionGroups, fieldName: 'extension_rights[]', idPrefix: 'mintymcpserver-ext', presetField: ''}) }}
+        {% endif %}
+
+        <p class="mintymcpserver-muted mt-3 mb-0">
+          {{ 'Connections already made keep their rights: to give one more, revoke it and connect Claude again.'|trans }}
+          <a href="{{ path('mintymcpserver_tokens') }}">{{ 'See the connections'|trans }}</a>
+        </p>
+      </div>
+    </div>
+
+    {# 3. Who may use Claude? #}
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">group</i> {{ 'Who can use Claude?'|trans }}</h3>
+      <div class="card-body">
+        <p class="mintymcpserver-muted">{{ 'Super administrators always can. Tick the other profiles allowed to create their own access.'|trans }}</p>
+        {% for profile in profiles %}
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="profiles[]" value="{{ profile.id }}" id="mintymcpserver-profile-{{ profile.id }}" {{ profile.allowed ? 'checked' : '' }}>
+            <label class="form-check-label" for="mintymcpserver-profile-{{ profile.id }}">{{ profile.name }}</label>
+          </div>
+        {% else %}
+          <p>{{ 'No other profile exists yet (Advanced Parameters > Team > Profiles).'|trans }}</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# 4. How does Claude connect? #}
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">login</i> {{ 'How Claude connects'|trans }}</h3>
+      <div class="card-body">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="oauth_enabled" value="1" id="mintymcpserver-oauth" {{ oauthEnabled ? 'checked' : '' }} aria-describedby="mintymcpserver-oauth-help">
+          <label class="form-check-label" for="mintymcpserver-oauth"><strong>{{ 'Employees connect Claude by logging in with their back-office account'|trans }}</strong></label>
+        </div>
+        <small class="form-text" id="mintymcpserver-oauth-help">{{ 'Recommended: nobody has to copy a key. Access keys keep working either way.'|trans }}</small>
+        {% if oauthEnabled %}
+          <p class="mintymcpserver-muted mt-2">
+            <span class="badge {{ loginPage.open ? 'badge-success' : 'badge-warning' }}">{{ loginPage.open ? 'Open'|trans : 'Closed'|trans }}</span>
+            {{ loginPage.status }}
+            <a href="#mintymcpserver-login-page">{{ 'Open or close it'|trans }}</a>
+          </p>
+        {% endif %}
+
+        <div class="mintymcpserver-setting" id="mintymcpserver-email-code">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="oauth_email_code" value="1" id="mintymcpserver-oauth-email-code" {{ oauthEmailCode ? 'checked' : '' }} aria-describedby="mintymcpserver-oauth-email-code-help">
+            <label class="form-check-label" for="mintymcpserver-oauth-email-code"><strong>{{ 'E-mail code at login'|trans }}</strong></label>
+          </div>
+          <small class="form-text" id="mintymcpserver-oauth-email-code-help">
+            {{ 'After the password, a 6-digit code sent by e-mail: a stolen password is not enough.'|trans }}
+            {% if oauthEmailCode and not mailsEnabled %}<br><strong class="text-danger">{{ 'E-mails are switched off in Advanced Parameters > E-mail: nobody can finish a login until they are switched on.'|trans }}</strong>{% endif %}
+          </small>
+          <div class="mintymcpserver-inline-form mt-2">
+            <button type="submit" form="mintymcpserver-test-email-form" class="btn btn-sm btn-outline-primary">{{ 'Send me a test code'|trans }}</button>
+            <span class="mintymcpserver-muted">{{ 'Sends to %email%, without saving the settings.'|trans({'%email%': employeeEmail}) }}</span>
+          </div>
+          {% for result in app.flashes('mintymcpserver_test_email') %}
+            <div class="alert {{ result.ok ? 'alert-success' : 'alert-danger' }} mt-2 mb-0" role="status">
+              <p class="alert-text">{{ result.message }}</p>
+            </div>
+          {% endfor %}
+        </div>
+
+        <fieldset class="mintymcpserver-setting">
+          <legend class="mintymcpserver-legend">{{ 'Applications allowed to connect (all shops)'|trans }}</legend>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="oauth_allow_claude" value="1" id="mintymcpserver-oauth-claude" {{ oauthAllowClaude ? 'checked' : '' }}>
+            <label class="form-check-label" for="mintymcpserver-oauth-claude">{{ 'Claude: website, desktop and mobile apps (claude.ai)'|trans }}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="oauth_allow_local" value="1" id="mintymcpserver-oauth-local" {{ oauthAllowLocal ? 'checked' : '' }}>
+            <label class="form-check-label" for="mintymcpserver-oauth-local">{{ 'Claude Code and other apps installed on the employee\'s computer'|trans }}</label>
+          </div>
+          <details class="mintymcpserver-details" {{ oauthExtraHosts ? 'open' : '' }}>
+            <summary>{{ 'Another application'|trans }}</summary>
+            <div class="form-group">
+              <label class="form-control-label" for="mintymcpserver-oauth-hosts">{{ 'Domains it sends you back to after login'|trans }}</label>
+              <input type="text" id="mintymcpserver-oauth-hosts" name="oauth_extra_hosts" class="form-control" value="{{ oauthExtraHosts }}" placeholder="app.example.com" aria-describedby="mintymcpserver-oauth-hosts-help">
+              <small class="form-text" id="mintymcpserver-oauth-hosts-help">{{ 'Only add an application you trust: after login, it receives an access limited to what the employee approves.'|trans }}</small>
+            </div>
+          </details>
+        </fieldset>
+      </div>
+    </div>
+
+    {# 5. Advanced options #}
+    <div class="card">
+      <h3 class="card-header"><i class="material-icons">settings</i> {{ 'Advanced options'|trans }}</h3>
+      <div class="card-body">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="compact_tools" value="1" id="mintymcpserver-compact" {{ compactTools ? 'checked' : '' }} aria-describedby="mintymcpserver-compact-help">
+          <label class="form-check-label" for="mintymcpserver-compact"><strong>{{ 'Compact list of tools'|trans }}</strong></label>
+        </div>
+        <small class="form-text" id="mintymcpserver-compact-help">{{ 'Claude gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.'|trans }}</small>
+
+        {% if suggestedProxy %}
+          <div class="alert alert-info mt-3" role="alert">
+            <p class="alert-text">
+              {{ 'Your shop seems to be behind a load balancer or proxy (%range%). Add it to the trusted reverse proxies so that IP restrictions see the real address of your computer.'|trans({'%range%': suggestedProxy}) }}
+              <button type="button" class="btn btn-sm btn-outline-primary" id="mintymcpserver-add-proxy" data-range="{{ suggestedProxy }}">{{ 'Add it'|trans }}</button>
+            </p>
+          </div>
+        {% endif %}
+        <details class="mintymcpserver-details" {{ suggestedProxy ? 'open' : '' }}>
+          <summary>{{ 'Limits and network'|trans }}</summary>
+          <div class="form-row">
+            <div class="form-group col-md-4">
+              <label class="form-control-label" for="mintymcpserver-rate">{{ 'Tool calls per minute and per connection'|trans }}</label>
+              <input type="number" min="1" max="10000" id="mintymcpserver-rate" name="rate_limit" class="form-control" value="{{ rateLimit }}">
+            </div>
+            <div class="form-group col-md-4">
+              <label class="form-control-label" for="mintymcpserver-max-days">{{ 'Maximum lifetime of a connection or access key (days, 0 = unlimited)'|trans }}</label>
+              <input type="number" min="0" max="3650" id="mintymcpserver-max-days" name="max_token_days" class="form-control" value="{{ maxTokenDays }}">
+            </div>
+            <div class="form-group col-md-4">
+              <label class="form-control-label" for="mintymcpserver-retention">{{ 'Audit log retention (days, all shops)'|trans }}</label>
+              <input type="number" min="1" max="3650" id="mintymcpserver-retention" name="log_retention_days" class="form-control" value="{{ logRetentionDays }}">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-control-label" for="mintymcpserver-proxies">{{ 'Trusted reverse proxies (all shops)'|trans }}</label>
+            <input type="text" id="mintymcpserver-proxies" name="trusted_proxies" class="form-control" value="{{ trustedProxies }}" placeholder="10.0.0.0/8" aria-describedby="mintymcpserver-proxies-help">
+            <small class="form-text" id="mintymcpserver-proxies-help">{{ 'IP addresses or ranges of your load balancer, allowed to report the visitor address (X-Forwarded-For). Leave empty when PHP is reached directly.'|trans }}</small>
+          </div>
+        </details>
+      </div>
+      <div class="card-footer text-right">
+        <button type="submit" class="btn btn-primary btn-lg">{{ 'Save'|trans }}</button>
+      </div>
+    </div>
+  </form>
+
+  {# Opening or closing the login page applies at once: its own form, outside the settings form. #}
+  {% if oauthEnabled %}
+    <div class="card mintymcpserver-immediate" id="mintymcpserver-login-page">
+      <h3 class="card-header"><i class="material-icons">lock_open</i> {{ 'Login page'|trans }}</h3>
+      <div class="card-body">
+        <p class="mintymcpserver-muted">{{ 'These buttons apply at once, without "Save".'|trans }}</p>
+        <p role="status">
+          <span class="badge {{ loginPage.open ? 'badge-success' : 'badge-warning' }}">{{ loginPage.open ? 'Open'|trans : 'Closed'|trans }}</span>
+          {{ loginPage.status }}
+        </p>
+        <p class="mintymcpserver-muted">{{ 'Closed, it answers like an unknown page. Open it just before connecting Claude: connections already made keep working.'|trans }}</p>
+        <form method="post" action="{{ path('mintymcpserver_settings') }}" class="mintymcpserver-inline-form">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+          <label for="mintymcpserver-login-page-duration">{{ 'Open for'|trans }}</label>
+          <select id="mintymcpserver-login-page-duration" name="login_page_duration" class="custom-select mintymcpserver-select-auto">
+            {% for choice in loginPageDurations %}
+              <option value="{{ choice.value }}" {{ (loginPage.always and choice.value == 'always') ? 'selected' : '' }}>{{ choice.label }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" name="login_page_action" value="open" class="btn btn-outline-primary">{{ 'Open the login page'|trans }}</button>
+          {% if loginPage.open %}
+            <button type="submit" name="login_page_action" value="close" class="btn btn-outline-secondary">{{ 'Close it now'|trans }}</button>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+  {# The test e-mail goes to the logged-in employee only: the form carries no address. #}
+  <form method="post" action="{{ path('mintymcpserver_settings_test_email') }}" id="mintymcpserver-test-email-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
+  </form>
+{% endblock %}
+
+{% block javascripts %}
+  {{ parent() }}
+  <script src="{{ assets.url('views/js/admin-rights.js', assetVersions) }}"></script>
+  <script>
+    (function () {
+      var button = document.getElementById('mintymcpserver-add-proxy');
+      if (button) {
+        button.addEventListener('click', function () {
+          var input = document.getElementById('mintymcpserver-proxies');
+          var range = button.getAttribute('data-range');
+          input.value = input.value.trim() ? input.value.trim() + ', ' + range : range;
+          input.closest('details').open = true;
+          input.focus();
+        });
+      }
+    })();
+  </script>
+{% endblock %}

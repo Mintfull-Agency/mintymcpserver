@@ -1,0 +1,33 @@
+# NOTE: vendor/ is intentionally NOT ignored: the module must work without running
+# `composer install` on the shop. Commit the production vendor only:
+#   composer build-vendor
+
+# PrestaShop module metadata cache, rewritten from the class on every listing (never versioned)
+config.xml
+config_*.xml
+
+# Local PrestaShop sources for analysis, test instance data
+/var/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Tooling caches
+.php-cs-fixer.cache
+.phpunit.cache/
+.phpunit.result.cache
+phpstan.neon.local
+
+# Local overrides
+phpunit.xml
+
+# Build output
+dist/
+*.zip
+*.log
+
+# Local docker credentials
+.env

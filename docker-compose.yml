@@ -1,0 +1,43 @@
+# Local test environment for mintymcpserver: PrestaShop 9.2 + MariaDB.
+# Usage: docker compose up -d, then open http://localhost:8395/admin-dev
+# Credentials come from .env (copy .env.example, never committed).
+services:
+  db:
+    image: mariadb:10.11
+    container_name: mintymcpserver-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      MARIADB_DATABASE: prestashop
+      MARIADB_USER: prestashop
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+
+  prestashop:
+    image: prestashop/prestashop:${PS_IMAGE_TAG:-9.2.0-apache}
+    container_name: mintymcpserver-ps
+    depends_on:
+      - db
+    ports:
+      - "${HTTP_PORT:-8395}:80"
+    environment:
+      DB_SERVER: db
+      DB_NAME: prestashop
+      DB_USER: prestashop
+      DB_PASSWD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DB_PREFIX: ps_
+      PS_DOMAIN: localhost:${HTTP_PORT:-8395}
+      PS_FOLDER_ADMIN: admin-dev
+      PS_FOLDER_INSTALL: install
+      PS_COUNTRY: fr
+      PS_LANGUAGE: fr
+      PS_INSTALL_AUTO: 1
+      PS_DEV_MODE: 1
+      ADMIN_MAIL: ${ADMIN_MAIL:?set ADMIN_MAIL in .env}
+      ADMIN_PASSWD: ${ADMIN_PASSWD:?set ADMIN_PASSWD in .env}
+    volumes:
+      - ./:/var/www/html/modules/mintymcpserver
+
+volumes:
+  db-data:
+

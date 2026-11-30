@@ -1,0 +1,13 @@
+{test_notice}
+Hello,
+
+Here is your code to connect an application (Claude, for example) to {shop_name} with your back-office account:
+
+{code}
+
+It is valid for {minutes} minutes, once. Do not give it to anyone: it is only typed on the login page of the shop.
+
+Did not ask to connect an application? Someone knows your password: change it now in the back office.
+
+--
+{shop_name} - {shop_url}

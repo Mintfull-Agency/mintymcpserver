@@ -1,0 +1,357 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit\History;
+
+use Mintfull\MintyMcpServer\History\ChangeCapture;
+use Mintfull\MintyMcpServer\History\ConfigurationValue;
+use Mintfull\MintyMcpServer\History\DeletionPolicy;
+use Mintfull\MintyMcpServer\History\DeletionSnapshot;
+use Mintfull\MintyMcpServer\History\ObjectDiff;
+use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\History\ShopObjects;
+
+require_once __DIR__ . '/fixtures.php';
+
+/**
+ * In-memory shop: objects by class and id, configuration values by key and level.
+ */
+final class FakeShopObjects implements ShopObjects
+{
+    public const FIELDS = [
+        'name' => ['lang' => true],
+        'price' => [],
+        'active' => [],
+        'date_upd' => [],
+        'passwd' => [],
+        'nleft' => [],
+    ];
+
+    /** Stock (phase 2): fields of the StockAvailable lines. */
+    public const STOCK_FIELDS = [
+        'id_product' => [],
+        'id_product_attribute' => [],
+        'id_shop' => [],
+        'id_shop_group' => [],
+        'quantity' => [],
+    ];
+
+    /** @var array<string, array<int, object>> stored copies, by class then id */
+    public array $objects = [];
+
+    /** @var array<string, ConfigurationValue> by "key:group:shop" */
+    public array $configuration = [];
+
+    /** @var list<string> */
+    public array $saved = [];
+
+    /** @var list<string> */
+    public array $deleted = [];
+
+    /** @var list<array<string, bool|array<int, bool>>> fields given to each save */
+    public array $savedFields = [];
+
+
+
+    public bool $failSaves = false;
+
+    // ---- Product links ----
+    /** @var array<int, array<string, array<string, mixed>>> link sets by product id, then kind (a product without links: []) */
+    public array $links = [];
+
+    /** @var array<int, string> product names, by id */
+    public array $productNames = [];
+
+    /** @var list<int> ids that productLinks targets no longer find */
+    public array $missingTargets = [];
+
+    /** @var list<string> "id_product:kind" rewritten by restoreProductLinks() */
+    public array $restoredLinks = [];
+
+    private int $nextCustomValue = 900;
+    // ---- end of product links ----
+
+    // --- Deletions (phase 2) ---
+
+    /** @var list<string> classes whose deletion can be undone */
+    public array $restorable = ['HistoryTestBrand'];
+
+    /** @var array<string, list<int>> shops by "class:id" */
+    public array $shops = [];
+
+    /** @var list<string> what a recreation of a light object does not give back */
+    public array $notRestored = [];
+
+    /** @var list<string> */
+    public array $recreated = [];
+
+    /** @var list<array{0: string, 1: list<int>}> */
+    public array $deletedFromShops = [];
+
+    public function put(object $object): void
+    {
+        $this->objects[get_class($object)][(int) $object->id] = clone $object;
+    }
+
+    public function fields(string $class): ?array
+    {
+        if ('StockAvailable' === $class) {
+            return self::STOCK_FIELDS;
+        }
+
+        return in_array($class, ['HistoryTestProduct', 'HistoryTestEmployee', 'Employee', 'Product', 'HistoryTestBrand', 'Address'], true) ? self::FIELDS : null;
+    }
+
+    public function load(string $class, int $id, int $idShop): ?object
+    {
+        $object = $this->objects[$class][$id] ?? null;
+
+        return null === $object ? null : clone $object;
+    }
+
+    public function save(object $object, int $idShop, array $fields): bool
+    {
+        $this->savedFields[] = $fields;
+        if ($this->failSaves) {
+            return false;
+        }
+        // As ObjectModel::update() runs actionObjectUpdateBefore.
+        ChangeCapture::active()?->objectWillChange($object);
+        $this->saved[] = get_class($object) . ':' . $object->id;
+        $this->put($object);
+
+        return true;
+    }
+
+    public function delete(object $object): bool
+    {
+        ChangeCapture::active()?->objectWillBeDeleted($object);
+        $this->deleted[] = get_class($object) . ':' . $object->id;
+        unset($this->objects[get_class($object)][(int) $object->id], $this->shops[get_class($object) . ':' . $object->id]);
+
+        return true;
+    }
+
+    /** @var bool what mayManageShops() answers */
+    public bool $managesShops = true;
+
+    /** @var array<string, list<int>> what authorityShops() answers, by "class:id" ([] by default: every shop) */
+    public array $authority = [];
+
+    /** @var list<string> "class.field=value" pairs held by another object */
+    public array $taken = [];
+
+    public function authorityShops(string $class, int $id): array
+    {
+        return $this->authority[$class . ':' . $id] ?? [];
+    }
+
+    public function valueTaken(string $class, int $id, string $field, ?string $value): bool
+    {
+        return in_array($class . '.' . $field . '=' . (string) $value, $this->taken, true);
+    }
+
+    /** @var array<string, list<int>> what productsUsing() answers, by "class:id" */
+    public array $usedBy = [];
+
+    public function productsUsing(string $class, int $id): array
+    {
+        return $this->usedBy[$class . ':' . $id] ?? [];
+    }
+
+    public function mayManageShops(array $shopIds, int $idEmployee): bool
+    {
+        return $this->managesShops;
+    }
+
+    public function label(object $object, int $idLang): string
+    {
+        $name = property_exists($object, 'name') ? $object->name : null;
+
+        return is_array($name) ? (string) ($name[$idLang] ?? '') : '';
+    }
+
+    public function configurationScope(?int $idShopGroup, ?int $idShop): array
+    {
+        return [$idShopGroup ?? 1, $idShop ?? 1];
+    }
+
+    public function configurationValue(string $key, bool $multilingual, int $idShopGroup, int $idShop): ConfigurationValue
+    {
+        return $this->configuration[$key . ':' . $idShopGroup . ':' . $idShop] ?? ConfigurationValue::absent();
+    }
+
+    public function restoreConfiguration(string $key, ConfigurationValue $value, int $idShopGroup, int $idShop): bool
+    {
+        $ref = $key . ':' . $idShopGroup . ':' . $idShop;
+        if ($value->exists) {
+            $this->configuration[$ref] = $value;
+        } else {
+            unset($this->configuration[$ref]);
+        }
+
+        return true;
+    }
+
+    // ---- Product links ----
+
+    public function productLinks(int $idProduct, string $kind, int $idShop): ?array
+    {
+        if (!isset($this->links[$idProduct])) {
+            return null;
+        }
+
+        return ProductLinks::normalize($kind, $this->links[$idProduct][$kind] ?? []);
+    }
+
+    public function restoreProductLinks(int $idProduct, string $kind, array $links, int $idShop): bool
+    {
+        if ($this->failSaves || !isset($this->links[$idProduct])) {
+            return false;
+        }
+        // As the module's writers do before they write.
+        ChangeCapture::active()?->productLinksWillChange($idProduct, $kind);
+        if (ProductLinks::FEATURES === $kind) {
+            // As FeatureWriter: a custom value that is gone is created again, under a new id.
+            $current = ProductLinks::normalize($kind, $this->links[$idProduct][$kind] ?? []);
+            $wanted = ProductLinks::normalize($kind, $links);
+            foreach (ProductLinks::featureWrites($current, $wanted) as $idFeature => $values) {
+                $ids = [];
+                foreach ($values as $value) {
+                    if (is_array($value)) {
+                        $id = $this->nextCustomValue++;
+                        $current['custom'][$id] = $value;
+                        $ids[] = $id;
+                    } else {
+                        $ids[] = $value;
+                        if (isset($wanted['custom'][$value])) {
+                            $current['custom'][$value] = $wanted['custom'][$value];
+                        }
+                    }
+                }
+                $current['values'][$idFeature] = $ids;
+            }
+            $links = $current;
+        }
+        $this->links[$idProduct][$kind] = $links;
+        $this->restoredLinks[] = $idProduct . ':' . $kind;
+
+        return true;
+    }
+
+    // --- Deletions (phase 2) ---
+
+    public function snapshot(object $object, int $idShop): array
+    {
+        $class = get_class($object);
+        $stored = $this->objects[$class][(int) $object->id] ?? null;
+        if (!in_array($class, $this->restorable, true) || null === $stored) {
+            return ['snapshot' => null, 'reason' => DeletionPolicy::REASON_NOT_LIGHT];
+        }
+        $shops = $this->shopsOf($class, (int) $object->id);
+        $states = [];
+        foreach ([] === $shops ? [0] : $shops as $shop) {
+            $states[$shop] = ObjectDiff::read($stored, self::FIELDS);
+        }
+
+        return ['snapshot' => [
+            'shops' => $shops,
+            'lang_per_shop' => false,
+            'states' => $states,
+            'date_add' => '2026-01-02 03:04:05',
+            'rows' => [],
+            'link_blocks' => [],
+            'not_restored' => $this->notRestored,
+        ], 'reason' => null];
+    }
+
+    public function exists(string $class, int $id): bool
+    {
+        return isset($this->objects[$class][$id]);
+    }
+
+    public function shopsOf(string $class, int $id): array
+    {
+        return $this->shops[$class . ':' . $id] ?? [];
+    }
+
+    public function recreateConflicts(string $class, int $id, array $snapshot): array
+    {
+        return $this->exists($class, $id) ? [['reason' => DeletionPolicy::CONFLICT_EXISTS_AGAIN]] : [];
+    }
+
+    public function recreate(string $class, int $id, array $snapshot, int $idShop): void
+    {
+        $object = new $class();
+        DeletionSnapshot::applyState($object, DeletionSnapshot::stateFor($snapshot, $idShop));
+        $object->id = $id;
+        $this->put($object);
+        if ([] !== DeletionSnapshot::shops($snapshot)) {
+            $this->shops[$class . ':' . $id] = DeletionSnapshot::shops($snapshot);
+        }
+        $this->recreated[] = $class . ':' . $id;
+        // As ObjectModel::add() runs actionObjectAddAfter.
+        ChangeCapture::active()?->objectCreated($object);
+    }
+
+    public function deleteFromShops(object $object, array $shops, int $idShop): bool
+    {
+        $ref = get_class($object) . ':' . $object->id;
+        $this->deletedFromShops[] = [$ref, $shops];
+        $left = array_values(array_diff($this->shops[$ref] ?? [], $shops));
+        if ([] === $left) {
+            return $this->delete($object);
+        }
+        ChangeCapture::active()?->objectWillBeDeleted($object);
+        $this->shops[$ref] = $left;
+
+        return true;
+    }
+
+    public function missingLinkTargets(string $kind, array $ids): array
+    {
+        return array_values(array_intersect($ids, $this->missingTargets));
+    }
+
+    public function productName(int $idProduct, int $idShop, int $idLang): string
+    {
+        return $this->productNames[$idProduct] ?? '';
+    }
+
+    // ---- end of product links ----
+
+    public static function stockLine(int $id, int $idProduct, int $idProductAttribute, int $quantity): \StockAvailable
+    {
+        $line = new \StockAvailable();
+        $line->id = $id;
+        $line->id_product = $idProduct;
+        $line->id_product_attribute = $idProductAttribute;
+        $line->quantity = $quantity;
+
+        return $line;
+    }
+
+    public static function brand(int $id, string $name, string $price = '0'): \HistoryTestBrand
+    {
+        $brand = new \HistoryTestBrand();
+        $brand->id = $id;
+        $brand->name = [1 => $name, 2 => $name . ' EN'];
+        $brand->price = $price;
+        $brand->active = '1';
+
+        return $brand;
+    }
+
+    public static function product(int $id, string $name, string $price, string $active = '1'): \HistoryTestProduct
+    {
+        $product = new \HistoryTestProduct();
+        $product->id = $id;
+        $product->name = [1 => $name, 2 => $name . ' EN'];
+        $product->price = $price;
+        $product->active = $active;
+        $product->date_upd = '2026-11-21 10:00:00';
+
+        return $product;
+    }
+}

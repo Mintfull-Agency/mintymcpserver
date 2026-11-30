@@ -1,0 +1,126 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  <div class="alert alert-warning" role="alert">
+    <p class="alert-text">
+      <strong>{{ 'Keep this page open until Claude is connected: the access key is shown only once.'|trans }}</strong>
+      {{ 'Treat it like a password: anyone holding it acts on the shop with your permissions.'|trans }}
+    </p>
+  </div>
+
+  <div class="card">
+    <h3 class="card-header"><i class="material-icons">check_circle</i> {{ 'Step 3: connect Claude'|trans }}</h3>
+    <div class="card-body">
+      <details class="mintymcpserver-details">
+        <summary>{{ 'Access "%name%" created with %count% rights (show them)'|trans({'%name%': token.name, '%count%': scopes|length}) }}</summary>
+        {% for scope in scopes %}<span class="badge badge-secondary mintymcpserver-badge">{{ scope }}</span>{% endfor %}
+      </details>
+
+      <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#mintymcpserver-desktop" role="tab">Claude Desktop</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#mintymcpserver-code" role="tab">Claude Code</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#mintymcpserver-raw" role="tab">{{ 'Other tools'|trans }}</a></li>
+      </ul>
+
+      <div class="tab-content mintymcpserver-tab-content">
+        <div class="tab-pane fade show active" id="mintymcpserver-desktop" role="tabpanel">
+          <ol class="mintymcpserver-steps">
+            <li>{{ 'Install Node.js (free) from nodejs.org if it is not already on this computer: Claude Desktop needs it to reach the shop.'|trans }}</li>
+            <li>
+              {{ 'Download the configuration file:'|trans }}
+              <button type="button" class="btn btn-primary btn-sm" id="mintymcpserver-download">{{ 'Download claude_desktop_config.json'|trans }}</button>
+            </li>
+            <li>{{ 'In Claude Desktop, open Settings, then Developer, then click "Edit Config": a folder opens with a file of the same name.'|trans }}</li>
+            <li>{{ 'Replace that file with the downloaded one. If it already lists other servers, copy only the block below into its "mcpServers" section instead.'|trans }}</li>
+            <li>{{ 'Quit Claude Desktop completely and open it again: the shop tools appear in the tools menu of a new conversation.'|trans }}</li>
+          </ol>
+          <details class="mintymcpserver-details">
+            <summary>{{ 'Show the configuration'|trans }}</summary>
+            <code class="mintymcpserver-code" id="mintymcpserver-claude-desktop">{{ claudeDesktopConfig }}</code>
+            <button type="button" class="btn btn-sm btn-outline-primary mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-claude-desktop">{{ 'Copy'|trans }}</button>
+          </details>
+        </div>
+
+        <div class="tab-pane fade" id="mintymcpserver-code" role="tabpanel">
+          <p>{{ 'Run this command once in a terminal:'|trans }}</p>
+          <code class="mintymcpserver-code" id="mintymcpserver-claude-code">{{ claudeCodeCommand }}</code>
+          <button type="button" class="btn btn-sm btn-outline-primary mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-claude-code">{{ 'Copy'|trans }}</button>
+        </div>
+
+        <div class="tab-pane fade" id="mintymcpserver-raw" role="tabpanel">
+          <p>{{ 'MCP server URL'|trans }}</p>
+          <code class="mintymcpserver-code" id="mintymcpserver-url">{{ endpointUrl }}</code>
+          <p class="mt-3">{{ 'Access key (header "Authorization: Bearer ...")'|trans }}</p>
+          <code class="mintymcpserver-code" id="mintymcpserver-secret">{{ secret }}</code>
+          <button type="button" class="btn btn-sm btn-outline-primary mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-secret">{{ 'Copy'|trans }}</button>
+        </div>
+      </div>
+
+      <hr>
+      <h4>{{ 'Check the connection'|trans }}</h4>
+      <p class="mintymcpserver-muted">{{ 'Asks the shop, with this key, exactly what Claude will ask.'|trans }}</p>
+      <button type="button" class="btn btn-outline-primary" id="mintymcpserver-test">{{ 'Test now'|trans }}</button>
+      <div id="mintymcpserver-test-result" class="mt-2" role="status" aria-live="polite"></div>
+    </div>
+    <div class="card-footer">
+      <a href="{{ path('mintymcpserver_tokens') }}" class="btn btn-primary">{{ 'Done, Claude is connected'|trans }}</a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var texts = {
+        copied: {{ 'Copied'|trans|json_encode|raw }},
+        testing: {{ 'Testing...'|trans|json_encode|raw }},
+        ok: {{ 'It works: the shop answers and Claude will see %count% tools.'|trans|json_encode|raw }},
+        ko: {{ 'The shop refused the test:'|trans|json_encode|raw }},
+        network: {{ 'The test could not reach the shop from this page (different domain or network). Try directly in Claude.'|trans|json_encode|raw }}
+      };
+      var secret = {{ secret|json_encode|raw }};
+      var endpoint = {{ endpointUrl|json_encode|raw }};
+
+      document.querySelectorAll('[data-mintymcpserver-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          var source = document.getElementById(button.getAttribute('data-mintymcpserver-copy'));
+          navigator.clipboard.writeText(source.textContent).then(function () { button.textContent = texts.copied; });
+        });
+      });
+
+      document.getElementById('mintymcpserver-download').addEventListener('click', function () {
+        var blob = new Blob([document.getElementById('mintymcpserver-claude-desktop').textContent], {type: 'application/json'});
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'claude_desktop_config.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      });
+
+      document.getElementById('mintymcpserver-test').addEventListener('click', function () {
+        var result = document.getElementById('mintymcpserver-test-result');
+        result.className = 'mt-2';
+        result.textContent = texts.testing;
+        fetch(endpoint, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream', 'Authorization': 'Bearer ' + secret},
+          body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/list', params: {}})
+        }).then(function (response) {
+          return response.json();
+        }).then(function (payload) {
+          if (payload.result && payload.result.tools) {
+            result.className = 'mt-2 alert alert-success';
+            result.textContent = texts.ok.replace('%count%', payload.result.tools.length);
+          } else {
+            result.className = 'mt-2 alert alert-danger';
+            result.textContent = texts.ko + ' ' + ((payload.error && payload.error.message) || '');
+          }
+        }).catch(function () {
+          result.className = 'mt-2 alert alert-warning';
+          result.textContent = texts.network;
+        });
+      });
+    })();
+  </script>
+{% endblock %}

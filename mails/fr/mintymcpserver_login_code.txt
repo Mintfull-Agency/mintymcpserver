@@ -1,0 +1,13 @@
+{test_notice}
+Bonjour,
+
+Voici votre code pour connecter une application (Claude, par exemple) à {shop_name} avec votre compte du back-office :
+
+{code}
+
+Il est valable {minutes} minutes, une seule fois. Ne le donnez à personne : il se saisit uniquement sur la page de connexion de la boutique.
+
+Vous n'avez pas demandé à connecter une application ? Quelqu'un connaît votre mot de passe : changez-le dès maintenant dans le back-office.
+
+--
+{shop_name} - {shop_url}

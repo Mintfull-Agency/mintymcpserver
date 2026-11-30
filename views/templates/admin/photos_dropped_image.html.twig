@@ -1,0 +1,13 @@
+{# One dropped photo; with image null, the empty card the script fills in. #}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+<li class="mintymcpserver-dropped-image" data-id="{{ image ? image.id : '' }}">
+  <img class="mintymcpserver-dropped-image__preview" src="{{ image ? image.previewUrl : '' }}" alt="" loading="lazy" width="160" height="160">
+  <span class="mintymcpserver-dropped-image__name" title="{{ image ? image.name : '' }}">{{ image ? image.name : '' }}</span>
+  <span class="mintymcpserver-dropped-image__meta mintymcpserver-muted">{{ image ? '%width% × %height% px · %size% KB'|trans({'%width%': image.width, '%height%': image.height, '%size%': image.kilobytes}) : '' }}</span>
+  {% if canEditPhotos %}
+    <button type="button" class="btn btn-link btn-sm text-danger mintymcpserver-dropped-image__delete" data-url="{{ image ? image.deleteUrl : '' }}">
+      <i class="material-icons">delete</i>
+      {{ 'Delete'|trans }}
+    </button>
+  {% endif %}
+</li>

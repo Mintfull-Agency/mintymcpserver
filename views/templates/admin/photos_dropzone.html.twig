@@ -1,0 +1,78 @@
+{# Drop zone of the Photos tab: photos for the agent to put on the products. #}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+<div
+  id="mintymcpserver-dropped-images"
+  data-upload-url="{{ path('mintymcpserver_photos_upload') }}"
+  data-csrf-token="{{ canEditPhotos ? csrf_token(csrfId) : '' }}"
+  data-max-side="{{ droppedImages.maxSide }}"
+  data-max-bytes="{{ droppedImages.maxUploadBytes }}"
+  data-messages="{{ {
+    sending: 'Sending…'|trans,
+    sent: 'Ready'|trans,
+    failed: 'Refused: %reason%'|trans,
+    tooLarge: 'Larger than %size% MB.'|trans({'%size%': droppedImages.maxUploadBytes // 1048576}),
+    notAPicture: 'Not a picture: only JPG, PNG, WebP and GIF.'|trans,
+    heic: 'iPhone photo (HEIC): export it as JPG first.'|trans,
+    network: 'The server did not answer. Try again.'|trans,
+    delete: 'Delete'|trans,
+    deleteFailed: 'The photo could not be deleted.'|trans,
+    meta: '%width% × %height% px · %size% KB'|trans,
+  }|json_encode }}"
+>
+  {% if canEditPhotos %}
+    <div class="card">
+      <h3 class="card-header">
+        <i class="material-icons">add_photo_alternate</i>
+        {{ 'Drop the photos'|trans }}
+      </h3>
+      <div class="card-body">
+        <label class="mintymcpserver-dropzone" for="mintymcpserver-dropped-images-input">
+          <i class="material-icons">cloud_upload</i>
+          <strong>{{ 'Drag photos or whole folders here, or click to choose photos'|trans }}</strong>
+          <span class="mintymcpserver-muted">{{ 'JPG, PNG, WebP or GIF, as many as you want. In a folder, the other files are left aside.'|trans }}</span>
+          <input id="mintymcpserver-dropped-images-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+        </label>
+        <label class="btn btn-outline-secondary mt-2 mb-0" for="mintymcpserver-dropped-images-folder">
+          <i class="material-icons">folder_open</i>
+          {{ 'Choose a whole folder'|trans }}
+        </label>
+        <input id="mintymcpserver-dropped-images-folder" class="sr-only" type="file" webkitdirectory multiple>
+        <ul class="mintymcpserver-dropped-images__progress list-unstyled mt-3 mb-0"></ul>
+        <ul class="mintymcpserver-dropped-images__help mt-3 mb-0">
+          <li>{{ 'Then, in Claude, ask: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” Claude shows you the result before adding anything.'|trans }}</li>
+          <li>{{ 'Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, Claude then finds every product without a doubt.'|trans }}</li>
+          <li>{{ 'Without folder nor reference in the names, Claude has to recognise each product on the photo: slower, and risky between shades.'|trans }}</li>
+          <li>{{ 'The photos are resized to %side% px on their longest side before they are sent, then compressed like the other product images.'|trans({'%side%': droppedImages.maxSide}) }}</li>
+          <li>{{ 'A photo dropped twice, or already on the product, is not added again.'|trans }}</li>
+          <li>{{ 'Photos not attached are deleted after %days% days.'|trans({'%days%': droppedImages.keepDays}) }}</li>
+        </ul>
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-info" role="alert">
+      <p class="alert-text">{{ 'You can see the photos waiting, but adding or deleting them needs the permission to edit products (Catalog > Products) in your employee profile.'|trans }}</p>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <h3 class="card-header">
+      <i class="material-icons">photo_library</i>
+      {{ 'Waiting to be attached'|trans }}
+      (<span class="mintymcpserver-dropped-images__count">{{ droppedImages.pendingCount }}</span>/{{ droppedImages.maxPending }})
+    </h3>
+    <div class="card-body">
+      <p class="mintymcpserver-dropped-images__empty mintymcpserver-muted mb-0{% if droppedImages.images is not empty %} d-none{% endif %}">
+        {{ 'No photo waiting.'|trans }}
+      </p>
+      <ul class="mintymcpserver-dropped-images__grid list-unstyled mb-0">
+        {% for image in droppedImages.images %}
+          {{ include('@Modules/mintymcpserver/views/templates/admin/photos_dropped_image.html.twig', {image: image}) }}
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <template id="mintymcpserver-dropped-image-template">
+    {{ include('@Modules/mintymcpserver/views/templates/admin/photos_dropped_image.html.twig', {image: null}) }}
+  </template>
+</div>

@@ -1,0 +1,5 @@
+{# URL of a module asset that changes with the file content, so an upgrade is never hidden by the browser cache. #}
+{% macro url(path, versions) %}
+  {%- set base = asset('../modules/mintymcpserver/' ~ path) -%}
+  {{- base ~ ('?' in base ? '&' : '?') ~ 'v=' ~ (versions[path] ?? 'dev') -}}
+{% endmacro %}

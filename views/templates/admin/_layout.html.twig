@@ -1,0 +1,35 @@
+{% extends '@PrestaShop/Admin/layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+{% import '@Modules/mintymcpserver/views/templates/admin/_assets.html.twig' as assets %}
+
+{% block stylesheets %}
+  {{ parent() }}
+  <link rel="stylesheet" href="{{ assets.url('views/css/admin.css', assetVersions) }}">
+{% endblock %}
+
+{% block content %}
+  <ul class="nav nav-pills mb-3">
+    <li class="nav-item">
+      <a class="nav-link{{ activeTab == 'tokens' ? ' active' : '' }}" href="{{ path('mintymcpserver_tokens') }}">{{ 'Connections'|trans }}</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{{ activeTab == 'photos' ? ' active' : '' }}" href="{{ path('mintymcpserver_photos') }}">{{ 'Photos'|trans }}</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{{ activeTab == 'translation' ? ' active' : '' }}" href="{{ path('mintymcpserver_translation') }}">{{ 'Translation'|trans }}</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{{ activeTab == 'logs' ? ' active' : '' }}" href="{{ path('mintymcpserver_logs') }}">{{ 'Audit log'|trans }}</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{{ activeTab == 'history' ? ' active' : '' }}" href="{{ path('mintymcpserver_history') }}">{{ 'History'|trans }}</a>
+    </li>
+    {% if showSettingsTab %}
+      <li class="nav-item">
+        <a class="nav-link{{ activeTab == 'settings' ? ' active' : '' }}" href="{{ path('mintymcpserver_settings') }}">{{ 'Settings'|trans }}</a>
+      </li>
+    {% endif %}
+  </ul>
+
+  {% block mintymcpserver_content %}{% endblock %}
+{% endblock %}

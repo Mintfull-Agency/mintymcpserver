@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Mcp;
+
+use Mintfull\MintyMcpServer\Security\RightInterface;
+
+/**
+ * One MCP tool: its public contract and the right required to call it.
+ * The handler receives (Args $args, AuthContext $context) and returns an associative array,
+ * or a ToolOutput when the answer carries pictures.
+ *
+ * The right is a Capability case or an ExtensionRight declared by the module that adds the tool.
+ *
+ * @api
+ */
+final class ToolDefinition
+{
+    /**
+     * @param array<string, mixed> $properties JSON Schema properties of the input object
+     * @param list<string> $required
+     * @param list<RightInterface> $alsoRequires complementary rights (e.g. personal data for addresses)
+     * @param bool|null $undoable false: the history does not record this write tool (sent e-mails,
+     *                            payments...); null: the default rule of History\UndoPolicy
+     * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
+     */
+    public function __construct(
+        public readonly string $name,
+        public readonly string $title,
+        public readonly string $description,
+        public readonly array $properties,
+        public readonly array $required,
+        public readonly ?RightInterface $capability,
+        public readonly \Closure $handler,
+        public readonly bool $readOnly = true,
+        public readonly bool $destructive = false,
+        public readonly bool $idempotent = true,
+        public readonly bool $logArguments = true,
+        public readonly array $alsoRequires = [],
+        public readonly ?bool $undoable = null,
+    ) {
+    }
+
+    /**
+     * Every right the caller needs: the main one plus the complementary ones.
+     *
+     * @return list<RightInterface>
+     */
+    public function requiredCapabilities(): array
+    {
+        return array_values(array_filter(array_merge([$this->capability], $this->alsoRequires)));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toMcpArray(): array
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => [] === $this->properties ? new \stdClass() : $this->properties,
+            'additionalProperties' => false,
+        ];
+        if ([] !== $this->required) {
+            $schema['required'] = $this->required;
+        }
+
+        return [
+            'name' => $this->name,
+            'title' => $this->title,
+            'description' => $this->description,
+            'inputSchema' => $schema,
+            'annotations' => [
+                'title' => $this->title,
+                'readOnlyHint' => $this->readOnly,
+                'destructiveHint' => $this->destructive,
+                'idempotentHint' => $this->idempotent,
+                'openWorldHint' => false,
+            ],
+        ];
+    }
+}

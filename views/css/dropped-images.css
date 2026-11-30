@@ -1,0 +1,93 @@
+/* Drop zone of the Photos tab. Loaded after admin.css, whose variables it reuses. */
+:root {
+  --mintymcpserver-photo-card-width: 10rem;
+  --mintymcpserver-photo-icon-size: 3rem;
+  --mintymcpserver-photo-delete-icon-size: 1rem;
+  --mintymcpserver-photo-dropzone-padding: 2rem;
+  --mintymcpserver-photo-dropzone-border: 2px;
+  --mintymcpserver-color-accent-bg: #eaf8fb;
+  --mintymcpserver-color-photo-bg: #ffffff;
+}
+
+.mintymcpserver-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mintymcpserver-spacing-sm);
+  margin: 0;
+  padding: var(--mintymcpserver-photo-dropzone-padding) var(--mintymcpserver-spacing-md);
+  border: var(--mintymcpserver-photo-dropzone-border) dashed var(--mintymcpserver-color-border);
+  border-radius: var(--mintymcpserver-radius);
+  text-align: center;
+  cursor: pointer;
+}
+
+.mintymcpserver-dropzone .material-icons {
+  font-size: var(--mintymcpserver-photo-icon-size);
+  color: var(--mintymcpserver-color-primary);
+}
+
+.mintymcpserver-dropzone:hover,
+.mintymcpserver-dropzone.is-dragging {
+  border-color: var(--mintymcpserver-color-primary);
+  background: var(--mintymcpserver-color-accent-bg);
+}
+
+.mintymcpserver-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.mintymcpserver-dropped-images__help {
+  padding-left: var(--mintymcpserver-spacing-lg);
+  list-style: disc;
+}
+
+.mintymcpserver-dropped-images__progress li[data-status="done"] .mintymcpserver-dropped-images__status {
+  color: var(--mintymcpserver-color-success);
+}
+
+.mintymcpserver-dropped-images__progress li[data-status="error"] .mintymcpserver-dropped-images__status {
+  color: var(--mintymcpserver-color-danger);
+}
+
+.mintymcpserver-dropped-images__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--mintymcpserver-photo-card-width), 1fr));
+  gap: var(--mintymcpserver-spacing-md);
+}
+
+.mintymcpserver-dropped-image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mintymcpserver-spacing-xs);
+  min-width: 0;
+}
+
+.mintymcpserver-dropped-image__preview {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px solid var(--mintymcpserver-color-border);
+  border-radius: var(--mintymcpserver-radius);
+  background: var(--mintymcpserver-color-photo-bg);
+}
+
+.mintymcpserver-dropped-image__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mintymcpserver-dropped-image__delete {
+  align-self: flex-start;
+  padding: 0;
+}
+
+.mintymcpserver-dropped-image__delete .material-icons {
+  font-size: var(--mintymcpserver-photo-delete-icon-size);
+  vertical-align: middle;
+}

@@ -1,0 +1,93 @@
+{% extends '@Modules/mintymcpserver/views/templates/admin/_layout.html.twig' %}
+{% trans_default_domain 'Modules.Mintymcpserver.Admin' %}
+
+{% block mintymcpserver_content %}
+  <div class="card">
+    <h3 class="card-header"><i class="material-icons">history</i> {{ 'MCP audit log'|trans }} ({{ total }})</h3>
+    <div class="card-body">
+      <p class="mintymcpserver-muted">
+        {{ 'Every tool call is logged. Tools that touch personal data or secrets keep only the names of their arguments. Entries older than %days% days are deleted.'|trans({'%days%': retentionDays}) }}
+      </p>
+
+      <form method="get" action="{{ path('mintymcpserver_logs') }}" class="mintymcpserver-inline-form mb-3">
+        <input type="hidden" name="_token" value="{{ app.request.query.get('_token') }}">
+        <label for="mintymcpserver-status">{{ 'Result'|trans }}</label>
+        <select id="mintymcpserver-status" name="status" class="custom-select mintymcpserver-select-auto" onchange="this.form.submit()">
+          <option value="">{{ 'All'|trans }}</option>
+          {% for value, label in statuses %}
+            <option value="{{ value }}" {{ value == status ? 'selected' : '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <label for="mintymcpserver-tool">{{ 'Tool'|trans }}</label>
+        <select id="mintymcpserver-tool" name="tool" class="custom-select mintymcpserver-select-auto" onchange="this.form.submit()">
+          <option value="">{{ 'All'|trans }}</option>
+          {% for name in tools %}
+            <option value="{{ name }}" {{ name == tool ? 'selected' : '' }}>{{ name }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Filter'|trans }}</button></noscript>
+      </form>
+
+      {% if rows is empty %}
+        <p>{{ 'No call logged yet.'|trans }}</p>
+      {% else %}
+        <div class="table-responsive">
+          <table class="table table-sm mintymcpserver-log">
+            <thead>
+              <tr>
+                <th>{{ 'Date'|trans }}</th>
+                {% if isSuperAdmin %}<th>{{ 'Employee'|trans }}</th>{% endif %}
+                <th>{{ 'Token'|trans }}</th>
+                <th>{{ 'Tool'|trans }}</th>
+                <th>{{ 'Result'|trans }}</th>
+                <th class="mintymcpserver-arguments">{{ 'Arguments'|trans }}</th>
+                <th>IP</th>
+                <th class="text-right">ms</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+                <tr>
+                  <td class="text-nowrap">{{ row.date }}</td>
+                  {% if isSuperAdmin %}<td>{{ row.employee }}</td>{% endif %}
+                  <td>{{ row.token }}</td>
+                  <td><code>{{ row.tool }}</code></td>
+                  <td class="mintymcpserver-result">
+                    <span class="mintymcpserver-status-{{ row.status }}">{{ statuses[row.status] ?? row.status }}</span>
+                    {% if row.message %}<br><small class="mintymcpserver-muted">{{ row.message }}</small>{% endif %}
+                  </td>
+                  <td class="mintymcpserver-arguments">
+                    {% if row.arguments %}
+                      <details class="mintymcpserver-details-inline">
+                        <summary><code>{{ row.excerpt }}</code></summary>
+                        <pre class="mintymcpserver-json">{{ row.arguments }}</pre>
+                      </details>
+                    {% elseif row.excerpt %}
+                      <code>{{ row.excerpt }}</code>
+                    {% endif %}
+                  </td>
+                  <td class="text-nowrap">{{ row.ip }}</td>
+                  <td class="text-right">{{ row.durationMs }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if pages > 1 %}
+          <nav aria-label="{{ 'Pages of the log'|trans }}">
+            <ul class="pagination">
+              {% if page > 1 %}
+                <li class="page-item"><a class="page-link" href="{{ path('mintymcpserver_logs', {'page': page - 1, 'status': status, 'tool': tool}) }}" aria-label="{{ 'Previous page'|trans }}">&laquo;</a></li>
+              {% endif %}
+              <li class="page-item disabled"><span class="page-link">{{ page }} / {{ pages }}</span></li>
+              {% if page < pages %}
+                <li class="page-item"><a class="page-link" href="{{ path('mintymcpserver_logs', {'page': page + 1, 'status': status, 'tool': tool}) }}" aria-label="{{ 'Next page'|trans }}">&raquo;</a></li>
+              {% endif %}
+            </ul>
+          </nav>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

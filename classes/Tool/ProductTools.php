@@ -1,0 +1,452 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tool;
+
+use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
+use Mintfull\MintyMcpServer\Catalog\TagList;
+use Mintfull\MintyMcpServer\Dto\ProductChanges;
+use Mintfull\MintyMcpServer\Exception\ForbiddenException;
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Service\ProductService;
+use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\LanguageResolver;
+use Mintfull\MintyMcpServer\Support\ScriptUrl;
+
+final class ProductTools implements ToolProviderInterface
+{
+    /**
+     * Scalar arguments => [Product property, type].
+     */
+    private const SCALAR_FIELDS = [
+        'reference' => ['reference', 'string'],
+        'ean13' => ['ean13', 'string'],
+        'mpn' => ['mpn', 'string'],
+        'upc' => ['upc', 'string'],
+        'price_tax_excl' => ['price', 'price'],
+        'wholesale_price' => ['wholesale_price', 'price'],
+        'weight' => ['weight', 'dimension'],
+        'width' => ['width', 'dimension'],
+        'height' => ['height', 'dimension'],
+        'depth' => ['depth', 'dimension'],
+        'active' => ['active', 'bool'],
+        'available_for_order' => ['available_for_order', 'bool'],
+        'show_price' => ['show_price', 'bool'],
+        'online_only' => ['online_only', 'bool'],
+        'minimal_quantity' => ['minimal_quantity', 'positive_int'],
+        'visibility' => ['visibility', 'visibility'],
+        'condition' => ['condition', 'condition'],
+    ];
+
+    /**
+     * Multilingual arguments => [Product property, max length (0 = unlimited)].
+     */
+    private const LANG_FIELDS = [
+        'name' => ['name', 128],
+        'description_short' => ['description_short', 0],
+        'description' => ['description', 0],
+        'meta_title' => ['meta_title', 255],
+        'meta_description' => ['meta_description', 512],
+        'link_rewrite' => ['link_rewrite', 128],
+    ];
+
+    /** Multilingual arguments holding HTML, saved by the ObjectModel (purifier and isCleanHtml only). */
+    private const HTML_FIELDS = ['description_short', 'description'];
+
+    /**
+     * What PrestaShop 9 lets an employee set with AdminProducts CREATE alone: a disabled product with a name.
+     */
+    private const CREATE_ONLY_ARGUMENTS = ['name', 'link_rewrite', 'language'];
+
+    private const MAX_ACCESSORIES = 50;
+
+    public function __construct(
+        private readonly ProductService $products,
+        private readonly LanguageResolver $languages,
+    ) {
+    }
+
+    public function getTools(): array
+    {
+        $languageArg = ['language' => Schema::language()];
+
+        return [
+            new ToolDefinition(
+                'products_search',
+                'Search products',
+                'Searches the catalog of this shop. Matches the name, the reference, the EAN13/UPC/MPN or the id. '
+                . 'Use max_quantity to find products with low or no stock. Returns a page of results and the total count.',
+                [
+                    'query' => Schema::string('Text to look for in names, references and barcodes.'),
+                    'id_category' => Schema::id('Only products associated with this category.'),
+                    'id_manufacturer' => Schema::id('Only products of this manufacturer (brand).'),
+                    'active' => Schema::boolean('true: enabled products only, false: disabled products only.'),
+                    'max_quantity' => Schema::integer('Only products whose stock is lower than or equal to this value.'),
+                    'sort' => Schema::enum(['id_desc', 'name', 'quantity_asc', 'date_upd_desc'], 'Sort order, id_desc by default.'),
+                ] + $languageArg + Schema::pagination(),
+                [],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->products->search(
+                    [
+                        'query' => $args->string('query', null, 128),
+                        'id_category' => $args->int('id_category', null, 1),
+                        'id_manufacturer' => $args->int('id_manufacturer', null, 1),
+                        'active' => $args->bool('active'),
+                        'max_quantity' => $args->int('max_quantity'),
+                    ],
+                    $ctx->idShop,
+                    $this->idLang($args, $ctx),
+                    $args->limit(),
+                    $args->offset(),
+                    (string) $args->enum('sort', ['id_desc', 'name', 'quantity_asc', 'date_upd_desc'], 'id_desc')
+                )
+            ),
+            new ToolDefinition(
+                'product_get',
+                'Get a product',
+                'Returns every detail of a product: type (standard, virtual, combinations, pack), prices (tax excluded and included '
+                . 'for the shop default country), stock, categories, accessories (related products), texts and tags in every language, '
+                . 'images, combinations and public URL.',
+                ['id_product' => Schema::id('Product id.')] + $languageArg,
+                ['id_product'],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->products->get(
+                    $args->requireInt('id_product', 1),
+                    $ctx->idShop,
+                    $this->idLang($args, $ctx)
+                )
+            ),
+            new ToolDefinition(
+                'categories_list',
+                'List categories',
+                'Lists the categories of this shop in tree order (depth gives the level), to pick ids for product_create or product_update.',
+                [
+                    'query' => Schema::string('Filter categories by name.'),
+                    'limit' => Schema::integer('Maximum number of categories (1-500, default 200).', 1, 500),
+                ] + $languageArg,
+                [],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->products->listCategories(
+                    $ctx->idShop,
+                    $this->idLang($args, $ctx),
+                    $args->string('query', null, 128),
+                    (int) $args->int('limit', 200, 1, 500)
+                )
+            ),
+            new ToolDefinition(
+                'tax_rules_groups_list',
+                'List tax rules',
+                'Lists the tax rules groups usable on products, with their rate for the shop default country.',
+                [],
+                [],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->products->listTaxRulesGroups($ctx->idShop)
+            ),
+            new ToolDefinition(
+                'manufacturers_list',
+                'List brands',
+                'Lists the manufacturers (brands) of this shop.',
+                [
+                    'query' => Schema::string('Filter by name.'),
+                    'limit' => Schema::integer('Maximum number of results (1-500, default 100).', 1, 500),
+                ],
+                [],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->products->listManufacturers(
+                    $ctx->idShop,
+                    $args->string('query', null, 128),
+                    (int) $args->int('limit', 100, 1, 500)
+                )
+            ),
+            new ToolDefinition(
+                'product_create',
+                'Create a product',
+                'Creates a product without combinations: standard, or virtual (a service or download, without shipping) with product_type. '
+                . 'The product is created DISABLED unless active is true. '
+                . 'A plain string for a text field fills every language; use an object such as {"fr": "...", "en": "..."} for translations. '
+                . 'Prices are tax excluded. Without id_tax_rules_group, the most used tax rules group is applied (see tax_rules_groups_list). '
+                . 'Descriptions accept HTML. As in the PrestaShop back office, setting anything else than the name and URL '
+                . '(status, prices, stock, categories, texts...) also requires products.update; without it the product is created disabled with a name only.',
+                $this->productProperties(true),
+                ['name'],
+                Capability::PRODUCTS_CREATE,
+                fn (Args $args, AuthContext $ctx): array => $this->products->create(
+                    $this->changes($this->assertCreationScope($args, $ctx), $ctx, true),
+                    $ctx->idShop,
+                    $this->idLang($args, $ctx)
+                ),
+                readOnly: false,
+                destructive: false,
+                idempotent: false
+            ),
+            new ToolDefinition(
+                'product_update',
+                'Update a product',
+                'Updates only the fields passed. A plain string for a text field only changes the shop default language; '
+                . 'use an object such as {"en": "..."} to change other languages. category_ids and accessory_ids REPLACE the whole list; '
+                . 'tags REPLACES the tags of the languages passed ("" or {"fr": []} removes them). product_type switches between standard and virtual. '
+                . 'quantity sets the stock of a product without combinations. Changing the name does not change the URL unless link_rewrite is passed.',
+                ['id_product' => Schema::id('Product id.')] + $this->productProperties(false),
+                ['id_product'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->products->update(
+                    $args->requireInt('id_product', 1),
+                    $this->changes($args, $ctx, false),
+                    $ctx->idShop,
+                    $this->idLang($args, $ctx),
+                    $ctx->employee
+                ),
+                readOnly: false,
+                destructive: true,
+                idempotent: true
+            ),
+            new ToolDefinition(
+                'product_delete',
+                'Delete a product',
+                'Permanently deletes a product with its images and combinations. This cannot be undone: '
+                . 'prefer product_update with active=false to hide a product. Always confirm with the user first.',
+                ['id_product' => Schema::id('Product id.')],
+                ['id_product'],
+                Capability::PRODUCTS_DELETE,
+                fn (Args $args, AuthContext $ctx): array => $this->products->delete(
+                    $args->requireInt('id_product', 1),
+                    $ctx->idShop,
+                    $ctx->idLang
+                ),
+                readOnly: false,
+                destructive: true,
+                idempotent: false
+            ),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function productProperties(bool $creation): array
+    {
+        return [
+            'name' => Schema::translatable('Product name (128 characters maximum).'),
+            'description_short' => Schema::translatable('Short description (HTML allowed).'),
+            'description' => Schema::translatable('Full description (HTML allowed).'),
+            'meta_title' => Schema::translatable('SEO title.'),
+            'meta_description' => Schema::translatable('SEO meta description.'),
+            'link_rewrite' => Schema::translatable($creation
+                ? 'Friendly URL slug. Generated from the name when omitted.'
+                : 'Friendly URL slug. Changing it changes the product URL.'),
+            'reference' => Schema::string('Merchant reference (SKU).'),
+            'ean13' => Schema::string('EAN-13 barcode.'),
+            'mpn' => Schema::string('Manufacturer part number.'),
+            'upc' => Schema::string('UPC barcode.'),
+            'price_tax_excl' => Schema::number('Retail price, tax excluded.', 0),
+            'wholesale_price' => Schema::number('Cost price, tax excluded.', 0),
+            'id_tax_rules_group' => Schema::integer('Tax rules group id (0 = no tax).', 0),
+            'quantity' => Schema::integer('Available stock (products without combinations only).'),
+            'id_category_default' => Schema::id('Main category. Defaults to the first of category_ids, or Home.'),
+            'category_ids' => Schema::idList('Categories the product belongs to.'),
+            'product_type' => Schema::enum(
+                ProductTypeSwitch::TYPES,
+                $creation
+                    ? 'standard (default) or virtual: a service or a download, sold without shipping.'
+                    : 'standard or virtual (a service or a download, sold without shipping). Products with combinations or packs '
+                    . 'cannot be switched here, nor a virtual product that has a downloadable file.'
+            ),
+            'accessory_ids' => Schema::idList(sprintf('Related products (accessories) suggested with this product, up to %d.', self::MAX_ACCESSORIES)
+                . ($creation ? '' : ' Replaces the current list; [] removes them all.')),
+            'tags' => [
+                'description' => sprintf(
+                    'Tags (%d characters each, %d per language at most): a comma separated string or an array of strings, '
+                    . 'or an object keyed by language ISO code such as {"fr": ["Licence"], "en": ["License"]}. '
+                    . 'PrestaShop does not store an order: product_get shows them as themes read them.',
+                    TagList::MAX_LENGTH,
+                    TagList::MAX_TAGS
+                ) . ($creation
+                    ? ' A string or an array fills every language.'
+                    : ' A string or an array only replaces the tags of the shop default language.'),
+                'anyOf' => [
+                    ['type' => 'string'],
+                    ['type' => 'array', 'items' => ['type' => 'string']],
+                    [
+                        'type' => 'object',
+                        'additionalProperties' => [
+                            'anyOf' => [['type' => 'string'], ['type' => 'array', 'items' => ['type' => 'string']]],
+                        ],
+                    ],
+                ],
+            ],
+            'id_manufacturer' => Schema::integer('Manufacturer (brand) id, 0 for none.', 0),
+            'active' => Schema::boolean($creation ? 'Enable the product (false by default).' : 'Enable or disable the product.'),
+            'visibility' => Schema::enum(['both', 'catalog', 'search', 'none'], 'Where the product is visible.'),
+            'condition' => Schema::enum(['new', 'used', 'refurbished'], 'Product condition.'),
+            'available_for_order' => Schema::boolean('Whether customers can order it.'),
+            'show_price' => Schema::boolean('Whether the price is displayed.'),
+            'online_only' => Schema::boolean('Only sold online.'),
+            'minimal_quantity' => Schema::integer('Minimum quantity per order.', 1),
+            'weight' => Schema::number('Weight, in the shop weight unit.', 0),
+            'width' => Schema::number('Width, in the shop dimension unit.', 0),
+            'height' => Schema::number('Height, in the shop dimension unit.', 0),
+            'depth' => Schema::number('Depth, in the shop dimension unit.', 0),
+            'language' => Schema::language(),
+        ];
+    }
+
+    private function changes(Args $args, AuthContext $ctx, bool $creation): ProductChanges
+    {
+        if ($creation && $ctx->can(Capability::PRODUCTS_UPDATE)) {
+            $args->float('price_tax_excl') ?? throw new InvalidArgumentsException('Argument "price_tax_excl" is required.');
+        }
+
+        $scalar = [];
+        foreach (self::SCALAR_FIELDS as $argument => [$property, $type]) {
+            if (!$args->has($argument)) {
+                continue;
+            }
+            $scalar[$property] = match ($type) {
+                'string' => trim((string) $args->string($argument, null, 64)),
+                'price' => (float) $args->float($argument, null, 0, 1e9),
+                'dimension' => (float) $args->float($argument, null, 0, 1e6),
+                'bool' => (bool) $args->bool($argument),
+                'positive_int' => (int) $args->int($argument, null, 1, 1000000),
+                'visibility' => (string) $args->enum($argument, ['both', 'catalog', 'search', 'none']),
+                'condition' => (string) $args->enum($argument, ['new', 'used', 'refurbished']),
+            };
+        }
+
+        $idTaxRulesGroup = $args->int('id_tax_rules_group', null, 0);
+        if (null !== $idTaxRulesGroup) {
+            $scalar['id_tax_rules_group'] = $idTaxRulesGroup;
+        }
+        $idManufacturer = $args->int('id_manufacturer', null, 0);
+        if (null !== $idManufacturer) {
+            $scalar['id_manufacturer'] = $idManufacturer;
+        }
+
+        $defaultIdLang = (int) \Configuration::get('PS_LANG_DEFAULT', null, null, $ctx->idShop);
+        $lang = [];
+        foreach (self::LANG_FIELDS as $argument => [$property, $maxLength]) {
+            if ($args->has($argument)) {
+                $lang[$property] = $this->languages->toLangValues(
+                    $args->raw($argument),
+                    $argument,
+                    $ctx->idShop,
+                    $defaultIdLang,
+                    $creation,
+                    $maxLength
+                );
+                if (in_array($argument, self::HTML_FIELDS, true)) {
+                    self::assertNoScriptUrl($lang[$property], $argument);
+                }
+            }
+        }
+        if (isset($lang['link_rewrite'])) {
+            $lang['link_rewrite'] = array_map(static fn (string $slug): string => \Tools::str2url($slug), $lang['link_rewrite']);
+        }
+
+        return new ProductChanges(
+            $scalar,
+            $lang,
+            $args->intList('category_ids', 50),
+            $args->int('id_category_default', null, 1),
+            $idTaxRulesGroup,
+            $idManufacturer,
+            $args->int('quantity', null, -1000000, 1000000),
+            $args->enum('product_type', ProductTypeSwitch::TYPES),
+            $args->intList('accessory_ids', self::MAX_ACCESSORIES),
+            $args->has('tags') ? $this->tags($args->raw('tags'), $ctx, $defaultIdLang, $creation) : null
+        );
+    }
+
+    /**
+     * The ObjectModel only purifies and runs isCleanHtml, which let encoded javascript: links and
+     * iframe srcdoc through when PS_USE_HTMLPURIFIER is off.
+     *
+     * @param array<int, string> $values
+     */
+    private static function assertNoScriptUrl(array $values, string $argument): void
+    {
+        foreach ($values as $html) {
+            if (ScriptUrl::htmlHasScriptUrl($html)) {
+                throw new InvalidArgumentsException(
+                    sprintf('Argument "%s" holds a javascript: link or an iframe srcdoc.', $argument),
+                    'Remove the script links and srcdoc attributes from the HTML. Nothing was saved.',
+                    [$argument => 'unsafe HTML']
+                );
+            }
+        }
+    }
+
+    /**
+     * @return array<int, list<string>> id_lang => tags
+     */
+    private function tags(mixed $value, AuthContext $ctx, int $defaultIdLang, bool $creation): array
+    {
+        // JSON {} and [] both decode to []: on an update it names no language, so it must not clear the default one.
+        if ([] === $value && !$creation) {
+            throw new InvalidArgumentsException(
+                'Argument "tags" is empty: it names no language.',
+                'Pass "" to remove the tags of the shop default language, or {"fr": []} for a given language. Nothing was changed.'
+            );
+        }
+
+        if (is_string($value) || (is_array($value) && array_is_list($value))) {
+            $tags = TagList::parse($value, 'tags');
+            $ids = $creation ? $this->languages->languageIds($ctx->idShop) : [$defaultIdLang];
+
+            return array_fill_keys($ids, $tags);
+        }
+
+        // [] is a list (handled above): what remains is a non-empty object, or garbage.
+        if (!is_array($value)) {
+            throw new InvalidArgumentsException(
+                'Argument "tags" must be a string, an array of strings or an object keyed by language ISO code.',
+                'Examples: "Licence, Module" or ["Licence"] or {"fr": ["Licence"], "en": ["License"]}. Nothing was changed.'
+            );
+        }
+
+        $result = [];
+        foreach ($value as $isoCode => $tags) {
+            $idLang = $this->languages->resolveIdLang((string) $isoCode, $ctx->idShop, $defaultIdLang);
+            if (isset($result[$idLang])) {
+                throw new InvalidArgumentsException(
+                    sprintf('Argument "tags" gives the language "%s" twice.', (string) $isoCode),
+                    'Pass each language once, e.g. {"fr": [...], "en": [...]}. Nothing was changed.'
+                );
+            }
+            $result[$idLang] = TagList::parse($tags, 'tags.' . $isoCode);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Without products.update, only what PrestaShop's own creation form allows.
+     */
+    private function assertCreationScope(Args $args, AuthContext $ctx): Args
+    {
+        if ($ctx->can(Capability::PRODUCTS_UPDATE)) {
+            return $args;
+        }
+
+        $passed = array_keys(array_filter($args->all(), static fn (mixed $value): bool => null !== $value));
+        $extra = array_values(array_diff(array_map('strval', $passed), self::CREATE_ONLY_ARGUMENTS));
+        if ([] !== $extra) {
+            throw new ForbiddenException(sprintf(
+                'Setting %s on a new product requires the capability "products.update", as in the PrestaShop back office. '
+                . 'Without it, create the product with a name only: it will be created disabled.',
+                implode(', ', $extra)
+            ));
+        }
+
+        return $args;
+    }
+
+    private function idLang(Args $args, AuthContext $ctx): int
+    {
+        return $this->languages->resolveIdLang($args->string('language', null, 5), $ctx->idShop, $ctx->idLang);
+    }
+}

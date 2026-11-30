@@ -1,0 +1,35 @@
+services:
+    _defaults:
+        public: false
+        autowire: true
+        autoconfigure: true
+        bind:
+            $db: '@mintymcpserver.db'
+
+    mintymcpserver.db:
+        class: Db
+        factory: ['Db', 'getInstance']
+
+    Mintfull\MintyMcpServer\Config\ModuleSettings: ~
+    Mintfull\MintyMcpServer\Log\ModuleLogger: ~
+    Mintfull\MintyMcpServer\Repository\TokenRepository: ~
+    Mintfull\MintyMcpServer\Repository\AuditLogRepository: ~
+    Mintfull\MintyMcpServer\Security\EmployeePermissionChecker: ~
+    Mintfull\MintyMcpServer\Security\AccessResolver: ~
+    Mintfull\MintyMcpServer\Service\TokenIssuer: ~
+    Mintfull\MintyMcpServer\Translation\TranslationGuidelines: ~
+    Mintfull\MintyMcpServer\Catalog\Images\ImagePreparer: ~
+    Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore: ~
+    Mintfull\MintyMcpServer\History\ChangeStore: ~
+
+    Mintfull\MintyMcpServer\Controller\Admin\McpAdminController:
+        public: true
+        tags: ['controller.service_arguments']
+
+    Mintfull\MintyMcpServer\Controller\Admin\PhotosAdminController:
+        public: true
+        tags: ['controller.service_arguments']
+
+    Mintfull\MintyMcpServer\Controller\Admin\HistoryAdminController:
+        public: true
+        tags: ['controller.service_arguments']

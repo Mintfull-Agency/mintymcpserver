@@ -1,0 +1,379 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Minimal stand-ins for the PrestaShop classes touched by the unit-tested code paths.
+ * Business code that needs a real shop is covered by the end-to-end checks in README (Tests).
+ */
+
+if (!class_exists('Employee')) {
+    class Employee
+    {
+        public int $id = 0;
+        public bool $active = true;
+        public int $id_profile = 2;
+        public string $firstname = 'Test';
+        public string $lastname = 'User';
+        public bool $superAdmin = false;
+
+        public function isSuperAdmin(): bool
+        {
+            return $this->superAdmin;
+        }
+
+        public function hasAuthOnShop(int $idShop): bool
+        {
+            return 1 === $idShop;
+        }
+    }
+}
+
+if (!class_exists('PrestaShopLogger')) {
+    class PrestaShopLogger
+    {
+        /** @var list<string> */
+        public static array $messages = [];
+
+        public static function addLog(string $message, int $severity = 1, mixed ...$rest): bool
+        {
+            self::$messages[] = $message;
+
+            return true;
+        }
+    }
+}
+
+if (!class_exists('Configuration')) {
+    class Configuration
+    {
+        /** @var array<string, mixed> */
+        public static array $values = ['PS_LANG_DEFAULT' => 1, 'PS_CURRENCY_DEFAULT' => 1, 'PS_ALLOW_HTML_IFRAME' => 0];
+
+        public static function get(string $key, mixed ...$rest): mixed
+        {
+            return self::$values[$key] ?? false;
+        }
+    }
+}
+
+if (!class_exists('Currency')) {
+    class Currency
+    {
+        public static function getIsoCodeById(int $id): string
+        {
+            return 'EUR';
+        }
+    }
+}
+
+if (!class_exists('Shop')) {
+    class Shop
+    {
+        public static bool $multistore = false;
+
+        public static function isFeatureActive(): bool
+        {
+            return self::$multistore;
+        }
+
+        public static function getTotalShops(bool $active = true, ?int $idShopGroup = null): int
+        {
+            return self::$multistore ? 2 : 1;
+        }
+    }
+}
+
+if (!class_exists('Validate')) {
+    class Validate
+    {
+        public static function isLoadedObject(mixed $object): bool
+        {
+            return is_object($object) && !empty($object->id);
+        }
+
+        /** As the core: no script, no event attribute (iframes allowed only when asked). */
+        public static function isCleanHtml(string $html, bool $allowIframe = false): bool
+        {
+            return !preg_match('/<[\s]*script|\bon[a-z]+[\s]*=/i', $html) && ($allowIframe || !preg_match('/<[\s]*i?frame/i', $html));
+        }
+
+        /** PrestaShop 9.2.1: called by the core with the language and the object only. */
+        public static function defaultLanguageRequiredWhenActive(mixed $value, ?int $langId, \ObjectModel $object): bool
+        {
+            return true;
+        }
+    }
+}
+
+if (!class_exists('Tools')) {
+    class Tools
+    {
+        public static function passwdGen(int $length = 8, string $flag = 'ALPHANUMERIC'): string
+        {
+            return substr(str_shuffle('ABCDEFGHJKLMNPQRSTUVWXYZ'), 0, $length);
+        }
+    }
+}
+
+if (!class_exists('Customer')) {
+    class Customer
+    {
+        public int $id = 0;
+
+        public static function customerIdExistsStatic(int $id): bool
+        {
+            return 2 === $id;
+        }
+    }
+}
+
+if (!class_exists('ObjectModel')) {
+    abstract class ObjectModel
+    {
+        // Same values as the core.
+        public const TYPE_INT = 1;
+        public const TYPE_BOOL = 2;
+        public const TYPE_STRING = 3;
+        public const TYPE_FLOAT = 4;
+        public const TYPE_DATE = 5;
+        public const TYPE_HTML = 6;
+        public const TYPE_NOTHING = 7;
+        public const TYPE_SQL = 8;
+
+        /** @var array<string, mixed> */
+        public static $definition = ['fields' => []];
+
+        /**
+         * @return array<string, mixed>
+         */
+        public static function getDefinition(mixed $class): array
+        {
+            return (is_object($class) ? $class::class : $class)::$definition;
+        }
+    }
+}
+
+if (!class_exists('Language')) {
+    class Language
+    {
+        public static function getIsoById(int $id): string
+        {
+            return 'fr';
+        }
+    }
+}
+
+if (!class_exists('CartRule')) {
+    class CartRule extends ObjectModel
+    {
+        /** @var array<string, mixed> */
+        public static $definition = ['fields' => ['name' => ['lang' => true, 'required' => true, 'size' => 254]]];
+
+        /** @var list<self> */
+        public static array $deleted = [];
+        public static int $nextId = 10;
+
+        public int $id = 0;
+        /** @var array<int, string> */
+        public array $name = [];
+        public string $description = '';
+        public string $code = '';
+        public string $date_from = '';
+        public string $date_to = '';
+        public int $quantity = 0;
+        public int $quantity_per_user = 0;
+        public int $priority = 1;
+        public bool $partial_use = true;
+        public bool $highlight = false;
+        public bool $active = true;
+        public float $minimum_amount = 0;
+        public bool $minimum_amount_tax = false;
+        public bool $minimum_amount_shipping = false;
+        public int $minimum_amount_currency = 1;
+        public int $reduction_currency = 1;
+        public bool $reduction_tax = false;
+        public float $reduction_percent = 0;
+        public float $reduction_amount = 0;
+        public int $reduction_product = 0;
+        public bool $free_shipping = false;
+        public int $gift_product = 0;
+        public int $id_customer = 0;
+        public bool $shop_restriction = false;
+
+        public function __construct(?int $id = null)
+        {
+            $this->id = (int) $id;
+        }
+
+        public function validateFields(bool $die = true, bool $errorReturn = false): bool
+        {
+            return true;
+        }
+
+        public function validateFieldsLang(bool $die = true, bool $errorReturn = false): bool
+        {
+            return true;
+        }
+
+        public function add(): bool
+        {
+            $this->id = self::$nextId++;
+
+            return true;
+        }
+
+        public function delete(): bool
+        {
+            self::$deleted[] = $this;
+
+            return true;
+        }
+    }
+}
+
+if (!class_exists('Product')) {
+    class Product
+    {
+        public ?int $id = null;
+        public string $product_type = 'standard';
+        public bool $is_virtual = false;
+        public bool $cache_is_pack = false;
+        public float $ecotax = 0.0;
+        public float $price = 0.0;
+
+        public function getProductType(): string
+        {
+            return $this->product_type;
+        }
+    }
+}
+
+// --- stock ---
+
+if (!class_exists('PrestaShopException')) {
+    class PrestaShopException extends Exception
+    {
+    }
+}
+
+if (!class_exists('StockMvt')) {
+    class StockMvt
+    {
+        public ?int $id = null;
+        public string $date_add = '';
+        public int $id_employee = 0;
+        public string $employee_firstname = '';
+        public string $employee_lastname = '';
+        public int $id_stock = 0;
+        public int $physical_quantity = 0;
+        public int $id_stock_mvt_reason = 0;
+        public int $sign = 1;
+        public float $price_te = 0.0;
+
+        public function add(): bool
+        {
+            $this->id = 1;
+
+            return true;
+        }
+    }
+}
+
+// --- admin-ui ---
+if (!defined('_DB_PREFIX_')) {
+    define('_DB_PREFIX_', 'ps_');
+}
+
+if (!function_exists('pSQL')) {
+    function pSQL(string $string, bool $htmlOK = false): string
+    {
+        return addslashes($string);
+    }
+}
+
+if (!function_exists('bqSQL')) {
+    function bqSQL(string $string): string
+    {
+        return str_replace('`', '\\`', $string);
+    }
+}
+
+if (!class_exists('Db')) {
+    /**
+     * Records the queries; answers with the values the test sets.
+     */
+    class Db
+    {
+        /** @var list<string> */
+        public array $queries = [];
+        public mixed $value = 0;
+        /** @var list<array<string, mixed>> */
+        public array $rows = [];
+
+        public function getValue(string $sql, bool $useCache = true): mixed
+        {
+            $this->queries[] = $sql;
+
+            return $this->value;
+        }
+
+        /**
+         * @return list<array<string, mixed>>
+         */
+        public function executeS(string $sql, bool $array = true, bool $useCache = true): array
+        {
+            $this->queries[] = $sql;
+
+            return $this->rows;
+        }
+
+        public function getMsgError(): string
+        {
+            return '';
+        }
+
+        public function execute(string $sql, bool $useCache = true): bool
+        {
+            $this->queries[] = $sql;
+
+            return true;
+        }
+
+        /**
+         * @param array<mixed> $data
+         */
+        /** @var list<array{table: string, data: array<mixed>}> */
+        public array $inserted = [];
+
+        public function Insert_ID(): int
+        {
+            return 1;
+        }
+
+        public function insert(string $table, array $data, bool $nullValues = false, bool $useCache = true, int $type = 1, bool $addPrefix = true): bool
+        {
+            $this->queries[] = 'INSERT ' . $table;
+            $this->inserted[] = ['table' => $table, 'data' => $data];
+
+            return true;
+        }
+
+        public function delete(string $table, string $where = '', int $limit = 0, bool $useCache = true, bool $addPrefix = true): bool
+        {
+            $this->queries[] = 'DELETE ' . $table . ' WHERE ' . $where;
+
+            return true;
+        }
+
+        /**
+         * @param array<mixed> $data
+         */
+        public function update(string $table, array $data, string $where = '', int $limit = 0, bool $nullValues = false, bool $useCache = true, bool $addPrefix = true): bool
+        {
+            $this->queries[] = 'UPDATE ' . $table . ' ' . json_encode($data) . ' WHERE ' . $where;
+
+            return true;
+        }
+    }
+}

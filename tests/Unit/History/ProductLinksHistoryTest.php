@@ -1,0 +1,291 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit\History;
+
+use Mintfull\MintyMcpServer\History\ChangeCapture;
+use Mintfull\MintyMcpServer\History\ChangeOperation;
+use Mintfull\MintyMcpServer\History\ChangeRecord;
+use Mintfull\MintyMcpServer\History\ChangeRecording;
+use Mintfull\MintyMcpServer\History\ChangeReverter;
+use Mintfull\MintyMcpServer\History\ChangeStore;
+use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\History\RevertFailed;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Repository\CatalogRepository;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Links of a product written by SQL (categories, tags, related products, features): recorded by
+ * the writers through productLinksWillChange(), put back by the reverter.
+ */
+final class ProductLinksHistoryTest extends TestCase
+{
+    private FakeShopObjects $shop;
+    private ChangeRecording $recording;
+    private InMemoryChangeStore $store;
+    private ChangeReverter $reverter;
+
+    protected function setUp(): void
+    {
+        $this->shop = new FakeShopObjects();
+        $this->shop->productNames[7] = 'Pull';
+        $this->recording = new ChangeRecording('product_update', 1, 1, $this->shop);
+        $this->store = new InMemoryChangeStore();
+        $this->reverter = new ChangeReverter($this->store, $this->shop, $this->createStub(ModuleLogger::class));
+    }
+
+    protected function tearDown(): void
+    {
+        ChangeCapture::end($this->recording);
+    }
+
+    public function testRecords_LinksReportedTwice_KeepsTheSetBeforeTheFirstWrite(): void
+    {
+        $this->shop->links[7] = [ProductLinks::CATEGORIES => ['ids' => [2, 5], 'positions' => [2 => 3, 5 => 0]]];
+
+        $this->recording->productLinksWillChange(7, ProductLinks::CATEGORIES);
+        $this->shop->links[7][ProductLinks::CATEGORIES] = ['ids' => [2, 5, 9], 'positions' => [2 => 3, 5 => 0, 9 => 4]];
+        $this->recording->productLinksWillChange(7, ProductLinks::CATEGORIES);
+        $this->shop->links[7][ProductLinks::CATEGORIES] = ['ids' => [2, 9], 'positions' => [2 => 3, 9 => 4]];
+
+        $records = $this->recording->records();
+
+        self::assertCount(1, $records);
+        self::assertSame(ChangeOperation::PRODUCT_LINKS, $records[0]->operation);
+        self::assertSame('Product', $records[0]->objectType);
+        self::assertSame(7, $records[0]->objectId);
+        self::assertSame('Pull', $records[0]->label);
+        self::assertSame(['ids' => [2, 5], 'positions' => [2 => 3, 5 => 0]], $records[0]->payload['before']);
+        self::assertSame([2, 9], $records[0]->payload['after']['ids']);
+        self::assertSame(['categories'], $records[0]->changedFields());
+        self::assertSame('Product:7:categories', $records[0]->objectRef());
+    }
+
+    public function testRecords_SameLinksOrOnlyPositionsMoved_IsDropped(): void
+    {
+        $this->shop->links[7] = [
+            ProductLinks::CATEGORIES => ['ids' => [2, 5], 'positions' => [2 => 3, 5 => 0]],
+            ProductLinks::TAGS => ['lang' => [1 => ['laine', 'hiver']]],
+        ];
+        $this->recording->productLinksWillChange(7, ProductLinks::CATEGORIES);
+        $this->recording->productLinksWillChange(7, ProductLinks::TAGS);
+        $this->shop->links[7][ProductLinks::CATEGORIES] = ['ids' => [5, 2], 'positions' => [2 => 2, 5 => 0]];
+        $this->shop->links[7][ProductLinks::TAGS] = ['lang' => [1 => ['hiver', 'laine', 'laine']]];
+
+        self::assertSame([], $this->recording->records());
+    }
+
+    public function testReplaceAccessories_DuringARecordedCall_ReportsTheLinksBeforeWriting(): void
+    {
+        $this->shop->links[7] = [ProductLinks::ACCESSORIES => ['ids' => [11]]];
+        ChangeCapture::begin($this->recording);
+
+        self::assertTrue((new CatalogRepository(new \Db()))->replaceAccessories(7, [12], 1));
+        $this->shop->links[7][ProductLinks::ACCESSORIES] = ['ids' => [12]];
+        ChangeCapture::end($this->recording);
+
+        $records = $this->recording->records();
+        self::assertCount(1, $records);
+        self::assertSame(['ids' => [11]], $records[0]->payload['before']);
+        self::assertSame(['ids' => [12]], $records[0]->payload['after']);
+    }
+
+    public function testRecords_UnknownProductOrKind_IsIgnored(): void
+    {
+        $this->recording->productLinksWillChange(8, ProductLinks::CATEGORIES);
+        $this->shop->links[7] = [];
+        $this->recording->productLinksWillChange(7, 'images');
+        $this->shop->links[7] = [ProductLinks::ACCESSORIES => ['ids' => [3]]];
+
+        self::assertSame([], $this->recording->records());
+    }
+
+    public function testRecords_ProductCreatedByTheCall_KeepsNoLinkRecord(): void
+    {
+        // Undone by deleting the product, which takes its links with it.
+        $this->shop->links[7] = [];
+        $product = new \Product();
+        $product->id = 7;
+        $this->shop->put($product);
+        $this->recording->objectCreated($product);
+        $this->recording->productLinksWillChange(7, ProductLinks::TAGS);
+        $this->shop->links[7][ProductLinks::TAGS] = ['lang' => [1 => ['laine']]];
+
+        $records = $this->recording->records();
+
+        self::assertCount(1, $records);
+        self::assertSame(ChangeOperation::CREATE, $records[0]->operation);
+    }
+
+    public function testRecords_TagsChangedInOneLanguage_ShowOnlyThatLanguage(): void
+    {
+        $this->shop->links[7] = [ProductLinks::TAGS => ['lang' => [1 => ['laine'], 2 => ['wool']]]];
+        $this->recording->productLinksWillChange(7, ProductLinks::TAGS);
+        $this->shop->links[7][ProductLinks::TAGS] = ['lang' => [1 => ['laine'], 2 => ['wool', 'winter']]];
+        $record = $this->recording->records()[0];
+
+        $preview = $this->reverter->preview($this->store->add(1, [$record]));
+
+        self::assertTrue($preview['can_revert']);
+        self::assertSame('restore_links', $preview['objects'][0]['action']);
+        self::assertSame([['field' => 'tags', 'id_lang' => 2, 'now' => ['winter', 'wool'], 'restored' => ['wool']]], $preview['objects'][0]['fields']);
+    }
+
+    public function testRevert_TagsOfOneLanguage_PutsThemBackAndKeepsTheOthers(): void
+    {
+        $this->shop->links[7] = [ProductLinks::TAGS => ['lang' => [1 => ['laine'], 2 => ['wool']]]];
+        $set = $this->store->add(1, [self::links(ProductLinks::TAGS, ['lang' => [1 => ['laine'], 2 => ['wool']]], ['lang' => [1 => ['laine'], 2 => ['winter']]])]);
+        $this->shop->links[7][ProductLinks::TAGS] = ['lang' => [1 => ['laine'], 2 => ['winter']]];
+
+        $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertSame(['lang' => [1 => ['laine'], 2 => ['wool']]], $this->shop->productLinks(7, ProductLinks::TAGS, 1));
+    }
+
+    public function testRevert_CategoriesChanged_PutsTheSetBackAndRecordsTheUndo(): void
+    {
+        $this->shop->links[7] = [ProductLinks::CATEGORIES => ['ids' => [2, 9], 'positions' => [2 => 3, 9 => 4]]];
+        $set = $this->store->add(1, [self::links(ProductLinks::CATEGORIES, ['ids' => [2, 5], 'positions' => [2 => 3, 5 => 0]], ['ids' => [2, 9], 'positions' => [2 => 3, 9 => 4]])]);
+
+        $result = $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertSame([2, 5], $this->shop->productLinks(7, ProductLinks::CATEGORIES, 1)['ids']);
+        self::assertSame(['7:categories'], $this->shop->restoredLinks);
+        $undo = $this->store->sets[(int) $result['revert_change_id']];
+        self::assertCount(1, $undo->records);
+        self::assertSame(ChangeOperation::PRODUCT_LINKS, $undo->records[0]->operation);
+        self::assertSame([2, 9], $undo->records[0]->payload['before']['ids']);
+        self::assertSame([2, 5], $undo->records[0]->payload['after']['ids']);
+    }
+
+    public function testRevert_TheUndoItself_CanBeUndone(): void
+    {
+        $this->shop->links[7] = [ProductLinks::ACCESSORIES => ['ids' => [12, 13]]];
+        $set = $this->store->add(1, [self::links(ProductLinks::ACCESSORIES, ['ids' => [11]], ['ids' => [12, 13]])]);
+        $result = $this->reverter->revert($set, 1, 5, 1);
+        self::assertSame([11], $this->shop->productLinks(7, ProductLinks::ACCESSORIES, 1)['ids']);
+
+        $this->reverter->revert($this->store->sets[(int) $result['revert_change_id']], 1, 5, 1);
+
+        self::assertSame([12, 13], $this->shop->productLinks(7, ProductLinks::ACCESSORIES, 1)['ids']);
+    }
+
+    public function testRevert_LinksChangedAgainSince_IsRefusedAndChangesNothing(): void
+    {
+        $this->shop->links[7] = [ProductLinks::ACCESSORIES => ['ids' => [12, 14]]];
+        $this->store->later = [4];
+        $set = $this->store->add(1, [self::links(ProductLinks::ACCESSORIES, ['ids' => [11]], ['ids' => [12, 13]])]);
+
+        $preview = $this->reverter->preview($set);
+        self::assertFalse($preview['can_revert']);
+        self::assertSame('changed_since', $preview['blocker']);
+        self::assertSame([4], $preview['later_change_ids']);
+        self::assertSame(['reason' => 'links_changed_since', 'field' => 'accessories'], $preview['objects'][0]['conflicts'][0]);
+
+        try {
+            $this->reverter->revert($set, 1, 5, 1);
+            self::fail('The revert should be refused.');
+        } catch (RevertFailed $e) {
+            self::assertNull($e->partialChangeId);
+        }
+        self::assertSame([12, 14], $this->shop->productLinks(7, ProductLinks::ACCESSORIES, 1)['ids']);
+        self::assertSame([], $this->shop->restoredLinks);
+    }
+
+    public function testPreview_CategoryDeletedSince_IsRefused(): void
+    {
+        $this->shop->links[7] = [ProductLinks::CATEGORIES => ['ids' => [2]]];
+        $this->shop->missingTargets = [5];
+        $set = $this->store->add(1, [self::links(ProductLinks::CATEGORIES, ['ids' => [2, 5]], ['ids' => [2]])]);
+
+        $preview = $this->reverter->preview($set);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame(['reason' => 'link_target_deleted', 'field' => 'categories', 'ids' => [5]], $preview['objects'][0]['conflicts'][0]);
+    }
+
+    public function testPreview_ProductDeletedSince_IsRefused(): void
+    {
+        $set = $this->store->add(1, [self::links(ProductLinks::TAGS, ['lang' => []], ['lang' => [1 => ['laine']]])]);
+
+        $preview = $this->reverter->preview($set);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame('deleted_since', $preview['objects'][0]['conflicts'][0]['reason']);
+    }
+
+    public function testRevert_CustomFeatureValueDeletedByTheChange_IsCreatedAgainWithItsTexts(): void
+    {
+        $before = ['values' => [3 => [31], 4 => [41]], 'custom' => [41 => [1 => '120 cm', 2 => '47 in']]];
+        $after = ['values' => [3 => [31], 4 => [42]], 'custom' => []];
+        $this->shop->links[7] = [ProductLinks::FEATURES => $after];
+        $set = $this->store->add(1, [self::links(ProductLinks::FEATURES, $before, $after)]);
+
+        $preview = $this->reverter->preview($set);
+        self::assertSame([['field' => 'features', 'id_lang' => null, 'id_feature' => 4, 'now' => [42], 'restored' => ['custom: 120 cm']]], $preview['objects'][0]['fields']);
+
+        $this->reverter->revert($set, 1, 5, 1);
+
+        $links = $this->shop->productLinks(7, ProductLinks::FEATURES, 1);
+        self::assertSame([3 => [31], 4 => [900]], $links['values']);
+        self::assertSame([900 => [1 => '120 cm', 2 => '47 in']], $links['custom']);
+    }
+
+    public function testFeatureWrites_CustomValueStillThere_IsKeptAndOtherFeaturesUntouched(): void
+    {
+        $current = ['values' => [3 => [31], 4 => [41, 43]], 'custom' => [41 => [1 => 'A']]];
+        $wanted = ['values' => [3 => [31], 4 => [41]], 'custom' => [41 => [1 => 'A']]];
+
+        self::assertSame([4 => [41]], ProductLinks::featureWrites($current, $wanted));
+    }
+
+    public function testRecords_OverTheObjectLimit_AreTruncated(): void
+    {
+        for ($id = 1; $id <= ChangeRecording::MAX_OBJECTS + 5; ++$id) {
+            $this->shop->links[$id] = [ProductLinks::CATEGORIES => ['ids' => [2]]];
+            $this->recording->productLinksWillChange($id, ProductLinks::CATEGORIES);
+            $this->shop->links[$id][ProductLinks::CATEGORIES] = ['ids' => [2, 9]];
+        }
+
+        self::assertTrue($this->recording->isTruncated());
+        self::assertCount(ChangeRecording::MAX_OBJECTS, $this->recording->records());
+    }
+
+    public function testObjectIdWillChange_FieldWrittenBySql_IsRecordedAsAnUpdate(): void
+    {
+        $this->shop->put(FakeShopObjects::product(7, 'Pull', '19.90', '1'));
+        $this->recording->objectIdWillChange('HistoryTestProduct', 7);
+        $this->shop->put(FakeShopObjects::product(7, 'Pull', '19.90', '0'));
+
+        $records = $this->recording->records();
+
+        self::assertCount(1, $records);
+        self::assertSame(ChangeOperation::UPDATE, $records[0]->operation);
+        self::assertSame(['active' => ['before' => '1', 'after' => '0']], $records[0]->payload['fields']);
+    }
+
+    public function testPayload_ThroughTheStoreCodec_ComparesEqual(): void
+    {
+        $links = ['values' => [4 => [41, 40]], 'custom' => [41 => [2 => 'B', 1 => 'A']]];
+        $decoded = ChangeStore::decode(ChangeStore::encode(['before' => ProductLinks::normalize(ProductLinks::FEATURES, $links)]));
+
+        self::assertIsArray($decoded);
+        self::assertTrue(ProductLinks::equals(ProductLinks::FEATURES, $links, $decoded['before']));
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private static function links(string $kind, array $before, array $after): ChangeRecord
+    {
+        return new ChangeRecord(ChangeOperation::PRODUCT_LINKS, 'Product', 7, 'Pull', [
+            'kind' => $kind,
+            'id_lang' => 1,
+            'before' => ProductLinks::normalize($kind, $before),
+            'after' => ProductLinks::normalize($kind, $after),
+        ]);
+    }
+}

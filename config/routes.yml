@@ -1,0 +1,108 @@
+mintymcpserver_tokens:
+    path: /mintymcpserver/tokens
+    methods: [GET]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::tokensAction'
+        _legacy_controller: AdminMintyMcpServer
+        _legacy_link: AdminMintyMcpServer
+
+mintymcpserver_token_create:
+    path: /mintymcpserver/tokens/new
+    methods: [GET, POST]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::createTokenAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_token_revoke:
+    path: /mintymcpserver/tokens/{tokenId}/revoke
+    methods: [POST]
+    requirements:
+        tokenId: \d+
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::revokeTokenAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_logs:
+    path: /mintymcpserver/logs
+    methods: [GET]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::logsAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_settings:
+    path: /mintymcpserver/settings
+    methods: [GET, POST]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::settingsAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_settings_test_email:
+    path: /mintymcpserver/settings/test-email
+    methods: [POST]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::testEmailAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_photos:
+    path: /mintymcpserver/photos
+    methods: [GET]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\PhotosAdminController::indexAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_photos_upload:
+    path: /mintymcpserver/photos/upload
+    methods: [POST]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\PhotosAdminController::uploadAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_photos_preview:
+    path: /mintymcpserver/photos/{imageId}/preview
+    methods: [GET]
+    requirements:
+        imageId: \d+
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\PhotosAdminController::previewAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_photos_delete:
+    path: /mintymcpserver/photos/{imageId}/delete
+    methods: [POST]
+    requirements:
+        imageId: \d+
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\PhotosAdminController::deleteAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_translation:
+    path: /mintymcpserver/translation
+    methods: [GET, POST]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\McpAdminController::translationAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_history:
+    path: /mintymcpserver/history
+    methods: [GET]
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\HistoryAdminController::indexAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_history_show:
+    path: /mintymcpserver/history/{changeId}
+    methods: [GET]
+    requirements:
+        changeId: \d+
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\HistoryAdminController::showAction'
+        _legacy_controller: AdminMintyMcpServer
+
+mintymcpserver_history_revert:
+    path: /mintymcpserver/history/{changeId}/revert
+    methods: [POST]
+    requirements:
+        changeId: \d+
+    defaults:
+        _controller: 'Mintfull\MintyMcpServer\Controller\Admin\HistoryAdminController::revertAction'
+        _legacy_controller: AdminMintyMcpServer

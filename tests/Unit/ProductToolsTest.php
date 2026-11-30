@@ -1,0 +1,294 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit;
+
+use Mintfull\MintyMcpServer\Dto\ProductChanges;
+use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Exception\ForbiddenException;
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Security\AccessReport;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Service\ProductService;
+use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\LanguageResolver;
+use Mintfull\MintyMcpServer\Tool\ProductTools;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class ProductToolsTest extends TestCase
+{
+    private const FULL = [Capability::PRODUCTS_READ, Capability::PRODUCTS_CREATE, Capability::PRODUCTS_UPDATE];
+
+    public function testProductCreate_CreateOnlyProfileSettingStatusOrPrice_IsForbidden(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::never())->method('create');
+
+        $this->expectException(ForbiddenException::class);
+        $this->expectExceptionMessage('products.update');
+
+        ($this->tool($service, 'product_create')->handler)(
+            new Args(['name' => 'Draft', 'active' => true, 'price_tax_excl' => 0.01]),
+            $this->context([Capability::PRODUCTS_READ, Capability::PRODUCTS_CREATE])
+        );
+    }
+
+    public function testProductCreate_CreateOnlyProfileWithNameOnly_CreatesWithoutScalarFields(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())
+            ->method('create')
+            ->with(self::callback(static fn ($changes): bool => [] === $changes->scalarFields && null === $changes->quantity))
+            ->willReturn(['id_product' => 9]);
+
+        $result = ($this->tool($service, 'product_create')->handler)(
+            new Args(['name' => 'Draft']),
+            $this->context([Capability::PRODUCTS_READ, Capability::PRODUCTS_CREATE])
+        );
+
+        self::assertSame(9, $result['id_product']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function updateOnlyArgumentsProvider(): iterable
+    {
+        yield 'product_type' => [['product_type' => 'virtual']];
+        yield 'accessory_ids' => [['accessory_ids' => [45]]];
+        yield 'tags' => [['tags' => 'Licence']];
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    #[DataProvider('updateOnlyArgumentsProvider')]
+    public function testProductCreate_CreateOnlyProfileWithTypeAccessoriesOrTags_IsForbidden(array $extra): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::never())->method('create');
+
+        $this->expectException(ForbiddenException::class);
+        $this->expectExceptionMessage((string) array_key_first($extra));
+
+        ($this->tool($service, 'product_create')->handler)(
+            new Args(['name' => 'Draft'] + $extra),
+            $this->context([Capability::PRODUCTS_READ, Capability::PRODUCTS_CREATE])
+        );
+    }
+
+    public function testProductCreate_VirtualWithAccessoriesAndTags_PassesThemToTheService(): void
+    {
+        $changes = $this->capture('product_create', [
+            'name' => 'Minty MCP Server',
+            'price_tax_excl' => 49.0,
+            'product_type' => 'virtual',
+            'accessory_ids' => [45, '45', 12],
+            'tags' => 'Licence, Module',
+        ]);
+
+        self::assertSame('virtual', $changes->productType);
+        self::assertSame([45, 12], $changes->accessoryIds);
+        // A plain value fills every language on creation, like the texts.
+        self::assertSame([1 => ['Licence', 'Module'], 2 => ['Licence', 'Module']], $changes->tags);
+    }
+
+    public function testProductUpdate_TagsAsString_OnlyReplaceTheDefaultLanguage(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'tags' => ['Licence']]);
+
+        self::assertSame([1 => ['Licence']], $changes->tags);
+        self::assertNull($changes->productType);
+        self::assertNull($changes->accessoryIds);
+        self::assertFalse($changes->isEmpty());
+    }
+
+    public function testProductUpdate_TagsKeyedByLanguage_MapsIsoCodesAndAllowsEmptying(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'tags' => ['fr' => 'Licence', 'en' => []]]);
+
+        self::assertSame([1 => ['Licence'], 2 => []], $changes->tags);
+    }
+
+    public function testProductUpdate_EmptyTagString_RemovesTheDefaultLanguageTags(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'tags' => '']);
+
+        self::assertSame([1 => []], $changes->tags);
+    }
+
+    public function testProductUpdate_EmptyAccessoryList_RemovesThemAll(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'accessory_ids' => []]);
+
+        self::assertSame([], $changes->accessoryIds);
+        self::assertFalse($changes->isEmpty());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidUpdateProvider(): iterable
+    {
+        yield 'pack type' => [['product_type' => 'pack'], 'product_type'];
+        yield 'combinations type' => [['product_type' => 'combinations'], 'product_type'];
+        yield 'accessory id zero' => [['accessory_ids' => [0]], 'accessory_ids'];
+        yield 'accessories as object' => [['accessory_ids' => ['a' => 1]], 'accessory_ids'];
+        yield 'too many accessories' => [['accessory_ids' => range(1, 51)], 'accessory_ids'];
+        yield 'tags as boolean' => [['tags' => true], 'tags'];
+        yield 'tags as number' => [['tags' => 3], 'tags'];
+        yield 'tag too long in a language' => [['tags' => ['fr' => [str_repeat('x', 33)]]], 'tags.fr'];
+        yield 'same language twice' => [['tags' => ['fr' => 'A', 'FR' => 'B']], 'twice'];
+        // JSON {} decodes to []: it names no language and must not clear the default one (audit run 4).
+        yield 'empty tags value' => [['tags' => []], 'names no language'];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('invalidUpdateProvider')]
+    public function testProductUpdate_InvalidNewArgument_IsRefusedBeforeTheService(array $arguments, string $message): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::never())->method('update');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage($message);
+
+        ($this->tool($service, 'product_update')->handler)(new Args(['id_product' => 47] + $arguments), $this->context(self::FULL));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function unsafeHtmlProvider(): iterable
+    {
+        yield 'srcdoc in description' => ['description', '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>'];
+        yield 'encoded link in short description' => ['description_short', '<a href="javascript&colon;alert(1)">x</a>'];
+    }
+
+    #[DataProvider('unsafeHtmlProvider')]
+    public function testProductUpdate_ScriptInHtmlDescription_IsRefusedBeforeTheService(string $argument, string $html): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::never())->method('update');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage($argument);
+
+        ($this->toolKeepingTexts($service, 'product_update')->handler)(
+            new Args(['id_product' => 47, $argument => ['fr' => '<p>Ok</p>', 'en' => $html]]),
+            $this->context(self::FULL)
+        );
+    }
+
+    public function testProductUpdate_OrdinaryHtmlDescription_ReachesTheService(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())->method('update')->willReturn(['id_product' => 47]);
+
+        ($this->toolKeepingTexts($service, 'product_update')->handler)(
+            new Args(['id_product' => 47, 'description' => '<p><a href="https://example.com">Guide</a></p>']),
+            $this->context(self::FULL)
+        );
+    }
+
+    public function testSchemas_CreateAndUpdate_AdvertiseTheNewArguments(): void
+    {
+        $service = $this->createStub(ProductService::class);
+        foreach (['product_create', 'product_update'] as $name) {
+            $properties = $this->tool($service, $name)->properties;
+            self::assertSame(['standard', 'virtual'], $properties['product_type']['enum'], $name);
+            self::assertSame('array', $properties['accessory_ids']['type'], $name);
+            self::assertArrayHasKey('anyOf', $properties['tags'], $name);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function capture(string $toolName, array $arguments): ProductChanges
+    {
+        $captured = null;
+        $service = $this->createMock(ProductService::class);
+        $method = 'product_create' === $toolName ? 'create' : 'update';
+        $service->expects(self::once())
+            ->method($method)
+            ->willReturnCallback(static function (mixed ...$parameters) use (&$captured): array {
+                foreach ($parameters as $parameter) {
+                    if ($parameter instanceof ProductChanges) {
+                        $captured = $parameter;
+                    }
+                }
+
+                return ['id_product' => 47];
+            });
+
+        ($this->tool($service, $toolName)->handler)(new Args($arguments), $this->context(self::FULL));
+
+        self::assertInstanceOf(ProductChanges::class, $captured);
+
+        return $captured;
+    }
+
+    private function tool(ProductService $service, string $name): ToolDefinition
+    {
+        $languages = $this->createStub(LanguageResolver::class);
+        $languages->method('toLangValues')->willReturn([1 => 'Draft']);
+        $languages->method('languageIds')->willReturn([1, 2]);
+        $languages->method('resolveIdLang')->willReturnCallback(
+            static fn (?string $iso, int $idShop, int $default): int => match (null === $iso ? null : strtolower($iso)) {
+                'en' => 2,
+                'fr' => 1,
+                null, '' => $default,
+                default => throw new InvalidArgumentsException(sprintf('Unknown or inactive language "%s".', $iso)),
+            }
+        );
+
+        foreach ((new ProductTools($service, $languages))->getTools() as $tool) {
+            if ($name === $tool->name) {
+                return $tool;
+            }
+        }
+
+        self::fail($name . ' not registered');
+    }
+
+    /**
+     * A tool whose language resolver keeps the texts given, keyed fr = 1, en = 2.
+     */
+    private function toolKeepingTexts(ProductService $service, string $name): ToolDefinition
+    {
+        $languages = $this->createStub(LanguageResolver::class);
+        $languages->method('toLangValues')->willReturnCallback(
+            static fn (mixed $value): array => is_string($value) ? [1 => $value] : [1 => (string) ($value['fr'] ?? ''), 2 => (string) ($value['en'] ?? '')]
+        );
+
+        foreach ((new ProductTools($service, $languages))->getTools() as $tool) {
+            if ($name === $tool->name) {
+                return $tool;
+            }
+        }
+
+        self::fail($name . ' not registered');
+    }
+
+    /**
+     * @param list<Capability> $effective
+     */
+    private function context(array $effective): AuthContext
+    {
+        return new AuthContext(
+            new Token(1, 1, 1, 'test', 'mcp_test', $effective, [], null, null, null, null, new \DateTimeImmutable()),
+            new \Employee(),
+            1,
+            1,
+            new AccessReport($effective, []),
+            '127.0.0.1'
+        );
+    }
+}
