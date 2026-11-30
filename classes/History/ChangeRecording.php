@@ -63,7 +63,7 @@ final class ChangeRecording
      * Keys that look like credentials (modules store API keys, tokens and passwords in the
      * configuration, sometimes from a hook of a recorded call): never kept, shown nor put back.
      */
-    private const SECRET_KEYS = '/PASSW|PWD|(^|_)PASS(_|$)|SECRET|TOKEN|PRIVATE|PRIVKEY|CREDENTIAL|API_?KEY|HMAC|SIGNATURE|CERT|SALT|(^|_)KEY(_|$)/i';
+    private const SECRET_KEYS = '/PASSW|PWD|(^|_)PASS(_|$)|PASSPHRASE|SECRET|TOKEN|PRIVATE|PRIVKEY|CREDENTIAL|API_?KEY|ACCESS_?KEY|AUTH_?KEY|HMAC|SIGNATURE|CERT|SALT|BEARER|JWT|WEBHOOK|LICEN[CS]E|(^|_)SK(_|$)|(^|_)KEY(_|$)/i';
 
     /**
      * @var array<string, array{operation: ChangeOperation, class: string, id: int, before: array{fields: array<string, string|null>, lang: array<string, array<int, string|null>>}|null, label: string, owner: string, snapshot?: array<string, mixed>, reason?: string|null}>

@@ -28,7 +28,7 @@ class MenuWriter
      */
     public function saveItems(int $idShop, array $codes): void
     {
-        // Reported by hand: PrestaShop before 9.2.1 runs no hook on configuration writes.
+        // Reported by hand: PrestaShop before 9.1.0 runs no hook on configuration writes.
         ChangeCapture::active()?->configurationWillChange(MenuRepository::ITEMS_KEY, false, $this->shops->groupOf($idShop), $idShop);
         if (!\Configuration::updateValue(MenuRepository::ITEMS_KEY, implode(',', $codes), false, $this->shops->groupOf($idShop), $idShop)) {
             throw new \RuntimeException('The menu items could not be saved.');

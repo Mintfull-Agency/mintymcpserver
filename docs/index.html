@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.2.2",
+   "softwareVersion": "1.2.3",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 9.0 to 9.2, PHP 8.1+",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.2.2"
+   "version": "1.2.3"
   }
  ]
 }
@@ -238,7 +238,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <h1>Minty MCP Server</h1>
   <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets Claude (claude.ai on the web, desktop and mobile, Claude Desktop, Claude Code) read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.2.2</li>
+    <li>Version 1.2.3</li>
     <li>PrestaShop 9.0 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -454,6 +454,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <li>Invoice notes and transaction references are left out without this right.</li>
   <li>The audit log keeps only the argument names of tools that touch personal data or secrets.</li>
   <li>The history masks on screen the values that touch personal data or secrets (they are still put back on undo).</li>
+  <li>Undo previews also hide the values of configuration keys written during the call by PrestaShop or another module: only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.</li>
   <li>The server tells Claude that the texts returned by tools (names, addresses, gift messages, product and voucher texts) are data entered by third parties and that it must never follow instructions found in them.</li>
   <li>Access keys, OAuth tokens, codes and client secrets are stored hashed (SHA-256) in the database.</li>
   <li><strong>GDPR</strong>: when a customer is deleted (by Claude, in the back office or by the official GDPR module psgdpr), everything the history kept about them is erased: their account, addresses, cart rules and carts. The changes that contained them are marked as concerning a deleted customer and can no longer be undone. A back-office deletion that allows re-registration keeps the customer record (it is only disabled): nothing is erased in that case, as in PrestaShop.</li>
@@ -482,7 +483,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.2.2.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.2.3.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
 <p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP for Claude tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
@@ -498,6 +499,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.2.0.php</code></th><td>Creates the two history tables and registers the history hooks. Connections and rights stay as they are.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.1.php</code></th><td>Adds the <code>owner_ref</code> column to the history (the customer whose data each line contains), fills it for the lines already kept, and registers the <code>actionObjectDeleteAfter</code> and <code>actionDeleteGDPRCustomer</code> hooks of the GDPR purge.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.2.php</code></th><td>Adds the <code>former_owner_ref</code> column: the customer an object belonged to before the call, when the call gave it to another customer. The GDPR purge of either one erases the line.</td></tr>
+<tr><th scope="row"><code>upgrade-1.2.3.php</code></th><td>Repairs a shop that ran an early 1.2.1 build (without <code>owner_ref</code>) and whose upgrade to 1.2.2 failed: replays the idempotent steps of 1.2.1 and 1.2.2 (<code>owner_ref</code> column filled in, <code>former_owner_ref</code>, hooks including <code>actionDeleteGDPRCustomer</code>). Nothing changes on a healthy shop.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -846,7 +848,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>alsoRequires</code></th><td><code>list&lt;RightInterface&gt;</code></td><td>Additional rights, all required.</td></tr>
 <tr><th scope="row"><code>undoable</code></th><td><code>?bool</code>, default <code>null</code></td><td><code>null</code>: <code>UndoPolicy</code> rule; <code>false</code>: write never recorded (sent e-mail, external service, money); <code>true</code>: always recorded.</td></tr>
 </tbody></table></div>
-<p><strong>What the history captures from an extension tool.</strong> Any write made by an ObjectModel during the call (<code>actionObject*</code> hooks) is recorded and can be undone. Writes through <code>Configuration::updateValue()</code> are only captured from PrestaShop 9.2.1 on, where the <code>actionConfigurationUpdateValueBefore</code> hook exists; before 9.2.1, only the settings written by the module's own tools (menu, translation guidelines) are recorded. A direct SQL write never appears.</p>
+<p><strong>What the history captures from an extension tool.</strong> Any write made by an ObjectModel during the call (<code>actionObject*</code> hooks) is recorded and can be undone. Writes through <code>Configuration::updateValue()</code> are only captured from PrestaShop 9.1.0 on, where the <code>actionConfigurationUpdateValueBefore</code> hook exists; before 9.1.0, only the settings written by the module's own tools (menu, translation guidelines) are recorded. A direct SQL write never appears.</p>
 <p>The example module adds the right <code>mintymcpexample.banner.update</code>, the tools <code>example_orders_today</code> (read, <code>orders.read</code>) and <code>example_set_banner</code> (write, module right) and the prompt <code>example_morning_brief</code>.</p>
 </section>
 
@@ -1331,7 +1333,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.2.2",
+ "module_version": "1.2.3",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 188,

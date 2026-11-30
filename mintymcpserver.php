@@ -39,7 +39,7 @@ class MintyMcpServer extends Module
     {
         $this->name = 'mintymcpserver';
         $this->tab = 'administration';
-        $this->version = '1.2.2';
+        $this->version = '1.2.3';
         $this->author = 'Mintfull Agency';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -199,7 +199,7 @@ class MintyMcpServer extends Module
     }
 
     /**
-     * Fired by Configuration::updateValue() since PrestaShop 9.2.1. Before, the module's own
+     * Fired by Configuration::updateValue() since PrestaShop 9.1.0. Before, the module's own
      * configuration writers report their keys themselves (ChangeRecording::configurationWillChange()).
      *
      * @param array{key?: string, values?: mixed, idShopGroup?: int|null, idShop?: int|null} $params

@@ -131,7 +131,7 @@ class TranslationGuidelines
     {
         foreach (self::normalise($partial) as $field => $value) {
             $key = self::FIELDS[$field];
-            // Reported by hand: PrestaShop before 9.2.1 runs no hook on configuration writes.
+            // Reported by hand: PrestaShop before 9.1.0 runs no hook on configuration writes.
             if (self::ALL_SHOPS === $idShop) {
                 ChangeCapture::active()?->configurationWillChange($key, false, 0, 0);
             } else {
