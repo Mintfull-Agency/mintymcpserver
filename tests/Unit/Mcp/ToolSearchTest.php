@@ -26,6 +26,7 @@ final class ToolSearchTest extends TestCase
         yield 'plural' => ['categories', 'categories_list'];
         yield 'prefix' => ['stat', 'stats_sales_summary'];
         yield 'exact name' => ['order_get', 'order_get'];
+        yield 'french invoice' => ['générer la facture', 'order_generate_invoice'];
     }
 
     #[DataProvider('queryProvider')]
@@ -82,6 +83,19 @@ final class ToolSearchTest extends TestCase
         self::assertContains('customer', $words[1]);
     }
 
+    public function testQueryWords_FrenchMonth_IsKeptWithItsSynonyms(): void
+    {
+        $words = ToolSearch::queryWords('ventes du mois');
+
+        self::assertCount(2, $words);
+        self::assertContains('month', $words[1]);
+    }
+
+    public function testWords_FrenchWordsEndingInS_AreNotCut(): void
+    {
+        self::assertSame(['mois', 'pays', 'prix'], ToolSearch::words('mois pays prix'));
+    }
+
     public function testWords_NormalisesAccentsCaseAndPlurals(): void
     {
         self::assertSame(['category', 'reduction', 'category', 'price'], ToolSearch::words('Catégories RÉDUCTIONS, categories_prices'));
@@ -113,6 +127,7 @@ final class ToolSearchTest extends TestCase
             $tool('cart_rule_create', 'Create a cart rule', 'Create a voucher or an automatic discount.', false),
             $tool('categories_list', 'List categories', 'The category tree with names and positions.'),
             $tool('stats_sales_summary', 'Sales summary', 'Revenue, orders and average basket over a period.'),
+            $tool('order_generate_invoice', 'Generate an invoice', 'Create the invoice of an order that has none yet.', false),
         ];
     }
 }
