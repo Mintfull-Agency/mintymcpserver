@@ -55,10 +55,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
       # The Flashlight image provides the PrestaShop core PHPStan needs; its entrypoint
       # would boot a shop, so it is bypassed.
       - name: PHPStan
         run: |
           docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
             prestashop/prestashop-flashlight:9.0.0-8.1-nginx \
-            sh -c 'git config --global --add safe.directory /module; composer install --no-interaction --no-progress && vendor/bin/phpstan analyse --memory-limit=-1 --no-progress'
+            vendor/bin/phpstan analyse --memory-limit=-1 --no-progress
