@@ -46,6 +46,20 @@ final class ArgsTest extends TestCase
         self::assertSame('2026-11-30 23:59:59', (new Args(['d' => '2026-11-30']))->dateTime('d', true));
     }
 
+    public function testDateTime_WithOffset_IsConvertedToTheShopTimeZone(): void
+    {
+        $timeZone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+        try {
+            self::assertSame('2026-12-01 01:00:00', (new Args(['d' => '2026-12-01T00:00:00Z']))->dateTime('d'));
+            self::assertSame('2026-12-01 01:00:00', (new Args(['d' => '2026-12-01T00:00:00.000Z']))->dateTime('d'));
+            self::assertSame('2026-11-30 23:00:00', (new Args(['d' => '2026-12-01T00:00:00+02:00']))->dateTime('d'));
+            self::assertSame('2026-12-01 00:00:00', (new Args(['d' => '2026-12-01T00:00:00']))->dateTime('d'));
+        } finally {
+            date_default_timezone_set($timeZone);
+        }
+    }
+
     public function testIntList_WithNegative_Throws(): void
     {
         $this->expectException(InvalidArgumentsException::class);

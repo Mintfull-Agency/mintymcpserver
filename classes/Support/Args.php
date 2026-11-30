@@ -199,7 +199,8 @@ final class Args
     }
 
     /**
-     * A date or date-time (YYYY-MM-DD, YYYY-MM-DD HH:MM:SS or ISO 8601), returned as Y-m-d H:i:s.
+     * A date or date-time (YYYY-MM-DD, YYYY-MM-DD HH:MM:SS or ISO 8601), returned as Y-m-d H:i:s in
+     * the shop time zone: a value with an offset ("Z", "+02:00") is converted to it.
      */
     public function dateTime(string $key, bool $endOfDay = false): ?string
     {
@@ -213,11 +214,12 @@ final class Args
             $value .= $endOfDay ? ' 23:59:59' : ' 00:00:00';
         }
 
-        $formats = ['Y-m-d H:i:s', 'Y-m-d\TH:i:s', 'Y-m-d\TH:i:sP', 'Y-m-d H:i'];
+        $formats = ['Y-m-d H:i:s', 'Y-m-d\TH:i:s', 'Y-m-d\TH:i:sP', 'Y-m-d\TH:i:s.uP', 'Y-m-d H:i'];
         foreach ($formats as $format) {
             $date = \DateTimeImmutable::createFromFormat('!' . $format, $value);
             if (false !== $date) {
-                return $date->format('Y-m-d H:i:s');
+                // PrestaShop stores dates in the shop time zone, the PHP default one.
+                return $date->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
             }
         }
 
