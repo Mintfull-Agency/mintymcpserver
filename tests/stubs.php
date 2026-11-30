@@ -322,6 +322,13 @@ if (!class_exists('Db')) {
         public mixed $value = 0;
         /** @var list<array<string, mixed>> */
         public array $rows = [];
+        /** What getInstance() returns: set by the test (upgrade scripts). */
+        public static ?Db $instance = null;
+
+        public static function getInstance(bool $master = true): self
+        {
+            return self::$instance ??= new self();
+        }
 
         public function getValue(string $sql, bool $useCache = true): mixed
         {

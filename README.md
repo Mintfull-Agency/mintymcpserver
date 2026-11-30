@@ -128,9 +128,9 @@ A long tool list weighs on every request, and some clients cap it. With **Settin
 
 Each call of a writing tool is recorded with the values it replaced:
 
-- **What is recorded**: writes made through ObjectModels during the call (captured by the `actionObject*` hooks), configuration values (from PrestaShop 9.2.1, which adds `actionConfigurationUpdateValueBefore`), product links (categories, tags, accessories, features), stock movements and module activation. Tools added by extension modules are covered as long as they write through ObjectModels.
+- **What is recorded**: writes made through ObjectModels during the call (captured by the `actionObject*` hooks), configuration values (from PrestaShop 9.1.0, which adds `actionConfigurationUpdateValueBefore`), product links (categories, tags, accessories, features), stock movements and module activation. Tools added by extension modules are covered as long as they write through ObjectModels.
 - **What is never recorded or undoable**: orders, refunds, payments, order and return statuses, e-mails, cache clearing, and settings that look like credentials. Deletions of heavy objects (product, combination, category, customer, attribute, feature, catalog price rule) are listed but cannot be undone; deletions of light objects (brand, supplier, unused address, cart rule, CMS page, SEO page) are restored with the same id.
-- **Retention**: the last 3 versions of each object, 30 days at most, cleaned up on each write (no cron job). Passwords and keys are never stored.
+- **Retention**: the last 3 versions of each object, 30 days at most, cleaned up on each write (no cron job). Passwords and keys are never stored. Undo previews (`change_revert`, `changes_revert_batch`, the **History** screen) hide the values of configuration keys written during the call by PrestaShop or another module; only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.
 - **Undo**: `change_revert` (preview first, `dry_run` defaults to true), `changes_revert_batch` for a whole request (up to 50 changes), or the **History** screen. An undo is refused when a value has changed since; nothing is overwritten. Undoing requires the rights of the original tool; an employee sees and undoes their own changes, a super administrator everyone's.
 - **GDPR**: when a customer is deleted (by Claude, in the back office, or through the official `psgdpr` module), every stored version holding their data is erased from the history.
 
@@ -227,7 +227,7 @@ Continuous integration (GitHub Actions) runs the syntax check, the `vendor/` fre
 - Order line tools (`order_add_product`, `order_update_product`, `order_delete_product`) are only offered on PrestaShop 8.1 to 9.1.
 - On PrestaShop 8, predefined feature values have no position: they are listed in the order they were created, and `feature_value_create` / `feature_value_update` refuse a `position`.
 - On PrestaShop 8, enabling a module that overrides core classes is left to the back office (`module_set_active` refuses it).
-- Configuration changes made by extension modules are only recorded in the history from PrestaShop 9.2.1.
+- Configuration changes made by extension modules are only recorded in the history from PrestaShop 9.1.0.
 - A call touching more than 500 objects, or a write affecting several shops at once, is listed in the history but cannot be undone automatically.
 
 ## Security
