@@ -56,6 +56,10 @@ php ../bin/console prestashop:module install mintymcpserver
 
 It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the two extension hooks, and adds the **Advanced Parameters > MCP for Claude** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines and the photos waiting to be attached.
 
+### PrestaShop 1.7.8
+
+PrestaShop 1.7.8 (PHP 7.4) uses a separate zip built from the same sources: see [`build/prestashop-1.7.8/README.md`](build/prestashop-1.7.8/README.md). The CI builds it, installs it on a 1.7.8.11 shop and smoke tests it on every pull request (job `prestashop-178`, artifact `mintymcpserver-ps178`).
+
 ### Upgrade
 
 Upload the new zip (or pull the new code) and let PrestaShop run the scripts in `upgrade/`. Existing connections and rights are kept. A shop that upgrades keeps the full tool list (compact mode stays off until an administrator turns it on), and a shop upgraded from a version older than 1.1.0 keeps its login page always open; new installations start with the login page closed.
