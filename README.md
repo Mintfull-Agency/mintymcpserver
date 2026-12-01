@@ -2,7 +2,7 @@
 
 > A PrestaShop 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile) and Claude Code read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
-Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 9.0 to 9.2 (PHP 8.1+), published by Mintfull Agency under the MIT license. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
+Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 9.0 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
 
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
@@ -233,4 +233,6 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Copyright (c) 2026 Mintfull Agency.
+
+Licensed under the Academic Free License version 3.0 (AFL-3.0), see [LICENSE](LICENSE).
