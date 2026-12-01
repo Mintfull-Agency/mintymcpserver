@@ -218,6 +218,12 @@ final class Args
         foreach ($formats as $format) {
             $date = \DateTimeImmutable::createFromFormat('!' . $format, $value);
             if (false !== $date) {
+                // An impossible date (2026-02-30, 24:00:00) is rolled over by the parser with a warning:
+                // refuse it. getLastErrors() is always an array on PHP 8.1, false without errors from 8.2.
+                $errors = \DateTimeImmutable::getLastErrors();
+                if (false !== $errors && $errors['warning_count'] > 0) {
+                    throw new InvalidArgumentsException(sprintf('Argument "%s" is not a valid date.', $key));
+                }
                 // PrestaShop stores dates in the shop time zone, the PHP default one.
                 return $date->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
             }

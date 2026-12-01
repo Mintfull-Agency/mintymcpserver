@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit;
 
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Support\Args;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ArgsTest extends TestCase
@@ -58,6 +59,24 @@ final class ArgsTest extends TestCase
         } finally {
             date_default_timezone_set($timeZone);
         }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function impossibleDateTimeProvider(): iterable
+    {
+        yield 'february 29 of a common year' => ['2026-02-29'];
+        yield 'april 31' => ['2026-04-31'];
+        yield 'hour 24' => ['2026-06-30 24:00:00'];
+        yield 'month 13' => ['2026-13-01'];
+    }
+
+    #[DataProvider('impossibleDateTimeProvider')]
+    public function testDateTime_ImpossibleValue_Throws(string $value): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        (new Args(['d' => $value]))->dateTime('d', true);
     }
 
     public function testIntList_WithNegative_Throws(): void
