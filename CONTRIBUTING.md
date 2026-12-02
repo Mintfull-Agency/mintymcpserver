@@ -35,4 +35,4 @@ python3 bin/build-tool-catalog.py --check
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the MIT License.
+By contributing, you agree that your contributions are licensed under the Academic Free License version 3.0 (AFL-3.0), the license of this project.
