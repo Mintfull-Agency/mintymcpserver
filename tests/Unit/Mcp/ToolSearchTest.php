@@ -93,7 +93,19 @@ final class ToolSearchTest extends TestCase
 
     public function testWords_FrenchWordsEndingInS_AreNotCut(): void
     {
-        self::assertSame(['mois', 'pays', 'prix'], ToolSearch::words('mois pays prix'));
+        self::assertSame(['mois', 'pays', 'prix', 'temps', 'cours'], ToolSearch::words('mois pays prix temps cours'));
+    }
+
+    public function testSearch_FrenchCountry_DoesNotBringUpPaymentTools(): void
+    {
+        $names = array_map(static fn (array $result): string => $result['tool']->name, (new ToolSearch())->search('pays', self::tools(), 20));
+
+        self::assertNotContains('order_add_payment', $names);
+    }
+
+    public function testQueryWords_FrenchGenerate_IsACreateSynonym(): void
+    {
+        self::assertContains('create', ToolSearch::queryWords('générer')[0]);
     }
 
     public function testWords_NormalisesAccentsCaseAndPlurals(): void
@@ -128,6 +140,7 @@ final class ToolSearchTest extends TestCase
             $tool('categories_list', 'List categories', 'The category tree with names and positions.'),
             $tool('stats_sales_summary', 'Sales summary', 'Revenue, orders and average basket over a period.'),
             $tool('order_generate_invoice', 'Generate an invoice', 'Create the invoice of an order that has none yet.', false),
+            $tool('order_add_payment', 'Add a payment', 'Record a payment received for an order.', false),
         ];
     }
 }

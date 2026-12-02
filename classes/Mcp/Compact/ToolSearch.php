@@ -66,7 +66,7 @@ final class ToolSearch
         ['email', 'mail', 'courriel'],
         ['search', 'find', 'list', 'chercher', 'rechercher', 'trouver', 'lister', 'liste'],
         ['get', 'read', 'show', 'view', 'detail', 'lire', 'voir', 'afficher', 'consulter'],
-        ['create', 'add', 'new', 'creer', 'ajouter', 'nouveau', 'nouvelle'],
+        ['create', 'add', 'new', 'creer', 'ajouter', 'nouveau', 'nouvelle', 'generer'],
         ['update', 'edit', 'modify', 'change', 'set', 'modifier', 'changer', 'mettre', 'editer'],
         ['delete', 'remove', 'supprimer', 'effacer', 'retirer'],
         ['cancel', 'annuler'],
@@ -81,9 +81,9 @@ final class ToolSearch
 
     /**
      * French words ending in s or x in the singular: cutting the last letter would make them other
-     * words ("mois" a stop word, "pays" a prefix of "payment").
+     * words ("mois" a stop word, "pays" a prefix of "payment", "temps" of "template", "cours" of "courier").
      */
-    private const INVARIANT_WORDS = ['mois', 'pays', 'prix', 'fois', 'avis', 'colis', 'frais', 'poids'];
+    private const INVARIANT_WORDS = ['mois', 'pays', 'prix', 'temps', 'cours', 'fois', 'avis', 'colis', 'frais', 'poids'];
 
     private const ACCENTS = [
         'à' => 'a', 'â' => 'a', 'ä' => 'a', 'á' => 'a', 'ç' => 'c', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
