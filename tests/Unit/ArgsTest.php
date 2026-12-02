@@ -70,6 +70,7 @@ final class ArgsTest extends TestCase
         yield 'april 31' => ['2026-04-31'];
         yield 'hour 24' => ['2026-06-30 24:00:00'];
         yield 'month 13' => ['2026-13-01'];
+        yield 'february 30 with an offset' => ['2026-02-30T00:00:00Z'];
     }
 
     #[DataProvider('impossibleDateTimeProvider')]

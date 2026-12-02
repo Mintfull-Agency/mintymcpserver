@@ -229,7 +229,7 @@ final class Args
             }
         }
 
-        throw new InvalidArgumentsException(sprintf('Argument "%s" must be a date (YYYY-MM-DD) or a date-time (YYYY-MM-DD HH:MM:SS).', $key));
+        throw new InvalidArgumentsException(sprintf('Argument "%s" must be a date (YYYY-MM-DD), a date-time (YYYY-MM-DD HH:MM:SS) or ISO 8601 with an offset.', $key));
     }
 
     /**
