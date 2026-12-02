@@ -231,6 +231,10 @@ The extension hooks are not a sandbox: an installed module runs PHP on the shop,
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Acknowledgements
+
+Part of the tools (orders, refunds, statuses and carriers, catalog structure, stock, sales, SEO, modules, menu, theme and cache) were inspired by [novalo-dev/Prestashop-MCP-Server](https://github.com/novalo-dev/Prestashop-MCP-Server) (AFL-3.0), then rewritten for this module's rights model, multistore rules and change history. Thanks to its authors.
+
 ## License
 
 Copyright (c) 2026 Mintfull Agency.
