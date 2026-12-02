@@ -50,8 +50,10 @@
                     </ul>
                   </td>
                   <td class="text-nowrap">
-                    {% if row.undoable %}
+                    {% if row.undoable and mayUndo %}
                       <a class="btn btn-sm btn-outline-primary" href="{{ path('mintymcpserver_history_show', {'changeId': row.id}) }}">{{ 'See and undo'|trans }}</a>
+                    {% elseif row.undoable %}
+                      <a href="{{ path('mintymcpserver_history_show', {'changeId': row.id}) }}">{{ 'See the details'|trans }}</a>
                     {% else %}
                       <span class="mintymcpserver-muted">{{ row.revertedById ? 'Undone by change %id%'|trans({'%id%': row.revertedById}) : row.blocker }}</span>
                       <br><a href="{{ path('mintymcpserver_history_show', {'changeId': row.id}) }}">{{ 'See the details'|trans }}</a>
