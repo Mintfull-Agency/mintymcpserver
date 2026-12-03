@@ -15,6 +15,9 @@ if (!defined('_PS_VERSION_')) {
  * allowed before, so they need no new save of the Settings.
  *
  * Idempotent: Access::addAccess() inserts with INSERT IGNORE.
+ *
+ * A failure is logged and never blocks the upgrade: the right is a convenience, and saving the
+ * Settings grants it again to every allowed profile (McpAdminController::saveProfileAccess()).
  */
 function upgrade_module_1_2_3(MintyMcpServer $module): bool
 {
@@ -36,12 +39,13 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
         . ' AND a.`id_profile` != ' . (int) _PS_ADMIN_PROFILE_
     );
     if (!is_array($profiles)) {
-        $logger->error('Upgrade 1.2.3: the allowed profiles could not be read: ' . $db->getMsgError());
+        $logger->error('Upgrade 1.2.3: the allowed profiles could not be read, edit was not granted (save the Settings to grant it): ' . $db->getMsgError());
 
-        return false;
+        return true;
     }
 
     $access = new Access();
+    $failed = 0;
     foreach ($profiles as $row) {
         $idProfile = (int) $row['id_profile'];
         try {
@@ -51,9 +55,12 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
         }
         if ('ok' !== $result) {
             $logger->error('Upgrade 1.2.3: edit could not be granted to profile ' . $idProfile . ' (' . $result . ').');
-
-            return false;
+            ++$failed;
         }
+    }
+
+    if ($failed > 0) {
+        $logger->warning('Upgrade 1.2.3: edit could not be granted to ' . $failed . ' profile(s). Save the Settings (Advanced Parameters > MCP for Claude) to grant it.');
     }
 
     return true;
