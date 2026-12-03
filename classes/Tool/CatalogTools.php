@@ -63,7 +63,9 @@ final class CatalogTools implements ToolProviderInterface
 
     private const MAX_PRODUCTS = 1000;
     private const SAMPLE = 20;
-    private const ACTIONS = ['add_to_category', 'remove_from_category', 'set_default_category', 'activate', 'deactivate'];
+    private const ACTIONS = ['add_to_category', 'remove_from_category', 'set_default_category', 'activate', 'deactivate', 'set_brand', 'copy_supplier_reference_to_mpn'];
+    /** ProductSettings::MAX_MPN_LENGTH in PrestaShop 9 (Validate::isMpn). */
+    private const MAX_MPN_LENGTH = 40;
     private const CATEGORY_ACTIONS = ['add_to_category', 'remove_from_category', 'set_default_category'];
 
     public function __construct(
@@ -102,16 +104,24 @@ final class CatalogTools implements ToolProviderInterface
                 'Catalog: update products in bulk',
                 'Apply one action to every product of this shop matching a filter. Actions: add_to_category (an extra category, the main one '
                 . 'does not change), remove_from_category (a product never leaves its main category), set_default_category (becomes the main '
-                . 'category; the product is added to it), activate, deactivate. ' . self::FILTER_HELP . ' Always run it first with dry_run '
+                . 'category; the product is added to it), activate, deactivate, set_brand (manufacturer_id, 0 removes the brand), '
+                . 'copy_supplier_reference_to_mpn (the reference supplier_id gives the product itself becomes its MPN; products that '
+                . 'already have another MPN keep it unless overwrite_mpn is true; references longer than 40 characters are skipped; '
+                . 'combinations keep their own MPN). ' . self::FILTER_HELP . ' Always run it first with dry_run '
                 . 'true, tell the user the action and the number of products, and wait for their go before running it with dry_run false. '
                 . 'The result lists the product ids changed, to undo with the opposite action; set_default_category also gives '
                 . 'previous_default_categories (set each group back with set_default_category) and added_to_category (then take those '
-                . 'out with remove_from_category). At most 1000 matching products per call. Category membership is shared by every shop of a product: the employee must manage all of them. '
+                . 'out with remove_from_category); set_brand gives previous_brands (set each group back with set_brand); '
+                . 'copy_supplier_reference_to_mpn gives previous_mpns (undo with change_revert from the history). At most 1000 matching '
+                . 'products per call. Category membership, brand and MPN are shared by every shop of a product: the employee must manage all of them. '
                 . 'To change one product\'s full data (prices, stock, the whole list of categories at once), use product_update instead.',
                 [
                     'filter' => self::FILTER_SCHEMA,
                     'action' => Schema::enum(self::ACTIONS, 'Action applied to every product of the selection.'),
                     'category_id' => Schema::id('Category of add_to_category, remove_from_category and set_default_category.'),
+                    'manufacturer_id' => Schema::integer('Brand of set_brand (see manufacturers_list), 0 to remove the brand.', 0),
+                    'supplier_id' => Schema::id('Supplier of copy_supplier_reference_to_mpn (see suppliers_list).'),
+                    'overwrite_mpn' => Schema::boolean('copy_supplier_reference_to_mpn: also replace an MPN already set (default false).'),
                     'dry_run' => Schema::boolean('true (default): count only, nothing is written.'),
                 ],
                 ['filter', 'action'],
@@ -188,6 +198,21 @@ final class CatalogTools implements ToolProviderInterface
             }
             $category = $this->writer->category($idShop, $categoryId, $idLang);
         }
+        $manufacturerId = $args->int('manufacturer_id', null, 0);
+        $supplierId = $args->int('supplier_id', null, 1);
+        $overwriteMpn = (bool) $args->bool('overwrite_mpn', false);
+        $target = null;
+        if ('set_brand' === $action) {
+            if (null === $manufacturerId) {
+                throw new InvalidArgumentsException('set_brand needs a manufacturer_id (0 removes the brand).', 'Find the brand id with manufacturers_list.', ['manufacturer_id' => 'required']);
+            }
+            $target = ['brand' => 0 === $manufacturerId ? null : $this->writer->manufacturer($manufacturerId)];
+        } elseif ('copy_supplier_reference_to_mpn' === $action) {
+            if (null === $supplierId) {
+                throw new InvalidArgumentsException('copy_supplier_reference_to_mpn needs a supplier_id.', 'Find the supplier id with suppliers_list.', ['supplier_id' => 'required']);
+            }
+            $target = ['supplier' => $this->writer->supplier($supplierId), 'overwrite_mpn' => $overwriteMpn];
+        }
 
         // At most MAX + 1 ids are loaded: enough to know the selection is too large, before any IN (...) query.
         $matched = $this->finder->page($idShop, $idLang, $selection, self::MAX_PRODUCTS + 1);
@@ -197,25 +222,35 @@ final class CatalogTools implements ToolProviderInterface
                 'Add criteria (for example active, category_ids or a price range) or split the selection over several calls. Nothing was changed.'
             );
         }
-        [$changed, $unchanged, $notes] = $this->plan($idShop, $action, $categoryId, $matched);
+        [$changed, $unchanged, $notes, $mpns] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn);
 
         // Category membership (category_product) is shared by every shop of a product.
         $sharedWrite = $this->sharedWrite($action, (int) $categoryId, $changed);
         $refusal = self::shopRefusal($this->writer->productShops($sharedWrite), $ctx);
 
-        $result = ['action' => $action, 'category' => $category, 'matched' => count($matched), 'unchanged' => $unchanged, 'notes' => $notes, 'dry_run' => $dryRun];
+        $result = ['action' => $action, 'category' => $category] + ($target ?? []) + ['matched' => count($matched), 'unchanged' => $unchanged, 'notes' => $notes, 'dry_run' => $dryRun];
+        $previousMpns = [] === $mpns ? [] : $this->writer->mpns($changed);
         if ($dryRun) {
             if (null !== $refusal) {
                 $result['notes'][] = sprintf('Not allowed for your account: %s %s', $refusal->getMessage(), (string) $refusal->hint());
             }
 
-            return $result + ['would_change' => count($changed), 'sample' => $this->finder->describe($idShop, $idLang, array_slice($changed, 0, self::SAMPLE))];
+            return $result + ['would_change' => count($changed), 'sample' => $this->finder->describe($idShop, $idLang, array_slice($changed, 0, self::SAMPLE))]
+                + ([] === $mpns ? [] : ['sample_mpns' => self::mpnSample($mpns, $previousMpns)]);
         }
         if (null !== $refusal) {
             throw $refusal;
         }
 
         $previous = 'set_default_category' === $action ? self::groupByCategory($this->writer->defaults($idShop, $changed)) : null;
+        // A list, not a map keyed by brand id: "no brand" is id 0, which JSON would turn into a plain array.
+        $previousBrands = null;
+        if ('set_brand' === $action) {
+            $previousBrands = [];
+            foreach (self::groupByCategory($this->writer->manufacturers($changed)) as $idBrand => $ids) {
+                $previousBrands[] = ['manufacturer_id' => $idBrand, 'product_ids' => $ids];
+            }
+        }
         $added = null;
         try {
             match ($action) {
@@ -223,6 +258,8 @@ final class CatalogTools implements ToolProviderInterface
                 'remove_from_category' => $this->writer->removeFromCategory((int) $categoryId, $changed),
                 'set_default_category' => $added = $this->writer->setDefaultCategory($idShop, (int) $categoryId, $changed),
                 'activate' => $this->writer->setActive($idShop, $changed, true),
+                'set_brand' => $this->writer->setManufacturer($changed, (int) $manufacturerId),
+                'copy_supplier_reference_to_mpn' => $this->writer->setMpns($mpns),
                 // deactivate: requireEnum() already refused anything else.
                 default => $this->writer->setActive($idShop, $changed, false),
             };
@@ -243,12 +280,16 @@ final class CatalogTools implements ToolProviderInterface
                 'id_shop' => $idShop,
                 'id_employee' => (int) $ctx->employee->id,
                 'id_category' => $categoryId,
+                'id_manufacturer' => $manufacturerId,
+                'id_supplier' => $supplierId,
                 'product_ids' => implode(',', $changed),
             ]);
         }
 
         $result += ['changed' => count($changed), 'changed_product_ids' => $changed]
-            + (null === $previous ? [] : ['previous_default_categories' => $previous, 'added_to_category' => $added ?? []]);
+            + (null === $previous ? [] : ['previous_default_categories' => $previous, 'added_to_category' => $added ?? []])
+            + (null === $previousBrands ? [] : ['previous_brands' => $previousBrands])
+            + ([] === $mpns ? [] : ['previous_mpns' => array_filter($previousMpns, static fn (string $mpn): bool => '' !== $mpn)]);
         // Last: everything is written and the result built, a failing module hook can only cost a note.
         if (!$this->notify($changed, $ctx)) {
             $result['notes'][] = 'Everything above was saved, but a module failed on the "product saved" signal: search index or caches may lag. Details are in Advanced Parameters > Logs.';
@@ -328,8 +369,8 @@ final class CatalogTools implements ToolProviderInterface
     }
 
     /**
-     * Products whose category membership the action writes: that row is shared by every shop of the product.
-     * The main category and the status are per shop (product_shop).
+     * Products whose shared data the action writes: category membership, brand and MPN are shared by every
+     * shop of the product. The main category and the status are per shop (product_shop).
      *
      * @param list<int> $changed
      *
@@ -340,6 +381,7 @@ final class CatalogTools implements ToolProviderInterface
         return match ($action) {
             'add_to_category', 'remove_from_category' => $changed,
             'set_default_category' => array_values(array_diff($changed, $this->writer->inCategory($categoryId, $changed))),
+            'set_brand', 'copy_supplier_reference_to_mpn' => $changed,
             default => [],
         };
     }
@@ -365,12 +407,20 @@ final class CatalogTools implements ToolProviderInterface
      *
      * @param list<int> $matched
      *
-     * @return array{list<int>, int, list<string>}
+     * @return array{list<int>, int, list<string>, array<int, string>} changed, unchanged, notes, and the new MPN by product
      */
-    private function plan(int $idShop, string $action, ?int $categoryId, array $matched): array
+    private function plan(int $idShop, string $action, ?int $categoryId, array $matched, int $manufacturerId, int $supplierId, bool $overwriteMpn): array
     {
         $notes = [];
+        $mpns = [];
         switch ($action) {
+            case 'set_brand':
+                $changed = array_keys(array_filter($this->writer->manufacturers($matched), static fn (int $id): bool => $id !== $manufacturerId));
+                break;
+            case 'copy_supplier_reference_to_mpn':
+                [$mpns, $notes] = $this->planMpns($supplierId, $matched, $overwriteMpn);
+                $changed = array_keys($mpns);
+                break;
             case 'add_to_category':
                 $changed = array_values(array_diff($matched, $this->writer->inCategory((int) $categoryId, $matched)));
                 break;
@@ -394,13 +444,72 @@ final class CatalogTools implements ToolProviderInterface
                 $changed = $this->writer->withStatus($idShop, $matched, 'activate' !== $action);
         }
 
-        return [$changed, count($matched) - count($changed), $notes];
+        return [$changed, count($matched) - count($changed), $notes, $mpns];
     }
 
     /**
-     * @param array<int, int> $defaults category by product
+     * New MPN of each product the copy changes, and why the others are left as they are.
      *
-     * @return array<int, list<int>> products by category
+     * @param list<int> $matched
+     *
+     * @return array{array<int, string>, list<string>}
+     */
+    private function planMpns(int $supplierId, array $matched, bool $overwrite): array
+    {
+        $references = $this->writer->supplierReferences($supplierId, $matched);
+        $current = $this->writer->mpns($matched);
+        $mpns = [];
+        $skipped = ['no_reference' => [], 'too_long' => [], 'kept' => []];
+        foreach ($matched as $idProduct) {
+            $reference = $references[$idProduct] ?? '';
+            $mpn = trim($current[$idProduct] ?? '');
+            if ('' === $reference) {
+                $skipped['no_reference'][] = $idProduct;
+            } elseif (mb_strlen($reference) > self::MAX_MPN_LENGTH) {
+                $skipped['too_long'][] = $idProduct;
+            } elseif ($mpn === $reference) {
+                continue;
+            } elseif ('' !== $mpn && !$overwrite) {
+                $skipped['kept'][] = $idProduct;
+            } else {
+                $mpns[$idProduct] = $reference;
+            }
+        }
+        $reasons = [
+            'no_reference' => '%d products have no reference from this supplier for the product itself (ids %s).',
+            'too_long' => '%d products have a supplier reference longer than ' . self::MAX_MPN_LENGTH . ' characters, the MPN limit (ids %s).',
+            'kept' => '%d products keep the MPN they already have; set overwrite_mpn true to replace it (ids %s).',
+        ];
+        $notes = [];
+        foreach ($skipped as $reason => $ids) {
+            if ([] !== $ids) {
+                $notes[] = sprintf($reasons[$reason], count($ids), implode(',', array_slice($ids, 0, 50)));
+            }
+        }
+
+        return [$mpns, $notes];
+    }
+
+    /**
+     * @param array<int, string> $mpns new MPN by product
+     * @param array<int, string> $previous current MPN by product
+     *
+     * @return list<array{id: int, from: string, to: string}>
+     */
+    private static function mpnSample(array $mpns, array $previous): array
+    {
+        $sample = [];
+        foreach (array_slice($mpns, 0, self::SAMPLE, true) as $idProduct => $mpn) {
+            $sample[] = ['id' => $idProduct, 'from' => $previous[$idProduct] ?? '', 'to' => $mpn];
+        }
+
+        return $sample;
+    }
+
+    /**
+     * @param array<int, int> $defaults category (or brand) by product
+     *
+     * @return array<int, list<int>> products by category (or brand)
      */
     private static function groupByCategory(array $defaults): array
     {
