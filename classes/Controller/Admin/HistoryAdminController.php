@@ -41,6 +41,8 @@ final class HistoryAdminController extends PrestaShopAdminController
     private const CSRF_ID = 'mintymcpserver_history';
     // Each set decodes its payloads: pages stay short.
     private const PER_PAGE = 10;
+    /** Tab whose update right revertAction() requires. */
+    private const ADMIN_TAB = 'AdminMintyMcpServer';
 
     private ?\Employee $employee = null;
     private ?HistoryAccess $access = null;
@@ -75,6 +77,7 @@ final class HistoryAdminController extends PrestaShopAdminController
             'page' => $page,
             'pages' => max(1, (int) ceil($result['total'] / self::PER_PAGE)),
             'isSuperAdmin' => $employee->isSuperAdmin(),
+            'mayUndo' => $this->isGranted('update', self::ADMIN_TAB),
             'keepPerObject' => ChangeStore::KEEP_PER_OBJECT,
             'keepDays' => ChangeStore::KEEP_DAYS,
         ]));
@@ -98,7 +101,7 @@ final class HistoryAdminController extends PrestaShopAdminController
             'layoutTitle' => $this->trans('Change %id%', ['%id%' => $set->id], self::DOMAIN),
             'row' => $this->presentSet($set),
             'objects' => array_map(fn (array $object): array => $this->presentStep($object), $preview['objects']),
-            'canRevert' => $preview['can_revert'] && null === $denial,
+            'canRevert' => $preview['can_revert'] && null === $denial && $this->isGranted('update', self::ADMIN_TAB),
             'blocker' => null === $preview['blocker'] ? null : (
                 'changed_since' === $preview['blocker'] && [] === $preview['later_change_ids']
                     ? $this->trans('Values were changed outside Claude since (back office): fix them by hand if needed', [], self::DOMAIN)

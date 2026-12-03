@@ -644,8 +644,9 @@ class McpAdminController extends PrestaShopAdminController
     }
 
     /**
-     * Grants or removes view/add/delete on this page through the core Access API (same effect as
-     * Advanced Parameters > Team > Permissions for this single page).
+     * Grants or removes view/add/edit/delete on this page through the core Access API (same effect as
+     * Advanced Parameters > Team > Permissions for this single page). Edit is what the History page
+     * asks to undo a change; the settings stay reserved to super administrators by their own check.
      *
      * @param list<int> $allowedProfiles
      */
@@ -660,9 +661,13 @@ class McpAdminController extends PrestaShopAdminController
         foreach ($this->profilesWithAccess() as $profile) {
             $allowed = in_array($profile['id'], $allowedProfiles, true);
             if ($allowed === $profile['allowed']) {
+                if ($allowed) {
+                    // Profiles allowed before edit came with the page (Access adds with INSERT IGNORE).
+                    $access->updateLgcAccess($profile['id'], $idTab, 'edit', true, false);
+                }
                 continue;
             }
-            foreach (['view', 'add', 'delete'] as $permission) {
+            foreach (['view', 'add', 'edit', 'delete'] as $permission) {
                 $access->updateLgcAccess($profile['id'], $idTab, $permission, $allowed, false);
             }
         }
