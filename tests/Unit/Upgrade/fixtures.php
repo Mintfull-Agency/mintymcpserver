@@ -6,26 +6,29 @@ if (!defined('_PS_VERSION_')) {
     define('_PS_VERSION_', '9.2.0');
 }
 
-if (!class_exists('MintyMcpServer')) {
+/**
+ * Test double of the module class: the upgrade scripts only register its history hooks.
+ *
+ * Declared without a class_exists() guard on purpose: the upgrade scripts are typed against
+ * MintyMcpServer, so the double keeps that name, and a test that also loads the real module class
+ * fails at once with "Cannot declare class" whatever the run order, instead of silently running
+ * these tests against the real class.
+ */
+class MintyMcpServer
+{
+    public const HISTORY_HOOKS = ['actionObjectDeleteAfter', 'actionDeleteGDPRCustomer'];
+
+    /** @var list<string|list<string>> */
+    public array $registered = [];
+
     /**
-     * Test double of the module class: the upgrade scripts only register its history hooks.
+     * @param string|list<string> $hookName
      */
-    class MintyMcpServer
+    public function registerHook(string|array $hookName): bool
     {
-        public const HISTORY_HOOKS = ['actionObjectDeleteAfter', 'actionDeleteGDPRCustomer'];
+        $this->registered[] = $hookName;
 
-        /** @var list<string|list<string>> */
-        public array $registered = [];
-
-        /**
-         * @param string|list<string> $hookName
-         */
-        public function registerHook(string|array $hookName): bool
-        {
-            $this->registered[] = $hookName;
-
-            return true;
-        }
+        return true;
     }
 }
 

@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\History;
 
-use Mintfull\MintyMcpServer\ShopAdmin\MenuRepository;
-use Mintfull\MintyMcpServer\Translation\TranslationGuidelines;
-
 /**
  * Change sets as the MCP tools and the back office show them.
  */
@@ -16,18 +13,6 @@ final class ChangeSetPresenter
 
     /** Objects that name a person: their label is shown only with personal_data.read. */
     private const PERSONAL_TYPES = ['Customer', 'Address', 'CustomerThread', 'CustomerMessage', 'Guest'];
-    /**
-     * Settings the module's own tools write (main menu, translation guidelines): their values are
-     * shown. Any other configuration key was written during the call by PrestaShop or by another
-     * module (from a hook of the tool's write), maybe a credential spelled outside the denylist of
-     * ChangeRecording: its value is hidden, and still put back by an undo.
-     */
-    private const OWN_SETTINGS = [
-        MenuRepository::ITEMS_KEY,
-        TranslationGuidelines::STYLE,
-        TranslationGuidelines::GLOSSARY,
-        TranslationGuidelines::KEEP,
-    ];
     /** Long texts (descriptions) are cut in listings: the full value stays in the history. */
     private const MAX_VALUE_LENGTH = 300;
 
@@ -72,7 +57,8 @@ final class ChangeSetPresenter
     }
 
     /**
-     * Hides the values of the preview when the change touched personal data or secrets, and cuts long texts.
+     * Hides the values of the preview when the change touched personal data, secrets or a configuration
+     * key the module does not own (OwnSettings), and cuts long texts.
      *
      * @param array{change_id: int, can_revert: bool, blocker: string|null, later_change_ids: list<int>, objects: list<array<string, mixed>>} $preview
      *
@@ -87,7 +73,7 @@ final class ChangeSetPresenter
             $type = (string) ($object['type'] ?? '');
             // A customer or an address holds personal data in every field, whatever tool wrote it.
             $shown = $showValues && ($showPersonal || !self::isPersonal($type))
-                && ('Configuration' !== $type || self::isOwnSetting((string) $object['label']));
+                && ('Configuration' !== $type || OwnSettings::contains((string) $object['label']));
             foreach (['fields', 'conflicts'] as $list) {
                 foreach (is_array($object[$list] ?? null) ? $object[$list] : [] as $position => $entry) {
                     foreach (['now', 'restored', 'expected', 'current'] as $key) {
@@ -159,11 +145,6 @@ final class ChangeSetPresenter
     public static function label(string $type, string $label, bool $showPersonal): string
     {
         return $showPersonal || '' === $label || !self::isPersonal($type) ? $label : self::HIDDEN;
-    }
-
-    private static function isOwnSetting(string $key): bool
-    {
-        return in_array(strtoupper($key), self::OWN_SETTINGS, true);
     }
 
     private static function isPersonal(string $type): bool

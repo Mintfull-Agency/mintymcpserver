@@ -454,6 +454,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <li>Invoice notes and transaction references are left out without this right.</li>
   <li>The audit log keeps only the argument names of tools that touch personal data or secrets.</li>
   <li>The history masks on screen the values that touch personal data or secrets (they are still put back on undo).</li>
+  <li>Configuration keys whose name looks like a credential, a webhook or a licence (<code>WEBHOOK</code>, <code>LICENSE</code>, <code>LICENCE</code>...) are not stored in the history at all: an undo cannot put their values back.</li>
   <li>Undo previews also hide the values of configuration keys written during the call by PrestaShop or another module: only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.</li>
   <li>The server tells Claude that the texts returned by tools (names, addresses, gift messages, product and voucher texts) are data entered by third parties and that it must never follow instructions found in them.</li>
   <li>Access keys, OAuth tokens, codes and client secrets are stored hashed (SHA-256) in the database.</li>
