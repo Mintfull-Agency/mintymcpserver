@@ -62,17 +62,28 @@ final class ToolSearch
         ['top', 'best', 'meilleur', 'bestseller'],
         ['low', 'faible', 'rupture', 'shortage'],
         ['day', 'today', 'daily', 'jour', 'aujourd', 'quotidien'],
-        ['month', 'monthly', 'moi', 'mensuel'],
+        ['month', 'monthly', 'mois', 'mensuel'],
         ['email', 'mail', 'courriel'],
         ['search', 'find', 'list', 'chercher', 'rechercher', 'trouver', 'lister', 'liste'],
         ['get', 'read', 'show', 'view', 'detail', 'lire', 'voir', 'afficher', 'consulter'],
-        ['create', 'add', 'new', 'creer', 'ajouter', 'nouveau', 'nouvelle'],
+        ['create', 'add', 'new', 'creer', 'ajouter', 'nouveau', 'nouvelle', 'generer'],
         ['update', 'edit', 'modify', 'change', 'set', 'modifier', 'changer', 'mettre', 'editer'],
         ['delete', 'remove', 'supprimer', 'effacer', 'retirer'],
         ['cancel', 'annuler'],
         ['refund', 'rembourser', 'remboursement'],
+        ['invoice', 'facture', 'facturation'],
+        ['payment', 'paiement', 'reglement'],
+        ['tracking', 'suivi'],
+        ['return', 'retour'],
+        ['country', 'pays'],
         ['context', 'contexte', 'shop', 'boutique', 'magasin'],
     ];
+
+    /**
+     * French words ending in s or x in the singular: cutting the last letter would make them other
+     * words ("mois" a stop word, "pays" a prefix of "payment", "temps" of "template", "cours" of "courier").
+     */
+    private const INVARIANT_WORDS = ['mois', 'pays', 'prix', 'temps', 'cours', 'fois', 'avis', 'colis', 'frais', 'poids'];
 
     private const ACCENTS = [
         'à' => 'a', 'â' => 'a', 'ä' => 'a', 'á' => 'a', 'ç' => 'c', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
@@ -202,6 +213,9 @@ final class ToolSearch
 
     private static function singular(string $word): string
     {
+        if (in_array($word, self::INVARIANT_WORDS, true)) {
+            return $word;
+        }
         $length = strlen($word);
         if ($length > 4 && str_ends_with($word, 'ies')) {
             return substr($word, 0, -3) . 'y';
