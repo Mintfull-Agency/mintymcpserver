@@ -17,7 +17,8 @@ if (!defined('_PS_VERSION_')) {
  * Idempotent: Access::addAccess() inserts with INSERT IGNORE.
  *
  * A missing ROLE_MOD_TAB_ADMINMINTYMCPSERVER_UPDATE role is recreated first: without it, neither this
- * script nor the Settings nor Team > Permissions can grant edit.
+ * script nor the Settings nor Team > Permissions can grant edit. Like Tab::initAccess(), the
+ * recreated role is granted to the super admin profile; the other profiles get it from the loop.
  *
  * A failure, SQL exceptions of dev mode included, is logged and never blocks the upgrade: the right
  * is a convenience, and saving the Settings grants it again to every allowed profile
@@ -34,24 +35,41 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
         return true;
     }
 
-    $howToFix = 'Save the Settings (Advanced Parameters > MCP for Claude) to grant it.';
     $db = Db::getInstance();
+    $access = new Access();
 
     // Access::updateLgcAccess() throws when the UPDATE role is missing, and so do the Settings and
-    // Team > Permissions, which call it too: recreate the role like Tab::initAccess() does, without
-    // the rights initAccess() also grants.
+    // Team > Permissions, which call it too. Recreate the role like Tab::initAccess() does, and grant
+    // it to the super admin profile like initAccess() does: PageVoter reads the access table for
+    // every profile, and neither this script nor the Settings grant it to that profile. The other
+    // profiles get it from the loop below.
     $updateRole = Access::sluggifyTab(['class_name' => MintyMcpServer::ADMIN_TAB], 'UPDATE');
+    $roleMissing = false;
     try {
         $roleExists = (bool) $db->getValue('SELECT 1 FROM `' . _DB_PREFIX_ . 'authorization_role` WHERE `slug` = \'' . pSQL($updateRole) . '\'', false);
         if (!$roleExists && $db->execute('INSERT INTO `' . _DB_PREFIX_ . 'authorization_role` (`slug`) VALUES (\'' . pSQL($updateRole) . '\')')) {
             $logger->warning('Upgrade 1.2.3: the missing ' . $updateRole . ' role was recreated.');
+            try {
+                $result = $access->updateLgcAccess((int) _PS_ADMIN_PROFILE_, $idTab, 'edit', true, false);
+            } catch (Exception $e) {
+                $result = 'error: ' . $e->getMessage();
+            }
+            if ('ok' !== $result) {
+                $logger->error('Upgrade 1.2.3: the recreated role could not be granted to the super admin profile (' . $result . ').');
+            }
         } elseif (!$roleExists) {
             $logger->error('Upgrade 1.2.3: the missing ' . $updateRole . ' role could not be recreated: ' . $db->getMsgError());
+            $roleMissing = true;
         }
     } catch (Exception $e) {
-        // The grants below fail and are logged one by one.
+        // Role state unknown: the grants below fail and are logged one by one.
         $logger->error('Upgrade 1.2.3: the ' . $updateRole . ' role could not be checked: ' . $e->getMessage());
+        $roleMissing = true;
     }
+    // Saving the Settings only works while the page has its UPDATE role.
+    $howToFix = $roleMissing
+        ? 'The MCP page has no UPDATE role: reset the module (Module Manager > Reset) to recreate it, which deletes its tokens, logs, history and settings.'
+        : 'Save the Settings (Advanced Parameters > MCP for Claude) to grant it.';
 
     $profiles = null;
     $readError = '';
@@ -76,7 +94,6 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
         return true;
     }
 
-    $access = new Access();
     $failed = 0;
     foreach ($profiles as $row) {
         $idProfile = (int) $row['id_profile'];
