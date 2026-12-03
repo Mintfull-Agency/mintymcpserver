@@ -50,7 +50,7 @@ class ProductFinder
     /**
      * @param list<int> $productIds
      *
-     * @return list<array{id: int, name: string, reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool}>
+     * @return list<array{id: int, name: string, reference: string, mpn: string, supplier_reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool}>
      */
     public function describe(int $idShop, int $idLang, array $productIds): array
     {
@@ -58,11 +58,13 @@ class ProductFinder
             return [];
         }
         $query = (new DbQuery())
-            ->select('p.id_product, p.reference, pl.name, m.name AS brand, cl.name AS category, ps.price, ps.active, sa.quantity')
+            ->select('p.id_product, p.reference, p.mpn, psu.product_supplier_reference, pl.name, m.name AS brand, cl.name AS category, ps.price, ps.active, sa.quantity')
             ->from('product', 'p')
             ->innerJoin('product_shop', 'ps', 'ps.id_product = p.id_product AND ps.id_shop = ' . $idShop)
             ->leftJoin('product_lang', 'pl', 'pl.id_product = p.id_product AND pl.id_shop = ' . $idShop . ' AND pl.id_lang = ' . $idLang)
             ->leftJoin('manufacturer', 'm', 'm.id_manufacturer = p.id_manufacturer')
+            // The reference the default supplier gives the product itself (not one of its combinations).
+            ->leftJoin('product_supplier', 'psu', 'psu.id_product = p.id_product AND psu.id_supplier = p.id_supplier AND psu.id_product_attribute = 0')
             ->leftJoin('category_lang', 'cl', 'cl.id_category = ps.id_category_default AND cl.id_shop = ' . $idShop . ' AND cl.id_lang = ' . $idLang)
             ->leftJoin('stock_available', 'sa', 'sa.id_product = p.id_product AND sa.id_product_attribute = 0' . StockAvailable::addSqlShopRestriction(null, $idShop, 'sa'))
             ->where('p.id_product IN (' . implode(',', $productIds) . ')')
@@ -73,6 +75,8 @@ class ProductFinder
             'id' => (int) $row['id_product'],
             'name' => (string) $row['name'],
             'reference' => (string) $row['reference'],
+            'mpn' => (string) $row['mpn'],
+            'supplier_reference' => (string) $row['product_supplier_reference'],
             'brand' => (string) $row['brand'],
             'default_category' => (string) $row['category'],
             'price_tax_excl' => round((float) $row['price'], 2),

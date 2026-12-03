@@ -57,6 +57,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTextWriter' => $baseDir . '/classes/Catalog/ProductTextWriter.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTexts' => $baseDir . '/classes/Catalog/ProductTexts.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTypeSwitch' => $baseDir . '/classes/Catalog/ProductTypeSwitch.php',
+    'Mintfull\\MintyMcpServer\\Catalog\\SupplierReferences' => $baseDir . '/classes/Catalog/SupplierReferences.php',
     'Mintfull\\MintyMcpServer\\Catalog\\TagList' => $baseDir . '/classes/Catalog/TagList.php',
     'Mintfull\\MintyMcpServer\\Cms\\CategoryName' => $baseDir . '/classes/Cms/CategoryName.php',
     'Mintfull\\MintyMcpServer\\Cms\\CmsReader' => $baseDir . '/classes/Cms/CmsReader.php',
