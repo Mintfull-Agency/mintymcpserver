@@ -341,6 +341,178 @@ class CatalogWriter
     }
 
     /**
+     * @return array{id: int, name: string}
+     *
+     * @throws NotFoundException when the brand does not exist
+     */
+    public function manufacturer(int $idManufacturer): array
+    {
+        $name = Db::getInstance(_PS_USE_SQL_SLAVE_)->getValue(
+            'SELECT name FROM `' . _DB_PREFIX_ . 'manufacturer` WHERE id_manufacturer = ' . $idManufacturer,
+            false
+        );
+        if (false === $name || null === $name) {
+            throw new NotFoundException(sprintf('No brand %d.', $idManufacturer), 'Find its id with manufacturers_list.');
+        }
+
+        return ['id' => $idManufacturer, 'name' => (string) $name];
+    }
+
+    /**
+     * @return array{id: int, name: string}
+     *
+     * @throws NotFoundException when the supplier does not exist
+     */
+    public function supplier(int $idSupplier): array
+    {
+        $name = Db::getInstance(_PS_USE_SQL_SLAVE_)->getValue(
+            'SELECT name FROM `' . _DB_PREFIX_ . 'supplier` WHERE id_supplier = ' . $idSupplier,
+            false
+        );
+        if (false === $name || null === $name) {
+            throw new NotFoundException(sprintf('No supplier %d.', $idSupplier), 'Find its id with suppliers_list.');
+        }
+
+        return ['id' => $idSupplier, 'name' => (string) $name];
+    }
+
+    /**
+     * Brand of each product (0 for none). The brand is global: it lives in the product table only.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, int> brand id by product
+     */
+    public function manufacturers(array $productIds): array
+    {
+        return array_map('intval', $this->productColumn('id_manufacturer', $productIds));
+    }
+
+    /**
+     * MPN of each product. Global too: the product table only.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, string> MPN by product
+     */
+    public function mpns(array $productIds): array
+    {
+        return array_map('strval', $this->productColumn('mpn', $productIds));
+    }
+
+    /**
+     * The reference a supplier gives each product itself, not one of its combinations. Products the
+     * supplier does not deliver are missing from the result.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, string> trimmed reference by product
+     */
+    public function supplierReferences(int $idSupplier, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS((new DbQuery())
+            ->select('id_product, product_supplier_reference')
+            ->from('product_supplier')
+            ->where('id_supplier = ' . $idSupplier . ' AND id_product_attribute = 0')
+            ->where('id_product IN (' . implode(',', $productIds) . ')'));
+        $references = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $references[(int) $row['id_product']] = trim((string) $row['product_supplier_reference']);
+        }
+
+        return $references;
+    }
+
+    /**
+     * @param list<int> $productIds
+     */
+    public function setManufacturer(array $productIds, int $idManufacturer): void
+    {
+        if ([] === $productIds) {
+            return;
+        }
+        self::productsWillChange($productIds);
+        $ok = Db::getInstance()->update(
+            'product',
+            ['id_manufacturer' => $idManufacturer, 'date_upd' => date('Y-m-d H:i:s')],
+            'id_product IN (' . implode(',', $productIds) . ')'
+        );
+        if (!$ok) {
+            throw new ToolException('The products could not be updated.', 'Nothing was changed. Check them with catalog_find_products before retrying.');
+        }
+    }
+
+    /**
+     * One UPDATE per product, each value being its own.
+     *
+     * @param array<int, string> $mpns MPN by product
+     *
+     * @throws PartialWrite when an update fails, saying how many products were already written
+     */
+    public function setMpns(array $mpns): void
+    {
+        if ([] === $mpns) {
+            return;
+        }
+        self::productsWillChange(array_keys($mpns));
+        $done = 0;
+        foreach ($mpns as $idProduct => $mpn) {
+            try {
+                $ok = Db::getInstance()->update('product', ['mpn' => pSQL($mpn), 'date_upd' => date('Y-m-d H:i:s')], 'id_product = ' . (int) $idProduct);
+            } catch (\Throwable $e) {
+                $ok = $e;
+            }
+            if (true === $ok) {
+                ++$done;
+                continue;
+            }
+            $cause = $ok instanceof \Throwable ? $ok : new \RuntimeException(sprintf('Update of product %d failed.', $idProduct));
+            // Thrown even when nothing was written: the caller logs the cause.
+            throw new PartialWrite(0 === $done
+                ? sprintf('No MPN was written: product %d failed first.', $idProduct)
+                : sprintf('The MPN of %d products was written before product %d failed.', $done, $idProduct), $cause);
+        }
+    }
+
+    /**
+     * Fields written by SQL: no hook runs, so the history is told here.
+     *
+     * @param list<int> $productIds
+     */
+    private static function productsWillChange(array $productIds): void
+    {
+        $recording = ChangeCapture::active();
+        foreach (null === $recording ? [] : $productIds as $idProduct) {
+            $recording->objectIdWillChange(Product::class, (int) $idProduct);
+        }
+    }
+
+    /**
+     * @param list<int> $productIds
+     *
+     * @return array<int, mixed> column value by product
+     */
+    private function productColumn(string $column, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS((new DbQuery())
+            ->select('id_product, `' . $column . '` AS value')
+            ->from('product')
+            ->where('id_product IN (' . implode(',', $productIds) . ')'));
+        $values = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $values[(int) $row['id_product']] = $row['value'];
+        }
+
+        return $values;
+    }
+
+    /**
      * Shops that hold at least one of the products: category membership is shared by all of them.
      *
      * @param list<int> $productIds

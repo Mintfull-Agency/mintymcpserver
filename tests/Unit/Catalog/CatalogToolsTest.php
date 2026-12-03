@@ -30,7 +30,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertSame(Capability::PRODUCTS_UPDATE, $update->capability);
         self::assertFalse($update->readOnly);
         self::assertTrue($update->destructive);
-        self::assertSame(['filter', 'action', 'category_id', 'dry_run'], array_keys($update->properties));
+        self::assertSame(['filter', 'action', 'category_id', 'manufacturer_id', 'supplier_id', 'overwrite_mpn', 'dry_run'], array_keys($update->properties));
 
         $create = $this->tool($provider, 'catalog_create_category');
         self::assertSame(Capability::CATEGORIES_CREATE, $create->capability);
@@ -248,6 +248,135 @@ final class CatalogToolsTest extends CatalogToolsTestCase
             new Args(['filter' => ['product_ids' => [10, 11]], 'action' => 'add_to_category', 'category_id' => 7, 'dry_run' => false]),
             $this->context()
         );
+    }
+
+    public function testUpdateProducts_SetBrandWithoutManufacturer_Throws(): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('manufacturer_id');
+
+        ($this->tool($this->provider($this->finder([10]), $this->createStub(CatalogWriter::class)), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]], 'action' => 'set_brand']),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_SetBrand_ChangesOnlyOtherBrandsAndGivesThePreviousOnes(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('manufacturer')->with(4)->willReturn(['id' => 4, 'name' => 'Acme']);
+        $writer->method('manufacturers')->willReturnCallback(
+            static fn (array $ids): array => array_intersect_key([10 => 4, 11 => 0, 12 => 9], array_flip($ids))
+        );
+        // Brand is in the product table: shared by every shop of the product.
+        $writer->expects(self::once())->method('productShops')->with([11, 12])->willReturn([1]);
+        $writer->expects(self::once())->method('setManufacturer')->with([11, 12], 4);
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['supplier_ids' => [3]], 'action' => 'set_brand', 'manufacturer_id' => 4, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(['id' => 4, 'name' => 'Acme'], $result['brand']);
+        self::assertSame(1, $result['unchanged']);
+        self::assertSame([11, 12], $result['changed_product_ids']);
+        self::assertSame([
+            ['manufacturer_id' => 0, 'product_ids' => [11]],
+            ['manufacturer_id' => 9, 'product_ids' => [12]],
+        ], $result['previous_brands']);
+    }
+
+    public function testUpdateProducts_SetBrandOnProductsOfShopsNotManaged_IsRefused(): void
+    {
+        \Shop::$multistore = true;
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('manufacturers')->willReturn([10 => 0]);
+        $writer->method('productShops')->willReturn([1, 2]);
+        $writer->expects(self::never())->method('setManufacturer');
+
+        $this->expectException(ForbiddenException::class);
+        ($this->tool($this->provider($this->finder([10]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]], 'action' => 'set_brand', 'manufacturer_id' => 0, 'dry_run' => false]),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceWithoutSupplier_Throws(): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('supplier_id');
+
+        ($this->tool($this->provider($this->finder([10]), $this->createStub(CatalogWriter::class)), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]], 'action' => 'copy_supplier_reference_to_mpn']),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceDryRun_ExplainsSkippedProducts(): void
+    {
+        $writer = $this->mpnWriter();
+        $writer->expects(self::never())->method('setMpns');
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12, 13, 14]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['supplier_ids' => [3]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3]),
+            $this->context()
+        );
+
+        self::assertSame(['id' => 3, 'name' => 'Parts Co'], $result['supplier']);
+        self::assertSame(1, $result['would_change']);
+        self::assertSame(4, $result['unchanged']);
+        self::assertSame([['id' => 10, 'from' => '', 'to' => 'REF-10']], $result['sample_mpns']);
+        self::assertCount(3, $result['notes']);
+        self::assertStringContainsString('ids 11', $result['notes'][0]);
+        self::assertStringContainsString('longer than 40', $result['notes'][1]);
+        self::assertStringContainsString('overwrite_mpn', $result['notes'][2]);
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceWithOverwrite_ReplacesExistingMpn(): void
+    {
+        $writer = $this->mpnWriter();
+        $writer->expects(self::once())->method('productShops')->with([10, 13])->willReturn([1]);
+        $writer->expects(self::once())->method('setMpns')->with([10 => 'REF-10', 13 => 'REF-13']);
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12, 13, 14]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['supplier_ids' => [3]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3, 'overwrite_mpn' => true, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([10, 13], $result['changed_product_ids']);
+        self::assertSame([13 => 'OLD-13'], $result['previous_mpns']);
+        self::assertCount(2, $result['notes']);
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceStoppedHalfWay_SaysWhatWasWritten(): void
+    {
+        $writer = $this->mpnWriter();
+        $writer->method('productShops')->willReturn([1]);
+        $writer->method('setMpns')->willThrowException(new PartialWrite('The MPN of 1 products was written before product 13 failed.', new \RuntimeException('SQL')));
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('product 13 failed');
+        ($this->tool($this->provider($this->finder([10, 13]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 13]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3, 'overwrite_mpn' => true, 'dry_run' => false]),
+            $this->context()
+        );
+    }
+
+    /**
+     * Products 10 (new MPN), 11 (no supplier reference), 12 (reference too long), 13 (another MPN), 14 (same MPN).
+     *
+     * @return CatalogWriter&\PHPUnit\Framework\MockObject\MockObject
+     */
+    private function mpnWriter(): CatalogWriter
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('supplier')->with(3)->willReturn(['id' => 3, 'name' => 'Parts Co']);
+        $writer->method('supplierReferences')->willReturn([10 => 'REF-10', 11 => '', 12 => str_repeat('X', 41), 13 => 'REF-13', 14 => 'REF-14']);
+        $writer->method('mpns')->willReturnCallback(
+            static fn (array $ids): array => array_intersect_key([10 => '', 11 => '', 12 => '', 13 => 'OLD-13', 14 => 'REF-14'], array_flip($ids))
+        );
+
+        return $writer;
     }
 
     private function provider(ProductFinder $finder, CatalogWriter $writer): CatalogTools
