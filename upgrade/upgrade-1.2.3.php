@@ -16,8 +16,12 @@ if (!defined('_PS_VERSION_')) {
  *
  * Idempotent: Access::addAccess() inserts with INSERT IGNORE.
  *
- * A failure is logged and never blocks the upgrade: the right is a convenience, and saving the
- * Settings grants it again to every allowed profile (McpAdminController::saveProfileAccess()).
+ * A missing ROLE_MOD_TAB_ADMINMINTYMCPSERVER_UPDATE role is recreated first: without it, neither this
+ * script nor the Settings nor Team > Permissions can grant edit.
+ *
+ * A failure, SQL exceptions of dev mode included, is logged and never blocks the upgrade: the right
+ * is a convenience, and saving the Settings grants it again to every allowed profile
+ * (McpAdminController::saveProfileAccess()).
  */
 function upgrade_module_1_2_3(MintyMcpServer $module): bool
 {
@@ -30,16 +34,44 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
         return true;
     }
 
+    $howToFix = 'Save the Settings (Advanced Parameters > MCP for Claude) to grant it.';
     $db = Db::getInstance();
-    $profiles = $db->executeS(
-        'SELECT DISTINCT a.`id_profile`'
-        . ' FROM `' . _DB_PREFIX_ . 'access` a'
-        . ' INNER JOIN `' . _DB_PREFIX_ . 'authorization_role` r ON (r.`id_authorization_role` = a.`id_authorization_role`)'
-        . ' WHERE r.`slug` = \'' . pSQL(EmployeePermissionChecker::MCP_TAB_ROLE) . '\''
-        . ' AND a.`id_profile` != ' . (int) _PS_ADMIN_PROFILE_
-    );
+
+    // Access::updateLgcAccess() throws when the UPDATE role is missing, and so do the Settings and
+    // Team > Permissions, which call it too: recreate the role like Tab::initAccess() does, without
+    // the rights initAccess() also grants.
+    $updateRole = Access::sluggifyTab(['class_name' => MintyMcpServer::ADMIN_TAB], 'UPDATE');
+    try {
+        $roleExists = (bool) $db->getValue('SELECT 1 FROM `' . _DB_PREFIX_ . 'authorization_role` WHERE `slug` = \'' . pSQL($updateRole) . '\'', false);
+        if (!$roleExists && $db->execute('INSERT INTO `' . _DB_PREFIX_ . 'authorization_role` (`slug`) VALUES (\'' . pSQL($updateRole) . '\')')) {
+            $logger->warning('Upgrade 1.2.3: the missing ' . $updateRole . ' role was recreated.');
+        } elseif (!$roleExists) {
+            $logger->error('Upgrade 1.2.3: the missing ' . $updateRole . ' role could not be recreated: ' . $db->getMsgError());
+        }
+    } catch (Exception $e) {
+        // The grants below fail and are logged one by one.
+        $logger->error('Upgrade 1.2.3: the ' . $updateRole . ' role could not be checked: ' . $e->getMessage());
+    }
+
+    $profiles = null;
+    $readError = '';
+    try {
+        $profiles = $db->executeS(
+            'SELECT DISTINCT a.`id_profile`'
+            . ' FROM `' . _DB_PREFIX_ . 'access` a'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'authorization_role` r ON (r.`id_authorization_role` = a.`id_authorization_role`)'
+            . ' WHERE r.`slug` = \'' . pSQL(EmployeePermissionChecker::MCP_TAB_ROLE) . '\''
+            . ' AND a.`id_profile` != ' . (int) _PS_ADMIN_PROFILE_
+        );
+        if (!is_array($profiles)) {
+            $readError = $db->getMsgError();
+        }
+    } catch (Exception $e) {
+        // In dev mode (_PS_DEBUG_SQL_), Db throws PrestaShopDatabaseException instead of returning false.
+        $readError = $e->getMessage();
+    }
     if (!is_array($profiles)) {
-        $logger->error('Upgrade 1.2.3: the allowed profiles could not be read, edit was not granted (save the Settings to grant it): ' . $db->getMsgError());
+        $logger->error('Upgrade 1.2.3: the allowed profiles could not be read, edit was not granted (' . $readError . '). ' . $howToFix);
 
         return true;
     }
@@ -60,7 +92,7 @@ function upgrade_module_1_2_3(MintyMcpServer $module): bool
     }
 
     if ($failed > 0) {
-        $logger->warning('Upgrade 1.2.3: edit could not be granted to ' . $failed . ' profile(s). Save the Settings (Advanced Parameters > MCP for Claude) to grant it.');
+        $logger->warning('Upgrade 1.2.3: edit could not be granted to ' . $failed . ' profile(s). ' . $howToFix);
     }
 
     return true;
