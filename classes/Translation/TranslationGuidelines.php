@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Translation;
 
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
+use Mintfull\MintyMcpServer\History\OwnSettings;
 
 /**
  * Translation instructions of a shop: style, glossary and terms never translated. They serve
@@ -18,9 +19,9 @@ use Mintfull\MintyMcpServer\History\ChangeCapture;
  */
 class TranslationGuidelines
 {
-    public const STYLE = 'MINTYMCPSERVER_TRANSLATION_STYLE';
-    public const GLOSSARY = 'MINTYMCPSERVER_TRANSLATION_GLOSSARY';
-    public const KEEP = 'MINTYMCPSERVER_TRANSLATION_KEEP';
+    public const STYLE = OwnSettings::TRANSLATION_STYLE;
+    public const GLOSSARY = OwnSettings::TRANSLATION_GLOSSARY;
+    public const KEEP = OwnSettings::TRANSLATION_KEEP;
 
     /** Maximum length of each text, after cleaning. */
     public const MAX_LENGTH = 8000;
