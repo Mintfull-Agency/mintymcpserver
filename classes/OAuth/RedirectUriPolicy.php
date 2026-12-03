@@ -69,6 +69,31 @@ final class RedirectUriPolicy
     }
 
     /**
+     * Why a registered client is refused as a whole, null when every one of its redirect URIs is allowed.
+     *
+     * The rule of the registration, applied again at authorization and at the token endpoint: once the
+     * administrator removes one of the client's applications, the client is refused until it registers
+     * again, and its existing connections stop at their next refresh.
+     *
+     * @param list<string> $redirectUris
+     */
+    public function clientRejectionReason(array $redirectUris): ?string
+    {
+        if ([] === $redirectUris) {
+            // Registration requires at least one URI: an empty list is a damaged record, never an allowed client.
+            return 'The application has no registered redirect URI.';
+        }
+        foreach ($redirectUris as $uri) {
+            $reason = $this->rejectionReason($uri);
+            if (null !== $reason) {
+                return $reason;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Compares the redirect URI of an authorization or token request with the registered ones:
      * exact match, except the port of loopback addresses, which native apps pick at run time (RFC 8252 section 7.3).
      *
