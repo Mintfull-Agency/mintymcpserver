@@ -281,17 +281,48 @@ class OrderWriteService
     /**
      * @return array<string, mixed>
      */
-    public function cancel(int $idOrder, int $idShop, \Employee $employee): array
+    public function cancel(int $idOrder, int $idShop, \Employee $employee, bool $confirmPaid = false): array
     {
         $order = $this->load($idOrder, $idShop, $employee);
+        $paid = (bool) $order->hasBeenPaid() || $order->hasPayments();
+        self::assertCancellable($paid, $confirmPaid);
         $warning = $this->changeState($order, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop), $employee);
 
         return [
             'cancelled' => true,
             'id_order' => $idOrder,
-            'note' => 'The order is kept with the status Canceled (orders and invoices are never deleted). '
-                . 'Refunds, if any, are made in the back office (Orders > order > Refund).',
+            'note' => self::cancelNote($paid),
         ] + (null === $warning ? [] : ['warnings' => [$warning]]);
+    }
+
+    /**
+     * The back office lets a paid order be cancelled, but the status change alone refunds nothing:
+     * no credit slip, no voucher, the money stays with the shop. An agent acting on a chat sentence
+     * must say it means it, otherwise it is sent to the refund tools.
+     *
+     * @internal public for the unit tests
+     */
+    public static function assertCancellable(bool $paid, bool $confirmPaid): void
+    {
+        if ($paid && !$confirmPaid) {
+            throw new ConflictException(
+                'This order has been paid: cancelling it changes its status only and refunds nothing (no credit slip, no voucher).',
+                'To refund the customer, use order_refund_standard (not delivered yet) or order_refund_partial. '
+                . 'To cancel without any refund, confirm with the user and call order_cancel again with confirm_paid=true.'
+            );
+        }
+    }
+
+    /**
+     * @internal public for the unit tests
+     */
+    public static function cancelNote(bool $paid): string
+    {
+        $note = 'The order is kept with the status Canceled (orders and invoices are never deleted).';
+
+        return $paid
+            ? $note . ' No refund was made: refund the customer with order_refund_partial if needed.'
+            : $note;
     }
 
     /**

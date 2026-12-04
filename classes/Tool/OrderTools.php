@@ -181,11 +181,21 @@ final class OrderTools implements ToolProviderInterface
                 'order_cancel',
                 'Cancel an order',
                 'Cancels an order (status Canceled, the customer is notified as for the back office). Orders are never deleted: '
-                . 'invoices and their numbering must stay complete. Refunds are made in the back office. Always confirm with the user first.',
-                ['id_order' => Schema::id('Order id.')],
+                . 'invoices and their numbering must stay complete. Cancelling refunds nothing: a paid order is refused unless '
+                . 'confirm_paid=true; to refund it use order_refund_standard or order_refund_partial, and to remove products '
+                . 'from an unpaid order use order_cancel_products. Always confirm with the user first.',
+                [
+                    'id_order' => Schema::id('Order id.'),
+                    'confirm_paid' => Schema::boolean('Cancel even though the order has been paid, without any refund (default false).'),
+                ],
                 ['id_order'],
                 Capability::ORDERS_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->writer->cancel($args->requireInt('id_order', 1), $ctx->idShop, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->writer->cancel(
+                    $args->requireInt('id_order', 1),
+                    $ctx->idShop,
+                    $ctx->employee,
+                    (bool) $args->bool('confirm_paid', false)
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false,
