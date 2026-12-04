@@ -1,0 +1,28 @@
+# PHPStan on PrestaShop 8: phpstan.neon, plus what only exists on PrestaShop 9.
+#
+#   _PS_ROOT_DIR_=/path/to/prestashop-8 vendor/bin/phpstan analyse -c phpstan-ps8.neon --memory-limit=-1
+
+includes:
+  - phpstan.neon
+
+parameters:
+  ignoreErrors:
+    # PrestaShop 9 access attributes; PrestaShop 8 reads the @AdminSecurity / @DemoRestricted annotations next to them.
+    - '#^Attribute class PrestaShopBundle\\Security\\Attribute\\(AdminSecurity|DemoRestricted) does not exist\.$#'
+    # Context services of the PrestaShop 9 controllers, called only there.
+    -
+      identifier: method.notFound
+      path: classes/Controller/Admin/AbstractAdminController.php
+      count: 2
+    # PrestaShop 9 constructor of ImageGenerator, called only there.
+    -
+      identifier: arguments.count
+      path: classes/Catalog/Images/ThumbnailGenerator.php
+    -
+      identifier: argument.type
+      path: classes/Catalog/Images/ThumbnailGenerator.php
+    # ModuleOverrideChecker is not in 8.1.0 (added in a later 8.1 patch).
+    -
+      identifier: class.notFound
+      path: classes/ShopAdmin/ModuleSwitcher.php
+      reportUnmatched: false
