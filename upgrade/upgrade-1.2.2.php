@@ -16,17 +16,26 @@ require_once __DIR__ . '/upgrade-1.2.1.php';
  * call gave it to another one (former_owner_ref): the GDPR purge of either customer removes it.
  *
  * Idempotent, like the scripts before it: the column is added only when missing.
+ *
+ * @throws RuntimeException when the history could not be repaired
  */
 function upgrade_module_1_2_2(MintyMcpServer $module): bool
 {
     // An early 1.2.1 build only registered hooks: on a shop that ran it, owner_ref and the GDPR
     // hook are missing, and PrestaShop does not run upgrade-1.2.1.php again. Its steps are
     // idempotent: they are run again, and former_owner_ref is placed after owner_ref.
-    if (!upgrade_module_1_2_1($module)) {
-        return false;
+    //
+    // A failure throws instead of returning false: on false, PrestaShop disables the module and still
+    // stores the new version (ModuleDataUpdater::upgrade()), so this script would never run again; that
+    // is how shops got stuck. An exception leaves the module on and the version as it was: the next
+    // upgrade runs the script again. The cause is in Advanced Parameters > Logs.
+    if (!upgrade_module_1_2_1($module)
+        || !mintymcpserver_1_2_2_add_former_owner(Db::getInstance(), _DB_PREFIX_ . 'mintymcpserver_change', new ModuleLogger())
+    ) {
+        throw new RuntimeException('The history repair of Minty MCP Server failed (see Advanced Parameters > Logs). The module stays on at its previous version: run the upgrade again once the cause is fixed.');
     }
 
-    return mintymcpserver_1_2_2_add_former_owner(Db::getInstance(), _DB_PREFIX_ . 'mintymcpserver_change', new ModuleLogger());
+    return true;
 }
 
 if (!function_exists('mintymcpserver_1_2_2_add_former_owner')) {

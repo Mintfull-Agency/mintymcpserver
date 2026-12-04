@@ -13,14 +13,16 @@ if (!defined('_PS_VERSION_')) {
 require_once __DIR__ . '/upgrade-1.2.2.php';
 
 /**
- * 1.2.4, two steps.
+ * 1.2.4, two steps, ChatGPT first so that it is done even when the repair fails.
  *
  * History repair: a shop that ran the early 1.2.1 build (no owner_ref) and whose upgrade to 1.2.2
  * failed still stores 1.2.2 or later, so upgrade-1.2.2.php never runs again there: history rows could
  * not be saved and the GDPR purge of a deleted customer found nothing. Replays the idempotent steps of
- * 1.2.1 and 1.2.2: owner_ref added and filled in for the rows already kept, former_owner_ref added,
- * history hooks (actionDeleteGDPRCustomer included) registered. Nothing changes on a shop that already
- * has them. A failure fails the upgrade, as in 1.2.2.
+ * 1.2.1 and 1.2.2: owner_ref added, former_owner_ref added, history hooks (actionDeleteGDPRCustomer
+ * included) registered, each only when missing. The history rows without an owner are given the current
+ * customer of their object, on every shop: at worst the GDPR purge of that customer removes a few more
+ * rows. A failure throws (see upgrade_module_1_2_2()): the module stays on at its previous version and
+ * the next upgrade runs this script again.
  *
  * ChatGPT: it has its own box in Settings, off by default. A shop that allowed it before by typing
  * chatgpt.com in "Another application" would lose its ChatGPT connections, since chatgpt.com now follows
@@ -31,8 +33,6 @@ require_once __DIR__ . '/upgrade-1.2.2.php';
  */
 function upgrade_module_1_2_4(MintyMcpServer $module): bool
 {
-    $repaired = upgrade_module_1_2_2($module);
-
     $logger = new ModuleLogger();
     try {
         $moved = (new ModuleSettings())->moveNamedApplicationsOutOfExtraHosts();
@@ -43,5 +43,5 @@ function upgrade_module_1_2_4(MintyMcpServer $module): bool
         $logger->error('Upgrade 1.2.4: the applications allowed to connect could not be updated (' . $e->getMessage() . '). Tick ChatGPT and remove chatgpt.com from "Another application" in Settings (Advanced Parameters > MCP for Claude).');
     }
 
-    return $repaired;
+    return upgrade_module_1_2_2($module);
 }

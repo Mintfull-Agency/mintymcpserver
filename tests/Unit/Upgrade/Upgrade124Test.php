@@ -79,4 +79,23 @@ final class Upgrade124Test extends TestCase
         self::assertCount(1, \PrestaShopLogger::$messages, 'The move is reported in Advanced Parameters > Logs.');
         self::assertStringContainsString('chatgpt.com removed', \PrestaShopLogger::$messages[0]);
     }
+
+    public function testUpgrade_SqlErrorDuringTheRepair_ThrowsAfterTheChatGptStep(): void
+    {
+        \Db::$instance = new \UpgradeTestDb([], true);
+        \Configuration::$values[ModuleSettings::KEY_OAUTH_EXTRA_HOSTS] = 'chatgpt.com';
+        unset(\Configuration::$values[ModuleSettings::KEY_OAUTH_ALLOW_CHATGPT]);
+        $errorLog = (string) ini_set('error_log', '/dev/null');
+
+        try {
+            \upgrade_module_1_2_4(new \MintyMcpServer());
+            self::fail('A failed repair must throw: returning false disables the module and still stores 1.2.4.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('history repair', $e->getMessage());
+        } finally {
+            ini_set('error_log', $errorLog);
+        }
+
+        self::assertTrue((new ModuleSettings())->oauthAllowsChatGpt(), 'The ChatGPT step runs first, whatever the repair does.');
+    }
 }

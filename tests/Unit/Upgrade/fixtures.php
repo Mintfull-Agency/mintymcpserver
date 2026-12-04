@@ -40,9 +40,17 @@ if (!class_exists('UpgradeTestDb')) {
     {
         /**
          * @param list<string> $columns
+         * @param bool $altersFail ALTER TABLE returns false, as on an SQL error
          */
-        public function __construct(private readonly array $columns)
+        public function __construct(private readonly array $columns, private readonly bool $altersFail = false)
         {
+        }
+
+        public function execute(string $sql, bool $useCache = true): bool
+        {
+            $this->queries[] = $sql;
+
+            return !($this->altersFail && str_starts_with($sql, 'ALTER TABLE'));
         }
 
         public function executeS(string $sql, bool $array = true, bool $useCache = true): array

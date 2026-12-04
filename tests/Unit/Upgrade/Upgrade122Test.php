@@ -42,4 +42,18 @@ final class Upgrade122Test extends TestCase
 
         self::assertSame([], $db->alters());
     }
+
+    public function testUpgrade_SqlErrorDuringTheRepair_ThrowsSoThatTheVersionStays(): void
+    {
+        \Db::$instance = new \UpgradeTestDb([], true);
+        // No log folder here: ModuleLogger falls back to the PHP error log, kept quiet.
+        $errorLog = (string) ini_set('error_log', '/dev/null');
+
+        try {
+            $this->expectException(\RuntimeException::class);
+            \upgrade_module_1_2_2(new \MintyMcpServer());
+        } finally {
+            ini_set('error_log', $errorLog);
+        }
+    }
 }

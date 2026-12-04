@@ -187,6 +187,7 @@ final class HistorySecurityTest extends TestCase
         yield 'access key' => ['MYSYNC_ACCESSKEY'];
         yield 'auth key' => ['MYSYNC_AUTHKEY'];
         yield 'client secret key' => ['MYPAY_CLIENT_SK'];
+        yield 'live secret key' => ['MYPAY_LIVE_SK'];
         yield 'bearer' => ['MYSYNC_BEARER'];
         yield 'jwt' => ['MYSYNC_JWT'];
         yield 'webhook url' => ['MYSYNC_WEBHOOK_URL'];
@@ -228,6 +229,26 @@ final class HistorySecurityTest extends TestCase
         $this->shop->configuration[$key . ':1:1'] = new ConfigurationValue(true, 'secret');
 
         self::assertSame([], $recording->records());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideOtherModulesOrdinaryKeys(): iterable
+    {
+        yield 'per-country fee, Slovakia' => ['MYCARRIER_FEE_SK'];
+        yield 'Slovak label' => ['MYMODULE_SK_LABEL'];
+    }
+
+    #[DataProvider('provideOtherModulesOrdinaryKeys')]
+    public function testConfigurationWillChange_OtherModulesOrdinaryNames_AreRecorded(string $key): void
+    {
+        $recording = new ChangeRecording('product_update', 1, 1, $this->shop);
+        $recording->configurationWillChange($key, false, 1, 1);
+        $this->shop->configuration[$key . ':1:1'] = new ConfigurationValue(true, '4.90');
+
+        self::assertCount(1, $recording->records());
+        self::assertNotSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
     }
 
     public function testRead_CredentialFieldNamesOfModules_AreNeverKept(): void
