@@ -411,6 +411,7 @@ class McpAdminController extends PrestaShopAdminController
             $saved = $this->settings->saveOAuth(
                 $request->request->getBoolean('oauth_enabled'),
                 $request->request->getBoolean('oauth_allow_claude'),
+                $request->request->getBoolean('oauth_allow_chatgpt'),
                 $request->request->getBoolean('oauth_allow_local'),
                 $extraHosts,
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
@@ -481,6 +482,7 @@ class McpAdminController extends PrestaShopAdminController
             'profiles' => $this->profilesWithAccess(),
             'oauthEnabled' => $this->settings->isOAuthEnabled($idShop),
             'oauthAllowClaude' => $this->settings->oauthAllowsClaude(),
+            'oauthAllowChatGpt' => $this->settings->oauthAllowsChatGpt(),
             'oauthAllowLocal' => $this->settings->oauthAllowsLocalApps(),
             'oauthExtraHosts' => implode(', ', $this->settings->oauthExtraRedirectHosts()),
             'oauthEmailCode' => $this->settings->oauthRequiresEmailCode($idShop),

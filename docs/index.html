@@ -354,6 +354,14 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <pre><code>claude mcp add --transport http --scope user my-shop https://your-shop/module/mintymcpserver/mcp</code></pre>
 <p>Then type <code>/mcp</code> in Claude Code, pick the shop and choose "Authenticate": the shop's login page opens in your browser.</p>
 
+<h4 id="connect-chatgpt">ChatGPT</h4>
+<p>ChatGPT is off by default: a super administrator first ticks "ChatGPT: custom MCP connectors (chatgpt.com)" under "Applications allowed to connect" in <strong>Settings</strong>.</p>
+<ol class="steps">
+  <li>In ChatGPT on the web, add a custom MCP server and paste the server address.</li>
+  <li>Connect: the shop's login page opens, as for Claude. Log in, enter the e-mail code if one is requested, choose the rights, then click "Allow".</li>
+</ol>
+<p>Which ChatGPT plans may add custom MCP servers, and how write tools are confirmed, is up to OpenAI.</p>
+
 <h4 id="access-key">Access key (scripts and tools without OAuth)</h4>
 <p>For a script or a tool that cannot log in by itself, click "Create an access key" in the Connections tab:</p>
 <ol class="steps">
@@ -518,6 +526,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>MINTYMCPSERVER_TRUSTED_PROXIES</code></th><td>Trusted reverse proxies (all shops)</td><td>IPs or CIDR ranges allowed to pass on the visitor address (<code>X-Forwarded-For</code>).</td><td>empty</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ENABLED</code></th><td>Employees connect Claude by logging in with their back-office account</td><td>OAuth login. Switching it off also cuts existing OAuth connections; access keys keep working.</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_CLAUDE</code></th><td>Claude: website, desktop and mobile apps (claude.ai) (global)</td><td>Allows redirects back to claude.ai and claude.com.</td><td>1</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_CHATGPT</code></th><td>ChatGPT: custom MCP connectors (chatgpt.com) (global)</td><td>Allows redirects back to ChatGPT's connector callbacks on chatgpt.com.</td><td>0</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_LOCAL</code></th><td>Claude Code and other apps installed on the employee's computer (global)</td><td>Allows redirects back to <code>localhost</code> (any port).</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_EXTRA_HOSTS</code></th><td>Another application (global)</td><td>Other redirect domains allowed after login.</td><td>empty</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_LOGIN_PAGE</code></th><td>Login page</td><td><code>always</code>, Unix timestamp at which it closes, or <code>0</code> (closed). Missing: always open.</td><td>closed</td></tr>
@@ -708,7 +717,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <thead><tr><th scope="col">Item</th><th scope="col">Implementation</th></tr></thead>
 <tbody>
 <tr><th scope="row">Discovery</th><td>401 response with <code>WWW-Authenticate: Bearer resource_metadata=...</code> (RFC 9728), authorization server metadata (RFC 8414) under <code>/module/mintymcpserver/.well-known/...</code> and <code>/.well-known/...</code>, served by the <code>moduleRoutes</code> hook without touching <code>.htaccess</code>.</td></tr>
-<tr><th scope="row">Registration</th><td>Dynamic (RFC 7591), public clients (<code>none</code>) or confidential ones (<code>client_secret_basic</code>, <code>client_secret_post</code>). Redirect URIs limited to Claude's callback (<code>https://claude.ai/api/mcp/auth_callback</code>, same on <code>claude.com</code>), to the employee's computer (<code>localhost</code>, any port, RFC 8252) and to the domains added by the super administrator. Clients never used are forgotten after 7 days.</td></tr>
+<tr><th scope="row">Registration</th><td>Dynamic (RFC 7591), public clients (<code>none</code>) or confidential ones (<code>client_secret_basic</code>, <code>client_secret_post</code>). Redirect URIs limited to Claude's callback (<code>https://claude.ai/api/mcp/auth_callback</code>, same on <code>claude.com</code>), to ChatGPT's connector callbacks when allowed (<code>https://chatgpt.com/connector_platform_oauth_redirect</code> and <code>https://chatgpt.com/connector/oauth/&lt;callback id&gt;</code>), to the employee's computer (<code>localhost</code>, any port, RFC 8252) and to the domains added by the super administrator. Clients never used are forgotten after 7 days.</td></tr>
 <tr><th scope="row">Authorization</th><td>Code flow with mandatory PKCE S256, <code>resource</code> checked (RFC 8707), <code>iss</code> returned (RFC 9207), single-use code valid 5 minutes. Replaying a code revokes the connection it created.</td></tr>
 <tr><th scope="row">Consent</th><td>Same presets as the back office, limited to what the employee can grant. Rights checked again when the code is exchanged, then on every call.</td></tr>
 <tr><th scope="row">Tokens</th><td>One-hour access token (same format and same checks as keys), refresh token rotated on every use. A refresh replayed more than 60 seconds after its rotation revokes the connection (before that, it is only refused: the case of parallel refreshes). Maximum lifetime: the lifetime setting. Revocation per RFC 7009.</td></tr>

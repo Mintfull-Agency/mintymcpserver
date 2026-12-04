@@ -269,6 +269,7 @@ class MintyMcpServerAuthorizeModuleFrontController extends OAuthFrontController
             'clientName' => $request->client->name,
             'clientHost' => $host,
             'clientIsClaude' => in_array($host, RedirectUriPolicy::CLAUDE_HOSTS, true),
+            'clientIsChatGpt' => in_array($host, RedirectUriPolicy::CHATGPT_HOSTS, true),
             'clientIsLocal' => 'localhost' === $host,
         ];
     }

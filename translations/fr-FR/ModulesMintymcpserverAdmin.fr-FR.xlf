@@ -314,6 +314,10 @@
         <source>Changing the translation guidelines needs the permission to edit translations (International &gt; Translations) in your employee profile.</source>
         <target state="final">Modifier les consignes de traduction demande le droit de modifier les traductions (International &gt; Traductions) dans votre profil employé.</target>
       </trans-unit>
+      <trans-unit id="edcd77e609979cdb4b982858421bb85e" approved="yes">
+        <source>ChatGPT: custom MCP connectors (chatgpt.com)</source>
+        <target state="final">ChatGPT : connecteurs MCP personnalisés (chatgpt.com)</target>
+      </trans-unit>
       <trans-unit id="e191d4654f59144beae48dddd631d0c8" approved="yes">
         <source>Check the connection</source>
         <target state="final">Vérifier la connexion</target>

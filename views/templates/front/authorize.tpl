@@ -29,7 +29,7 @@
       {if $error}<p class="mmcp-alert mmcp-alert-error" role="alert">{$error}</p>{/if}
 
       {if $step == 'login'}
-        {if !$clientIsClaude && !$clientIsLocal}
+        {if !$clientIsClaude && !$clientIsChatGpt && !$clientIsLocal}
           <p class="mmcp-alert mmcp-alert-warning">{l s='Only continue if you have just started this connection yourself.' d='Modules.Mintymcpserver.Shop'}</p>
         {/if}
         <form method="post" action="{$formAction}" class="mmcp-form">
