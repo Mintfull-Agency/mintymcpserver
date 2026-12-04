@@ -27,38 +27,40 @@ abstract class AbstractAdminController extends BaseAdminController
      * Untyped parameters and a string return keep this override compatible with both, and the calls
      * stay $this->trans(...), which the back-office translation extractor looks for.
      *
+     * The PrestaShop 8 parent's own helpers (flashErrors(), getDemoModeErrorMessage()...) still call
+     * trans($key, 'Domain', [...]): a string in second place is the domain, and the arguments are put
+     * back in the Symfony order.
+     *
      * @param string $id
-     * @param array<int|string, mixed> $parameters
-     * @param string|null $domain
+     * @param array<int|string, mixed>|string $parameters
+     * @param string|array<int|string, mixed>|null $domain
      * @param string|null $locale
      */
-    // @phpstan-ignore method.childParameterType, method.childParameterType (PrestaShop 8 parent has another argument order)
     protected function trans($id, $parameters = [], $domain = null, $locale = null): string
     {
+        if (is_string($parameters)) {
+            [$parameters, $domain] = [is_array($domain) ? $domain : [], $parameters];
+        }
+
         // The legacy context holds the Symfony translator on both versions (the PrestaShop 8
         // controller service locator has none).
-        return \Context::getContext()->getTranslator()->trans((string) $id, (array) $parameters, $domain, $locale);
+        return \Context::getContext()->getTranslator()->trans((string) $id, (array) $parameters, is_string($domain) ? $domain : null, $locale);
     }
 
     /**
      * An array field of the request (checkboxes named "field[]"), [] when absent or not an array.
      *
-     * ParameterBag::all($key) only exists from Symfony 5 (PrestaShop 9): on PrestaShop 8 the key is
-     * ignored and the whole bag comes back.
-     *
      * @return array<int|string, mixed>
      */
     protected static function arrayInput(ParameterBag $bag, string $key): array
     {
-        $value = $bag->all()[$key] ?? [];
-
-        return is_array($value) ? $value : [];
+        return RequestInput::arrayField($bag, $key);
     }
 
     protected function adminShopContext(): AdminShopContext
     {
         if (self::onPrestaShop9()) {
-            /* @phpstan-ignore-next-line method.notFound (PrestaShop 9 only) */
+            // PrestaShop 9 only (ignored in phpstan-ps8.neon).
             return AdminShopContext::fromShopContext($this->getShopContext());
         }
 
@@ -71,7 +73,7 @@ abstract class AbstractAdminController extends BaseAdminController
     protected function contextEmployeeId(): int
     {
         if (self::onPrestaShop9()) {
-            /* @phpstan-ignore-next-line method.notFound (PrestaShop 9 only) */
+            // PrestaShop 9 only (ignored in phpstan-ps8.neon).
             $employee = $this->getEmployeeContext()->getEmployee();
 
             return null === $employee ? 0 : (int) $employee->getId();
@@ -84,7 +86,7 @@ abstract class AbstractAdminController extends BaseAdminController
 
     private static function onPrestaShop9(): bool
     {
-        // @phpstan-ignore function.alreadyNarrowedType (always true or always false, depending on the core analysed)
+        // Always true or always false, depending on the core analysed (ignored in phpstan.neon).
         return is_a(BaseAdminController::class, 'PrestaShopBundle\Controller\Admin\PrestaShopAdminController', true);
     }
 }

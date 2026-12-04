@@ -88,6 +88,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Controller\\Admin\\HistoryAdminController' => __DIR__ . '/../..' . '/classes/Controller/Admin/HistoryAdminController.php',
         'Mintfull\\MintyMcpServer\\Controller\\Admin\\McpAdminController' => __DIR__ . '/../..' . '/classes/Controller/Admin/McpAdminController.php',
         'Mintfull\\MintyMcpServer\\Controller\\Admin\\PhotosAdminController' => __DIR__ . '/../..' . '/classes/Controller/Admin/PhotosAdminController.php',
+        'Mintfull\\MintyMcpServer\\Controller\\Admin\\RequestInput' => __DIR__ . '/../..' . '/classes/Controller/Admin/RequestInput.php',
         'Mintfull\\MintyMcpServer\\Controller\\Front\\OAuthFrontController' => __DIR__ . '/../..' . '/classes/Controller/Front/OAuthFrontController.php',
         'Mintfull\\MintyMcpServer\\Dto\\AuditEntry' => __DIR__ . '/../..' . '/classes/Dto/AuditEntry.php',
         'Mintfull\\MintyMcpServer\\Dto\\AuthorizationRequest' => __DIR__ . '/../..' . '/classes/Dto/AuthorizationRequest.php',

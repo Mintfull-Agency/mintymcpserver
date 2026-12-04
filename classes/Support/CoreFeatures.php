@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Support;
 
 /**
- * Core features that depend on the PrestaShop version the module runs on (8.0 to 9.x).
+ * Core features that depend on the PrestaShop version the module runs on (8.1 to 9.x).
  *
  * Checked on the core itself (classes, properties) rather than on _PS_VERSION_, so that patched
  * or backported cores answer for what they really have.

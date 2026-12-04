@@ -93,7 +93,7 @@ class FeatureService extends StructureWriter
     public function moveValue(int $idValue, int $idFeature, int $position): void
     {
         if (!CoreFeatures::featureValuePositions()) {
-            throw new InvalidArgumentsException('Feature values have no position before PrestaShop 9: they are listed in the order they were created.', 'Leave out position.', ['position' => 'not supported on this PrestaShop version']);
+            throw new InvalidArgumentsException('Feature values have no position on this PrestaShop version: they are listed in the order they were created.', 'Leave out position.', ['position' => 'not supported on this PrestaShop version']);
         }
         $this->writePosition('feature_value', 'id_feature_value', '', $this->features->valueOrder($idFeature), $idValue, $position);
         self::notifyUpdate(new \FeatureValue($idValue));

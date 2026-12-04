@@ -73,6 +73,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Controller\\Admin\\HistoryAdminController' => $baseDir . '/classes/Controller/Admin/HistoryAdminController.php',
     'Mintfull\\MintyMcpServer\\Controller\\Admin\\McpAdminController' => $baseDir . '/classes/Controller/Admin/McpAdminController.php',
     'Mintfull\\MintyMcpServer\\Controller\\Admin\\PhotosAdminController' => $baseDir . '/classes/Controller/Admin/PhotosAdminController.php',
+    'Mintfull\\MintyMcpServer\\Controller\\Admin\\RequestInput' => $baseDir . '/classes/Controller/Admin/RequestInput.php',
     'Mintfull\\MintyMcpServer\\Controller\\Front\\OAuthFrontController' => $baseDir . '/classes/Controller/Front/OAuthFrontController.php',
     'Mintfull\\MintyMcpServer\\Dto\\AuditEntry' => $baseDir . '/classes/Dto/AuditEntry.php',
     'Mintfull\\MintyMcpServer\\Dto\\AuthorizationRequest' => $baseDir . '/classes/Dto/AuthorizationRequest.php',
