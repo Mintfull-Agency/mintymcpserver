@@ -84,7 +84,8 @@ final class CatalogTools implements ToolProviderInterface
             new ToolDefinition(
                 'catalog_find_products',
                 'Catalog: find products',
-                'List the products of this shop matching a filter, with their brand, main category, price before tax, stock and status. '
+                'List the products of this shop matching a filter, with their reference, MPN, the reference given by their default supplier, '
+                . 'brand, main category, price before tax, stock and status. '
                 . self::FILTER_HELP . ' Use it to check a selection before catalog_update_products. For a quick search by text or barcode, '
                 . 'products_search is enough; for every detail of one product, use product_get.',
                 [

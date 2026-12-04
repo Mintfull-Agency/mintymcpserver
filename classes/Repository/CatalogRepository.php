@@ -357,7 +357,7 @@ class CatalogRepository
     public function combinations(int $idProduct, int $idShop, int $idLang, int $limit): array
     {
         $rows = $this->db->executeS(
-            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pas.`price` AS price_impact, pas.`default_on`,'
+            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pa.`mpn`, pas.`price` AS price_impact, pas.`default_on`,'
             . ' COALESCE(sa.`quantity`, 0) AS quantity,'
             . ' GROUP_CONCAT(CONCAT(agl.`name`, \': \', al.`name`) ORDER BY ag.`position` SEPARATOR \', \') AS attributes'
             . ' FROM `' . _DB_PREFIX_ . 'product_attribute` pa'
@@ -372,6 +372,25 @@ class CatalogRepository
             . ' WHERE pa.`id_product` = ' . (int) $idProduct
             . ' GROUP BY pa.`id_product_attribute`'
             . ' ORDER BY pa.`id_product_attribute` ASC'
+            . ' LIMIT ' . (int) $limit
+        );
+
+        return is_array($rows) ? array_values($rows) : [];
+    }
+
+    /**
+     * Supplier references of a product and of its combinations. Suppliers are global, not per shop.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function productSuppliers(int $idProduct, int $limit): array
+    {
+        $rows = $this->db->executeS(
+            'SELECT psu.`id_supplier`, s.`name`, psu.`id_product_attribute`, psu.`product_supplier_reference`'
+            . ' FROM `' . _DB_PREFIX_ . 'product_supplier` psu'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier` s ON (s.`id_supplier` = psu.`id_supplier`)'
+            . ' WHERE psu.`id_product` = ' . (int) $idProduct
+            . ' ORDER BY psu.`id_supplier` ASC, psu.`id_product_attribute` ASC'
             . ' LIMIT ' . (int) $limit
         );
 
