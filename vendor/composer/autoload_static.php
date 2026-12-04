@@ -25,6 +25,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Admin\\AdminDate' => __DIR__ . '/../..' . '/classes/Admin/AdminDate.php',
         'Mintfull\\MintyMcpServer\\Admin\\AssetVersions' => __DIR__ . '/../..' . '/classes/Admin/AssetVersions.php',
         'Mintfull\\MintyMcpServer\\Admin\\LogRowPresenter' => __DIR__ . '/../..' . '/classes/Admin/LogRowPresenter.php',
+        'Mintfull\\MintyMcpServer\\Admin\\McpClientConfig' => __DIR__ . '/../..' . '/classes/Admin/McpClientConfig.php',
         'Mintfull\\MintyMcpServer\\Admin\\ReturnRoute' => __DIR__ . '/../..' . '/classes/Admin/ReturnRoute.php',
         'Mintfull\\MintyMcpServer\\Admin\\RightsSummary' => __DIR__ . '/../..' . '/classes/Admin/RightsSummary.php',
         'Mintfull\\MintyMcpServer\\Admin\\SensitiveRight' => __DIR__ . '/../..' . '/classes/Admin/SensitiveRight.php',

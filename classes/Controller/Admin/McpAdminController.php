@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Controller\Admin;
 use Mintfull\MintyMcpServer\Admin\AdminDate;
 use Mintfull\MintyMcpServer\Admin\AssetVersions;
 use Mintfull\MintyMcpServer\Admin\LogRowPresenter;
+use Mintfull\MintyMcpServer\Admin\McpClientConfig;
 use Mintfull\MintyMcpServer\Admin\ReturnRoute;
 use Mintfull\MintyMcpServer\Admin\RightsSummary;
 use Mintfull\MintyMcpServer\Admin\SensitiveRight;
@@ -96,6 +97,7 @@ class McpAdminController extends AbstractAdminController
         $active = array_values(array_filter($tokens, static fn (Token $token): bool => $token->isUsable($now)));
         $inactive = array_values(array_filter($tokens, static fn (Token $token): bool => !$token->isUsable($now)));
         $oauthEnabled = $this->settings->isOAuthEnabled($idShop) && OAuthUrls::forShop($idShop)->friendlyUrls();
+        $serverName = $this->serverName($idShop);
 
         return $this->render('@Modules/mintymcpserver/views/templates/admin/tokens.html.twig', $this->layout('tokens', [
             'layoutTitle' => $this->trans('MCP for Claude', [], self::DOMAIN),
@@ -116,7 +118,9 @@ class McpAdminController extends AbstractAdminController
             // Same rule as the settings page, which performs the action.
             'canManageLoginPage' => $employee->isSuperAdmin(),
             'loginPageMinutes' => LoginPageState::DEFAULT_DURATION,
-            'claudeCodeOAuthCommand' => sprintf('claude mcp add --transport http --scope user %s %s', $this->serverName($idShop), $this->endpointUrl($idShop)),
+            'claudeCodeOAuthCommand' => sprintf('claude mcp add --transport http --scope user %s %s', $serverName, $this->endpointUrl($idShop)),
+            'codexOAuthCommand' => sprintf('codex mcp add %s --url %s', $serverName, $this->endpointUrl($idShop)),
+            'codexLoginCommand' => sprintf('codex mcp login %s', $serverName),
             'resourceMetadataUrl' => OAuthUrls::forShop($idShop)->resourceMetadata(),
             'serverMetadataUrl' => OAuthUrls::forShop($idShop)->authorizationServerMetadata(),
             'csrfId' => self::CSRF_ID,
@@ -885,9 +889,18 @@ class McpAdminController extends AbstractAdminController
         return $this->redirectToRoute($returnRoute);
     }
 
+    /**
+     * Name of the shop server in the client configuration, unique among the shops of the installation.
+     */
     private function serverName(int $idShop): string
     {
-        return \Tools::str2url((string) \Configuration::get('PS_SHOP_NAME', null, null, $idShop)) ?: 'prestashop';
+        $ids = \Shop::isFeatureActive() ? array_map('intval', \Shop::getShops(false, null, true)) : [];
+        $names = [];
+        foreach (array_unique([$idShop, ...$ids]) as $id) {
+            $names[$id] = (string) \Configuration::get('PS_SHOP_NAME', null, null, $id);
+        }
+
+        return McpClientConfig::serverName($idShop, $names);
     }
 
     private function renderIssuedToken(IssuedToken $issued, int $idShop): Response
@@ -918,6 +931,8 @@ class McpAdminController extends AbstractAdminController
                 $authorization
             ),
             'claudeDesktopConfig' => (string) json_encode($desktopConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'codexConfig' => McpClientConfig::codexConfig($serverName, $endpoint, $authorization),
+            'oauthEnabled' => $this->settings->isOAuthEnabled($idShop) && OAuthUrls::forShop($idShop)->friendlyUrls(),
             'serverName' => $serverName,
             'scopes' => array_map(fn (RightInterface $capability): string => $this->rightLabel($capability), $issued->token->scopes),
         ]));

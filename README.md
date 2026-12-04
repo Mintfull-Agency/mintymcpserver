@@ -1,6 +1,6 @@
 # Minty MCP Server
 
-> A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile) and Claude Code read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
+> A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile), Claude Code and Codex read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
 Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
 
@@ -30,7 +30,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 - MySQL 8 or MariaDB 10.4+
 - HTTPS in production (tokens travel in the `Authorization` header)
 - Friendly URLs enabled (needed by the OAuth routes)
-- On the client side: Claude (custom connector, nothing to install) or Claude Code. The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
+- On the client side: Claude (custom connector, nothing to install), Claude Code or Codex (app or CLI). The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
 
 ## Installation
 
@@ -64,7 +64,7 @@ Upload the new zip (or pull the new code) and let PrestaShop run the scripts in 
 
 Everything happens in **Advanced Parameters > MCP for Claude**:
 
-1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default, ChatGPT when ticked). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
+1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (by default Claude, plus Claude Code, Codex and the other apps installed on the employee's computer; ChatGPT when ticked). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
 2. **Connections**: the server URL to paste into Claude, a **Check the setup** button, and the list of connections and access keys (revocable).
 3. **Photos**: drop photos that Claude can then attach to products.
 4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which Claude reads before translating.
@@ -95,9 +95,26 @@ Then type `/mcp` in Claude Code, pick the shop and choose **Authenticate**: the 
 
 Tick **ChatGPT: custom MCP connectors (chatgpt.com)** in **Settings > Applications allowed to connect** first: it is off by default. Then add the server URL as a custom MCP server in ChatGPT (on the web) and connect: the same login page opens. Only ChatGPT's connector callbacks are accepted (`https://chatgpt.com/connector_platform_oauth_redirect`, used because the module returns `iss` as RFC 9207 asks, and `https://chatgpt.com/connector/oauth/<callback id>`). Do not type `chatgpt.com` in "Another application": the Settings refuse it, and upgrading to 1.2.4 ticks the ChatGPT box for shops that did. Which ChatGPT plans may add custom MCP servers is up to OpenAI.
 
+### Codex
+
+Use the shop from Codex: in the ChatGPT desktop app, select **Codex** in the menu (or use the Codex CLI). A server added in Codex stays in Codex: ChatGPT conversations do not see it (to use the shop there, see [ChatGPT](#chatgpt) above).
+
+Codex logs in like Claude Code, through a loopback redirect: keep **Claude Code, Codex and other apps installed on the employee's computer** ticked in **Settings**.
+
+In the Codex app: **Settings > Plugins > Add > Add MCP server**, any name, type **Streamable HTTP**, paste the server URL, **Save**. Back in **Plugins**, open the **MCPs** tab and click **Authenticate** on the shop's line: the login page opens.
+
+With the CLI (same configuration as the app and the IDE extension: `~/.codex/config.toml`, `%USERPROFILE%\.codex\config.toml` on Windows, or `$CODEX_HOME/config.toml` when `CODEX_HOME` is set):
+
+```bash
+codex mcp add my-shop --url https://your-shop.example/module/mintymcpserver/mcp
+codex mcp login my-shop   # if the login page did not open by itself
+```
+
+Type `/mcp` in a new Codex conversation to check: the shop must show **Enabled** and **Authenticated (OAuth)**.
+
 ### Manual access key
 
-For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), or with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge).
+For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge), or with its `~/.codex/config.toml` block for Codex (`http_headers = { "Authorization" = "Bearer mcp_..." }`). That block replaces any `[mcp_servers.<name>]` block of the same name already in the file: Codex refuses the whole file when a name appears twice. The key then sits in clear in that file, as in `claude_desktop_config.json`: keep it out of shared or versioned dotfiles.
 
 ## Rights model
 

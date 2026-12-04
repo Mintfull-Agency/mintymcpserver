@@ -477,7 +477,7 @@ def json_ld(c: dict[str, int], version: str) -> str:
                 'operatingSystem': 'PrestaShop 8.1 to 9.2, PHP 8.1+',
                 'author': {'@type': 'Organization', 'name': 'Mintfull Agency', 'url': 'https://mintfull.agency'},
                 'description': ('PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that Claude (claude.ai, Claude Desktop, '
-                                'Claude Code) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded '
+                                'Claude Code) or Codex can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded '
                                 'by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.'),
                 'featureList': [
                     f'{c["total_regular"]} MCP tools, plus {c["compact_mode"]} compact mode tools',

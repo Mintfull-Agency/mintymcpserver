@@ -158,7 +158,7 @@ class MintyMcpServerAuthorizeModuleFrontController extends OAuthFrontController
 
                         return $this->redirectTo($url);
                     } catch (OAuthException $e) {
-                        $error = $this->trans('Choose at least one thing Claude may do.', [], self::DOMAIN);
+                        $error = $this->trans('Choose at least one thing %client% may do.', ['%client%' => $request->client->name], self::DOMAIN);
                     }
                 }
             }
@@ -268,6 +268,10 @@ class MintyMcpServerAuthorizeModuleFrontController extends OAuthFrontController
             'lead' => $this->trans('%client% (%host%) asks to access your shop on your behalf.', ['%client%' => $request->client->name, '%host%' => $host], self::DOMAIN),
             'clientName' => $request->client->name,
             'clientHost' => $host,
+            // The application that connects (Claude, ChatGPT, Codex...), not always Claude.
+            'passwordNote' => $this->trans('Your password stays on your shop: %client% never sees it.', ['%client%' => $request->client->name], self::DOMAIN),
+            'rightsTitle' => $this->trans('What may %client% do?', ['%client%' => $request->client->name], self::DOMAIN),
+            'limitNote' => $this->trans('%client% can never do more than your PrestaShop account allows.', ['%client%' => $request->client->name], self::DOMAIN),
             'clientIsClaude' => in_array($host, RedirectUriPolicy::CLAUDE_HOSTS, true),
             'clientIsChatGpt' => in_array($host, RedirectUriPolicy::CHATGPT_HOSTS, true),
             'clientIsLocal' => 'localhost' === $host,
@@ -284,7 +288,7 @@ class MintyMcpServerAuthorizeModuleFrontController extends OAuthFrontController
     private function rightsVars(AuthorizationRequest $request, array $grantable): array
     {
         $labels = [
-            'read' => [$this->trans('Look only', [], self::DOMAIN), $this->trans('Products, customers (without personal data), orders, vouchers, sales figures and site content. Claude cannot change anything.', [], self::DOMAIN)],
+            'read' => [$this->trans('Look only', [], self::DOMAIN), $this->trans('Products, customers (without personal data), orders, vouchers, sales figures and site content. %client% cannot change anything.', ['%client%' => $request->client->name], self::DOMAIN)],
             'catalog' => [$this->trans('Manage the catalog, content and promotions', [], self::DOMAIN), $this->trans('Look, plus create and change products, photos, categories, CMS pages, PrettyBlocks content and vouchers.', [], self::DOMAIN)],
             'full' => [$this->trans('Everything I am allowed to do', [], self::DOMAIN), $this->trans('Catalog, content, customers and addresses, orders, vouchers and statistics, within the limits of your PrestaShop account.', [], self::DOMAIN)],
         ];
