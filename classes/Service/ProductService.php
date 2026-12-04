@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Service;
 
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
+use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -13,6 +14,8 @@ use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ProductLinks;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Stock\StockService;
+use Mintfull\MintyMcpServer\Stock\StockWriter;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\Money;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
@@ -30,6 +33,8 @@ class ProductService
         private readonly LanguageResolver $languages,
         private readonly TaxRateResolver $taxRates,
         private readonly ProductTypeSwitch $typeSwitch,
+        private readonly StockWriter $stockWriter,
+        private readonly StockService $stockReader,
     ) {
     }
 
@@ -158,8 +163,13 @@ class ProductService
     /**
      * @return array<string, mixed>
      */
-    public function create(ProductChanges $changes, int $idShop, int $idLang): array
+    public function create(ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops = false): array
     {
+        if (null !== $changes->quantity) {
+            // Checked before anything is created: a refused stock must not leave a product behind.
+            $this->assertSharedStockAllowed($idShop, $allShops, $employee);
+        }
+
         $names = $changes->langFields['name'] ?? [];
         $defaultIdLang = (int) \Configuration::get('PS_LANG_DEFAULT', null, null, $idShop);
         if (!isset($names[$defaultIdLang]) || '' === trim($names[$defaultIdLang])) {
@@ -195,21 +205,21 @@ class ProductService
         $categories[] = (int) $product->id_category_default;
         $product->addToCategories(array_values(array_unique($categories)));
 
-        if (null !== $changes->quantity) {
-            \StockAvailable::setQuantity((int) $product->id, 0, $changes->quantity, $idShop);
-        }
+        $stock = null === $changes->quantity
+            ? null
+            : $this->setQuantity((int) $product->id, $changes->quantity, $allShops, $employee, $idShop, $idLang);
 
         $this->applyRelations((int) $product->id, $changes, $idShop, true);
 
         \Search::indexation(false, (int) $product->id);
 
-        return $this->get((int) $product->id, $idShop, $idLang);
+        return $this->get((int) $product->id, $idShop, $idLang) + (null === $stock ? [] : ['stock_change' => $stock]);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function update(int $idProduct, ProductChanges $changes, int $idShop, int $idLang, \Employee $employee): array
+    public function update(int $idProduct, ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops = false): array
     {
         if ($changes->isEmpty()) {
             throw new InvalidArgumentsException('Nothing to update: pass at least one field to change.');
@@ -220,10 +230,19 @@ class ProductService
         $this->apply($product, $changes, $idShop, false);
         $this->validate($product);
 
-        if (null !== $changes->quantity && $product->hasCombinations()) {
-            throw new InvalidArgumentsException(
-                'This product has combinations: its stock is managed per combination, which this tool does not change. Update the stock in the back office.'
-            );
+        if (null !== $changes->quantity) {
+            if ($product->hasCombinations()) {
+                throw new InvalidArgumentsException(
+                    'This product has combinations: its stock is managed per combination, which this tool does not change.',
+                    'Use stock_set_quantity with the combination_id. Nothing was changed.'
+                );
+            }
+            // A dry run before anything is written: packs that take their stock from their products,
+            // shared stock without all_shops and missing shop rights are refused here.
+            $preview = $this->stockWriter->setQuantity($idProduct, null, $changes->quantity, null, $allShops, true, $employee, $idShop, $idLang);
+            if (true === ($preview['all_shops_required'] ?? false)) {
+                $this->assertSharedStockAllowed($idShop, $allShops, $employee);
+            }
         }
 
         if (!$product->update()) {
@@ -242,15 +261,15 @@ class ProductService
             $product->addToCategories([(int) $product->id_category_default]);
         }
 
-        if (null !== $changes->quantity) {
-            \StockAvailable::setQuantity($idProduct, 0, $changes->quantity, $idShop);
-        }
+        $stock = null === $changes->quantity
+            ? null
+            : $this->setQuantity($idProduct, $changes->quantity, $allShops, $employee, $idShop, $idLang);
 
         $this->applyRelations($idProduct, $changes, $idShop, false);
 
         \Search::indexation(false, $idProduct);
 
-        return $this->get($idProduct, $idShop, $idLang);
+        return $this->get($idProduct, $idShop, $idLang) + (null === $stock ? [] : ['stock_change' => $stock]);
     }
 
     /**
@@ -447,6 +466,41 @@ class ProductService
                 );
             }
         }
+    }
+
+    /**
+     * The quantity goes through the same writer as stock_set_quantity: a stock movement is saved,
+     * the physical quantity follows, and pack and shared stock rules apply.
+     *
+     * @return array<string, mixed>
+     */
+    private function setQuantity(int $idProduct, int $quantity, bool $allShops, \Employee $employee, int $idShop, int $idLang): array
+    {
+        $result = $this->stockWriter->setQuantity($idProduct, null, $quantity, null, $allShops, false, $employee, $idShop, $idLang);
+
+        return array_intersect_key($result, array_flip(['previous_quantity', 'delta', 'quantity', 'movement_saved', 'stock_shared_with_shops', 'note', 'warning']));
+    }
+
+    /**
+     * Stock shared by a shop group is one quantity for every shop of the group: as with
+     * stock_set_quantity, writing it needs all_shops and rights on each of those shops.
+     */
+    private function assertSharedStockAllowed(int $idShop, bool $allShops, \Employee $employee): void
+    {
+        $others = $this->stockReader->otherShops($idShop);
+        if ([] === $others) {
+            return;
+        }
+        if (!$allShops) {
+            throw new ConflictException(
+                sprintf(
+                    'The stock of this shop is shared with %s: setting quantity here changes it there too.',
+                    implode(', ', array_map(static fn (array $shop): string => sprintf('%s (%d)', $shop['name'], $shop['id']), $others))
+                ),
+                'Tell the user which shops share this stock, then call again with all_shops true once they agree. Nothing was changed.'
+            );
+        }
+        ShopAuthority::assertManagesAll(array_merge([$idShop], array_column($others, 'id')), $employee, 'stock');
     }
 
     private function validate(\Product $product): void

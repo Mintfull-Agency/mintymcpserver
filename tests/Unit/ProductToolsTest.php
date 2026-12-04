@@ -235,6 +235,28 @@ final class ProductToolsTest extends TestCase
         return $captured;
     }
 
+    public function testProductUpdate_QuantityWithAllShops_PassesTheEmployeeAndAllShopsToTheService(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())
+            ->method('update')
+            ->with(47, self::callback(static fn (ProductChanges $changes): bool => 12 === $changes->quantity), 1, 1, self::isInstanceOf(\Employee::class), true)
+            ->willReturn(['id_product' => 47]);
+
+        ($this->tool($service, 'product_update')->handler)(new Args(['id_product' => 47, 'quantity' => 12, 'all_shops' => true]), $this->context(self::FULL));
+    }
+
+    public function testProductCreate_Quantity_PassesTheEmployeeAndNoAllShopsByDefault(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())
+            ->method('create')
+            ->with(self::callback(static fn (ProductChanges $changes): bool => 5 === $changes->quantity), 1, 1, self::isInstanceOf(\Employee::class), false)
+            ->willReturn(['id_product' => 9]);
+
+        ($this->tool($service, 'product_create')->handler)(new Args(['name' => 'Draft', 'price_tax_excl' => 10, 'quantity' => 5]), $this->context(self::FULL));
+    }
+
     private function tool(ProductService $service, string $name): ToolDefinition
     {
         $languages = $this->createStub(LanguageResolver::class);
