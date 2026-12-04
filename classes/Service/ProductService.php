@@ -217,8 +217,10 @@ class ProductService
 
         $product = $this->load($idProduct, $idShop);
         $this->assertManageable($idProduct, $employee);
+        $ecotaxBefore = (float) $product->ecotax;
         $this->apply($product, $changes, $idShop, false);
-        $this->validate($product);
+        $fields = self::fieldsToUpdate($changes, $ecotaxBefore !== (float) $product->ecotax);
+        $this->validate($product, $fields);
 
         if (null !== $changes->quantity && $product->hasCombinations()) {
             throw new InvalidArgumentsException(
@@ -226,6 +228,11 @@ class ProductService
             );
         }
 
+        // A partial update on this shop only, as the core's product repository does: a full update
+        // would copy this shop's price, status, visibility... into the product table and re-validate
+        // every language. The product hooks still run.
+        $product->setFieldsToUpdate($fields);
+        $product->id_shop_list = [$idShop];
         if (!$product->update()) {
             throw new ToolException('PrestaShop could not save the product changes (database error).', 'The product was not changed. Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
         }
@@ -449,9 +456,41 @@ class ProductService
         }
     }
 
-    private function validate(\Product $product): void
+    /**
+     * The columns an update writes, in the format of ObjectModel::setFieldsToUpdate():
+     * property => true, or property => [id_lang => true] for a translated field.
+     *
+     * @internal public for the unit tests
+     *
+     * @return array<string, true|array<int, true>>
+     */
+    public static function fieldsToUpdate(ProductChanges $changes, bool $ecotaxFolded): array
     {
-        ObjectValidator::assertValid($product, ['price' => 'price_tax_excl', 'id_category_default' => 'id_category_default']);
+        $fields = array_fill_keys(array_keys($changes->scalarFields), true);
+        if (null !== $changes->idCategoryDefault) {
+            $fields['id_category_default'] = true;
+        }
+        if (null !== $changes->productType) {
+            $fields += ['product_type' => true, 'is_virtual' => true, 'cache_is_pack' => true];
+            if ($ecotaxFolded) {
+                $fields += ['price' => true, 'ecotax' => true];
+            }
+        }
+        foreach ($changes->langFields as $property => $values) {
+            foreach (array_keys($values) as $idLang) {
+                $fields[$property][(int) $idLang] = true;
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param array<string, true|array<int, true>>|null $only the fields written, null for all
+     */
+    private function validate(\Product $product, ?array $only = null): void
+    {
+        ObjectValidator::assertValid($product, ['price' => 'price_tax_excl', 'id_category_default' => 'id_category_default'], null, $only);
     }
 
     /**
