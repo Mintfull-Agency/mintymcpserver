@@ -121,7 +121,7 @@ final class McpServerFactory
             );
         };
 
-        return new McpHttpHandler($authenticator, $serverFactory, $auditLog, $settings, $logger);
+        return new McpHttpHandler($authenticator, $serverFactory, $auditLog, $settings, $logger, new ChangeStore($db));
     }
 
     /**

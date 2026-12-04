@@ -251,6 +251,7 @@ class McpAdminController extends AbstractAdminController
         $scope = $employee->isSuperAdmin() ? null : (int) $employee->id;
 
         $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
+        ModuleLogger::purgeFiles($this->settings->logRetentionDays());
         // Only a tool name present in what this employee may see is used as a filter.
         $tools = $this->auditLog->toolNames($idShop, $scope);
         $tool = (string) $request->query->get('tool', '');

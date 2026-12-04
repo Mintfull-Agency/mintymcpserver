@@ -105,6 +105,7 @@ class MintyMcpServer extends Module
     {
         // Photos dropped in the back office and not attached yet.
         \Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore::removeDirectory();
+        \Mintfull\MintyMcpServer\Log\ModuleLogger::purgeFiles(null);
         $result = $this->runSqlFile(__DIR__ . '/sql/uninstall.php');
         $result = (new ModuleSettings())->uninstall() && $result;
         foreach (\Mintfull\MintyMcpServer\Translation\TranslationGuidelines::configurationKeys() as $key) {

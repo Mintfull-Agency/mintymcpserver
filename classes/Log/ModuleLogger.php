@@ -51,7 +51,7 @@ class ModuleLogger
     {
         try {
             if (null === $this->file) {
-                $directory = rtrim(_PS_ROOT_DIR_, '/') . '/var/logs';
+                $directory = self::directory();
                 if (!is_dir($directory) || !is_writable($directory)) {
                     throw new \RuntimeException($directory . ' is not writable');
                 }
@@ -63,6 +63,27 @@ class ModuleLogger
             // Never let logging break the request, but never lose it either: PHP error log as last resort.
             error_log('mintymcpserver: file log failed (' . $e->getMessage() . '): ' . self::format($message, $context));
         }
+    }
+
+    /**
+     * Deletes the daily files older than $days days (all of them with null, on uninstall).
+     * The date is read from the file name, not from the file time, which a backup restore can change.
+     */
+    public static function purgeFiles(?int $days, ?string $directory = null): void
+    {
+        $cutoff = null === $days ? null : date('Y-m-d', strtotime(sprintf('-%d days', max(1, $days))));
+        foreach (glob(($directory ?? self::directory()) . '/' . self::FILE_PREFIX . '-*.log') ?: [] as $path) {
+            if (1 === preg_match('/-(\d{4}-\d{2}-\d{2})\.log$/', $path, $match)
+                && (null === $cutoff || $match[1] < $cutoff)
+            ) {
+                @unlink($path);
+            }
+        }
+    }
+
+    private static function directory(): string
+    {
+        return rtrim(_PS_ROOT_DIR_, '/') . '/var/logs';
     }
 
     /**
