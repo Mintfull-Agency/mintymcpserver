@@ -101,9 +101,9 @@ Use the shop from Codex: in the ChatGPT desktop app, select **Codex** in the men
 
 Codex logs in like Claude Code, through a loopback redirect: keep **Claude Code, Codex and other apps installed on the employee's computer** ticked in **Settings**.
 
-In the Codex app: **Settings > Plugins > Add > Add MCP server**, any name, type **Streamable HTTP**, paste the server URL, **Save**. Back in **Plugins**, open the **MCP** tab and click **Authenticate** on the shop's line: the login page opens.
+In the Codex app: **Settings > Plugins > Add > Add MCP server**, any name, type **Streamable HTTP**, paste the server URL, **Save**. Back in **Plugins**, open the **MCPs** tab and click **Authenticate** on the shop's line: the login page opens.
 
-With the CLI (same `~/.codex/config.toml` as the app and the IDE extension):
+With the CLI (same configuration as the app and the IDE extension: `~/.codex/config.toml`, `%USERPROFILE%\.codex\config.toml` on Windows, or `$CODEX_HOME/config.toml` when `CODEX_HOME` is set):
 
 ```bash
 codex mcp add my-shop --url https://your-shop.example/module/mintymcpserver/mcp
@@ -114,7 +114,7 @@ Type `/mcp` in a new Codex conversation to check: the shop must show **Enabled**
 
 ### Manual access key
 
-For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge), or with its `~/.codex/config.toml` block for Codex (`http_headers = { "Authorization" = "Bearer mcp_..." }`).
+For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge), or with its `~/.codex/config.toml` block for Codex (`http_headers = { "Authorization" = "Bearer mcp_..." }`). That block replaces any `[mcp_servers.<name>]` block of the same name already in the file: Codex refuses the whole file when a name appears twice. The key then sits in clear in that file, as in `claude_desktop_config.json`: keep it out of shared or versioned dotfiles.
 
 ## Rights model
 

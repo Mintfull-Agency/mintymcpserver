@@ -56,11 +56,12 @@
               {{ 'Open the Codex configuration file, shared by the Codex app, its command line and its editor extension (create it if it does not exist):'|trans }}
               <code>~/.codex/config.toml</code> (macOS, Linux), <code>%USERPROFILE%\.codex\config.toml</code> (Windows).
             </li>
-            <li>{{ 'Add the block below at the end of the file and save it.'|trans }}</li>
+            <li>{{ 'Add the block below at the end of the file and save it. If the file already has a [mcp_servers.%name%] block, replace that block with this one: Codex refuses the whole file when a name appears twice.'|trans({'%name%': serverName}) }}</li>
             <li>{{ 'Quit Codex completely and open it again, then type /mcp in a new conversation: the shop must show "Enabled".'|trans }}</li>
           </ol>
           <code class="mintymcpserver-code" id="mintymcpserver-codex-config">{{ codexConfig }}</code>
           <button type="button" class="btn btn-sm btn-outline-primary mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-codex-config">{{ 'Copy'|trans }}</button>
+          <p class="mintymcpserver-muted mt-2">{{ 'This file now holds your access key: do not share it, and keep it out of a Git repository (dotfiles).'|trans }}</p>
           {% if oauthEnabled %}
             <p class="mintymcpserver-muted mt-2">{{ 'Simpler, with no key in a file: connect Codex with your back-office account instead, from the Codex tab of the Connections page.'|trans }}</p>
           {% endif %}

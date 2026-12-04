@@ -118,9 +118,9 @@
         <source>Add it</source>
         <target state="final">L'ajouter</target>
       </trans-unit>
-      <trans-unit id="d55c3aa5cfe8a8d6161ae7ac4a982154" approved="yes">
-        <source>Add the block below at the end of the file and save it.</source>
-        <target state="final">Ajoutez le bloc ci-dessous à la fin du fichier et enregistrez-le.</target>
+      <trans-unit id="8d657cfcf2af962fbca6791749809963" approved="yes">
+        <source>Add the block below at the end of the file and save it. If the file already has a [mcp_servers.%name%] block, replace that block with this one: Codex refuses the whole file when a name appears twice.</source>
+        <target state="final">Ajoutez le bloc ci-dessous à la fin du fichier et enregistrez-le. Si le fichier contient déjà un bloc [mcp_servers.%name%], remplacez-le par celui-ci : Codex refuse tout le fichier quand un nom y figure deux fois.</target>
       </trans-unit>
       <trans-unit id="67e0b5b9a29badf455d41ac5c09bea2a" approved="yes">
         <source>Added to other shops since it was created</source>
@@ -226,8 +226,8 @@
         <source>Audit log retention (days, all shops)</source>
         <target state="final">Conservation du journal (jours, toutes boutiques)</target>
       </trans-unit>
-      <trans-unit id="6e01a3de5f8507fda10d7be568af7053" approved="yes">
-        <source>Back in Plugins, open the "MCP" tab and click "Authenticate" on the line of the shop: the login page of this shop opens. Log in, choose what Codex may do, then click "Allow".</source>
+      <trans-unit id="709261ba318b7fbea56657ae51646b70" approved="yes">
+        <source>Back in Plugins, open the "MCPs" tab and click "Authenticate" on the line of the shop: the login page of this shop opens. Log in, choose what Codex may do, then click "Allow".</source>
         <target state="final">De retour dans Plugins, ouvrez l'onglet « MCP » et cliquez sur « S'authentifier » sur la ligne de la boutique : la page de connexion de cette boutique s'ouvre. Connectez-vous, choisissez ce que Codex peut faire, puis cliquez sur « Autoriser ».</target>
       </trans-unit>
       <trans-unit id="b28aaa7d2f8c959ac0a42ec3859a39b4" approved="yes">
@@ -1705,6 +1705,10 @@
       <trans-unit id="8b9e2a9fbab3550322ab9cd17efcbfa6" approved="yes">
         <source>This connection does not exist or is not yours.</source>
         <target state="final">Cette connexion n'existe pas ou ne vous appartient pas.</target>
+      </trans-unit>
+      <trans-unit id="15c51276eb4f291fbaa1f6310d807eec" approved="yes">
+        <source>This file now holds your access key: do not share it, and keep it out of a Git repository (dotfiles).</source>
+        <target state="final">Ce fichier contient désormais votre clé d'accès : ne le partagez pas et ne le mettez pas dans un dépôt Git (dotfiles).</target>
       </trans-unit>
       <trans-unit id="265f8144a226daaf22b7fd28bea5eb7a" approved="yes">
         <source>This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.</source>

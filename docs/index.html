@@ -368,9 +368,9 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <ol class="steps">
   <li>In the Codex app, open Settings, then Plugins, click "Add" and choose "Add MCP server".</li>
   <li>Give it a name, choose "Streamable HTTP", paste the server address and click "Save".</li>
-  <li>Back in Plugins, open the "MCP" tab and click "Authenticate" on the shop's line: the shop's login page opens. Log in, choose what Codex may do, then click "Allow".</li>
+  <li>Back in Plugins, open the "MCPs" tab and click "Authenticate" on the shop's line: the shop's login page opens. Log in, choose what Codex may do, then click "Allow".</li>
 </ol>
-<p>With the Codex command line (it shares <code>~/.codex/config.toml</code> with the app and the editor extension):</p>
+<p>With the Codex command line (it shares <code>~/.codex/config.toml</code> with the app and the editor extension; <code>%USERPROFILE%\.codex\config.toml</code> on Windows, <code>$CODEX_HOME/config.toml</code> when <code>CODEX_HOME</code> is set):</p>
 <pre><code>codex mcp add my-shop --url https://your-shop/module/mintymcpserver/mcp
 codex mcp login my-shop</code></pre>
 <p>The second command is only needed when the login page does not open by itself. To check, type <code>/mcp</code> in a new Codex conversation: the shop must show "Enabled" and "Authenticated (OAuth)".</p>
@@ -382,7 +382,7 @@ codex mcp login my-shop</code></pre>
   <li>Step 2: name your access. One key per device or usage is recommended. Under "Advanced options": "Expires after" and "Allowed IP addresses" (addresses or CIDR ranges, empty for all).</li>
   <li>The key (which starts with <code>mcp_</code>) is shown only once. The next page explains where to paste it and checks that it works.</li>
 </ol>
-<p>With Claude Code, add the header <code>--header "Authorization: Bearer mcp_xxx"</code> to the <code>claude mcp add</code> command. For Claude Desktop, the page provides a <code>claude_desktop_config.json</code> file that goes through the <code>npx mcp-remote</code> bridge (Node.js required). For Codex, it provides a block to add to <code>~/.codex/config.toml</code>, with the key in <code>http_headers</code>. Access keys work whether the OAuth login is enabled or not.</p>
+<p>With Claude Code, add the header <code>--header "Authorization: Bearer mcp_xxx"</code> to the <code>claude mcp add</code> command. For Claude Desktop, the page provides a <code>claude_desktop_config.json</code> file that goes through the <code>npx mcp-remote</code> bridge (Node.js required). For Codex, it provides a block to add to <code>~/.codex/config.toml</code>, with the key in <code>http_headers</code>; it replaces any block of the same name already in the file, since Codex refuses the whole file when a name appears twice. The key then sits in clear in that file, as in <code>claude_desktop_config.json</code>: keep it out of shared or versioned dotfiles. Access keys work whether the OAuth login is enabled or not.</p>
 
 <h4 id="change-rights">Changing the rights of an existing connection</h4>
 <p>The rights of a connection are chosen once, on the login page or when the key is created. Widening the rights in <strong>Settings</strong> does not change existing connections, and a token refresh can only keep or reduce rights. Simply reconnecting on the claude.ai side is not enough either: it refreshes the old token without going through the page again. To grant more rights: revoke the connection in <strong>Connections</strong>, then connect Claude again and choose the rights you want.</p>
