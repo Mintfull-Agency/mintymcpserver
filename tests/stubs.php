@@ -54,6 +54,18 @@ if (!class_exists('Configuration')) {
         {
             return self::$values[$key] ?? false;
         }
+
+        public static function getGlobalValue(string $key, ?int $idLang = null): mixed
+        {
+            return self::$values[$key] ?? false;
+        }
+
+        public static function updateGlobalValue(string $key, mixed $values, bool $html = false): bool
+        {
+            self::$values[$key] = $values;
+
+            return true;
+        }
     }
 }
 

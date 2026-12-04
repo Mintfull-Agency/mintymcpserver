@@ -64,7 +64,7 @@ Upload the new zip (or pull the new code) and let PrestaShop run the scripts in 
 
 Everything happens in **Advanced Parameters > MCP for Claude**:
 
-1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
+1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default, ChatGPT when ticked). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
 2. **Connections**: the server URL to paste into Claude, a **Check the setup** button, and the list of connections and access keys (revocable).
 3. **Photos**: drop photos that Claude can then attach to products.
 4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which Claude reads before translating.
@@ -90,6 +90,10 @@ claude mcp add --transport http --scope user my-shop https://your-shop.example/m
 ```
 
 Then type `/mcp` in Claude Code, pick the shop and choose **Authenticate**: the login page opens in your browser.
+
+### ChatGPT
+
+Tick **ChatGPT: custom MCP connectors (chatgpt.com)** in **Settings > Applications allowed to connect** first: it is off by default. Then add the server URL as a custom MCP server in ChatGPT (on the web) and connect: the same login page opens. Only ChatGPT's connector callbacks are accepted (`https://chatgpt.com/connector_platform_oauth_redirect`, used because the module returns `iss` as RFC 9207 asks, and `https://chatgpt.com/connector/oauth/<callback id>`). Do not type `chatgpt.com` in "Another application": the Settings refuse it, and upgrading to 1.2.4 ticks the ChatGPT box for shops that did. Which ChatGPT plans may add custom MCP servers is up to OpenAI.
 
 ### Manual access key
 
@@ -133,7 +137,7 @@ Each call of a writing tool is recorded with the values it replaced:
 ## Architecture
 
 - **MCP endpoint**: front controller `controllers/front/mcp.php` (`/module/mintymcpserver/mcp`), stateless Streamable HTTP transport (JSON-RPC over POST, JSON responses, no SSE, no session). Protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Body limited to 1 MB, batches to 50 messages, foreign `Origin` refused. Works in maintenance mode too.
-- **OAuth 2.1**: the module is its own authorization server, following the MCP authorization specification: discovery (RFC 9728 and RFC 8414), dynamic client registration (RFC 7591), authorization code with mandatory PKCE S256, resource indicators (RFC 8707), `iss` in responses (RFC 9207), rotating refresh tokens, revocation (RFC 7009). Redirect URIs are limited to Claude's callback, the employee's own machine (`localhost`) and domains added by a super administrator. Controllers in `controllers/front/`, logic in `classes/OAuth/`, login page in `views/templates/front/authorize.tpl` (overridable by the theme).
+- **OAuth 2.1**: the module is its own authorization server, following the MCP authorization specification: discovery (RFC 9728 and RFC 8414), dynamic client registration (RFC 7591), authorization code with mandatory PKCE S256, resource indicators (RFC 8707), `iss` in responses (RFC 9207), rotating refresh tokens, revocation (RFC 7009). Redirect URIs are limited to Claude's callback, ChatGPT's connector callbacks when allowed, the employee's own machine (`localhost`) and domains added by a super administrator. Controllers in `controllers/front/`, logic in `classes/OAuth/`, login page in `views/templates/front/authorize.tpl` (overridable by the theme).
 - **Composition**: `classes/McpServerFactory.php` wires the front side (the Symfony admin container is not available there); the back office uses Symfony DI (`config/admin/services.yml`) and routes (`config/routes.yml`).
 - **Code layout** (`classes/`): `Mcp/` (server, registry, definitions, compact mode), `Tool/` (tool providers by domain), `Http/`, `Security/` (rights, tokens, rate limiting, IPs), `OAuth/`, `History/`, `Extension/`, domain folders (`Catalog/`, `Order/`, `Stock/`, `Seo/`...), `Controller/` and `Admin/` (back office), `Entity/`, `Repository/`, `Exception/`, `Log/`, `Support/`.
 - **Errors**: every refusal carries a code (`invalid_argument`, `permission_denied`, `not_found`, `conflict`, `rate_limited`, `internal_error`), a clear message and a hint on how to fix it. Unexpected errors get a reference, found in the module's daily log `var/logs/mintymcpserver-YYYY-MM-DD.log` and, for warnings and errors, in **Advanced Parameters > Logs**.

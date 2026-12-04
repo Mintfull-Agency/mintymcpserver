@@ -68,4 +68,36 @@ final class ModuleSettingsTest extends TestCase
 
         self::assertSame($required, (new ModuleSettings())->oauthRequiresEmailCode(1));
     }
+
+    /**
+     * @return iterable<string, array{string|null, mixed, string, bool}>
+     */
+    public static function namedHostsProvider(): iterable
+    {
+        yield 'no other application' => [null, false, '', false];
+        yield 'only other applications' => ['app.example.com', false, 'app.example.com', false];
+        yield 'chatgpt.com typed by hand' => ['app.example.com,chatgpt.com', false, 'app.example.com', true];
+        yield 'claude.ai typed by hand' => ['claude.ai,app.example.com', false, 'app.example.com', false];
+        yield 'box already ticked' => ['chatgpt.com', '1', '', true];
+    }
+
+    #[DataProvider('namedHostsProvider')]
+    public function testMoveNamedApplicationsOutOfExtraHosts_StoredHosts_KeepsChatGptAllowed(?string $stored, mixed $chatGpt, string $expectedHosts, bool $expectedChatGpt): void
+    {
+        unset(\Configuration::$values[ModuleSettings::KEY_OAUTH_EXTRA_HOSTS], \Configuration::$values[ModuleSettings::KEY_OAUTH_ALLOW_CHATGPT]);
+        if (null !== $stored) {
+            \Configuration::$values[ModuleSettings::KEY_OAUTH_EXTRA_HOSTS] = $stored;
+        }
+        if (false !== $chatGpt) {
+            \Configuration::$values[ModuleSettings::KEY_OAUTH_ALLOW_CHATGPT] = $chatGpt;
+        }
+        $settings = new ModuleSettings();
+
+        $settings->moveNamedApplicationsOutOfExtraHosts();
+
+        self::assertSame($expectedHosts, implode(',', $settings->oauthExtraRedirectHosts()));
+        self::assertSame($expectedChatGpt, $settings->oauthAllowsChatGpt());
+        // Idempotent: a second run finds nothing to move.
+        self::assertSame([], $settings->moveNamedApplicationsOutOfExtraHosts());
+    }
 }

@@ -23,6 +23,7 @@ use Mintfull\MintyMcpServer\OAuth\LoginCodeMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginCodeTestMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginPageState;
 use Mintfull\MintyMcpServer\OAuth\OAuthUrls;
+use Mintfull\MintyMcpServer\OAuth\RedirectUriPolicy;
 use Mintfull\MintyMcpServer\OAuth\TestMailResult;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
@@ -427,6 +428,13 @@ class McpAdminController extends AbstractAdminController
 
                 return $this->redirectToRoute('mintymcpserver_settings');
             }
+            // Claude and ChatGPT have their own box: as another application they would have no effect.
+            $namedHosts = array_values(array_filter($extraHosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
+            if ([] !== $namedHosts) {
+                $this->addFlash('error', $this->trans('%host% has its own box under "Applications allowed to connect": tick it there instead of adding the domain.', ['%host%' => implode(', ', $namedHosts)], self::DOMAIN));
+
+                return $this->redirectToRoute('mintymcpserver_settings');
+            }
 
             $preset = (string) $request->request->get('preset', 'custom');
             // Built-in rights come from the preset or the boxes; module rights have their own boxes, never set by a preset.
@@ -442,6 +450,7 @@ class McpAdminController extends AbstractAdminController
             $saved = $this->settings->saveOAuth(
                 $request->request->getBoolean('oauth_enabled'),
                 $request->request->getBoolean('oauth_allow_claude'),
+                $request->request->getBoolean('oauth_allow_chatgpt'),
                 $request->request->getBoolean('oauth_allow_local'),
                 $extraHosts,
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
@@ -512,6 +521,7 @@ class McpAdminController extends AbstractAdminController
             'profiles' => $this->profilesWithAccess(),
             'oauthEnabled' => $this->settings->isOAuthEnabled($idShop),
             'oauthAllowClaude' => $this->settings->oauthAllowsClaude(),
+            'oauthAllowChatGpt' => $this->settings->oauthAllowsChatGpt(),
             'oauthAllowLocal' => $this->settings->oauthAllowsLocalApps(),
             'oauthExtraHosts' => implode(', ', $this->settings->oauthExtraRedirectHosts()),
             'oauthEmailCode' => $this->settings->oauthRequiresEmailCode($idShop),
