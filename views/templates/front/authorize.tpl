@@ -46,7 +46,7 @@
           <input type="hidden" name="csrf" value="{$csrf}">
           <button type="submit" name="action" value="deny" class="mmcp-link">{l s='Cancel' d='Modules.Mintymcpserver.Shop'}</button>
         </form>
-        <p class="mmcp-muted">{l s='Your password stays on your shop: Claude never sees it.' d='Modules.Mintymcpserver.Shop'}</p>
+        <p class="mmcp-muted">{$passwordNote}</p>
       {elseif $step == 'code'}
         <h2>{l s='Check your e-mail' d='Modules.Mintymcpserver.Shop'}</h2>
         {if $notice}<p class="mmcp-alert mmcp-alert-info" role="status">{$notice}</p>{/if}
@@ -77,7 +77,7 @@
 
         <form method="post" action="{$formAction}" class="mmcp-form">
           <input type="hidden" name="csrf" value="{$csrf}">
-          <h2>{l s='What may Claude do?' d='Modules.Mintymcpserver.Shop'}</h2>
+          <h2>{$rightsTitle}</h2>
           <div class="mmcp-presets">
             {foreach $presets as $preset}
               <label class="mmcp-preset">
@@ -104,7 +104,7 @@
               {/foreach}
             </details>
           </div>
-          <p class="mmcp-muted">{l s='Claude can never do more than your PrestaShop account allows.' d='Modules.Mintymcpserver.Shop'} {$expiry}</p>
+          <p class="mmcp-muted">{$limitNote} {$expiry}</p>
           <div class="mmcp-actions">
             <button type="submit" name="action" value="approve" class="mmcp-btn mmcp-btn-primary">{l s='Allow' d='Modules.Mintymcpserver.Shop'}</button>
             <button type="submit" name="action" value="deny" class="mmcp-btn">{l s='Refuse' d='Modules.Mintymcpserver.Shop'}</button>

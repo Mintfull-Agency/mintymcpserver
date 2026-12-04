@@ -6,6 +6,10 @@
         <source>%client% (%host%) asks to access your shop on your behalf.</source>
         <target state="final">%client% (%host%) demande à accéder à votre boutique en votre nom.</target>
       </trans-unit>
+      <trans-unit id="e4df8e520865415b5e6846d3475b99bb" approved="yes">
+        <source>%client% can never do more than your PrestaShop account allows.</source>
+        <target state="final">%client% ne pourra jamais faire plus que ce que permet votre compte PrestaShop.</target>
+      </trans-unit>
       <trans-unit id="331e29aae856843f3f3efc435ef14da5" approved="yes">
         <source>A 6-digit code has just been sent to %email%. It works for %minutes% minutes, once.</source>
         <target state="final">Nous venons d'envoyer un code à 6 chiffres à %email%. Il est valable %minutes% minutes, une seule fois.</target>
@@ -34,17 +38,13 @@
         <source>Check your e-mail</source>
         <target state="final">Consultez vos e-mails</target>
       </trans-unit>
-      <trans-unit id="b0437b9706b1a02806dbb18a188361f5" approved="yes">
-        <source>Choose at least one thing Claude may do.</source>
-        <target state="final">Choisissez au moins une chose que Claude peut faire.</target>
+      <trans-unit id="88a24b0f620e6e76f075ce475b589622" approved="yes">
+        <source>Choose at least one thing %client% may do.</source>
+        <target state="final">Choisissez au moins une chose que %client% peut faire.</target>
       </trans-unit>
       <trans-unit id="2474b833a25e6096901c7f36be6ae9bf" approved="yes">
         <source>Choose precisely</source>
         <target state="final">Choisir précisément</target>
-      </trans-unit>
-      <trans-unit id="b810bf81537ba77f0c67e7634e59e568" approved="yes">
-        <source>Claude can never do more than your PrestaShop account allows.</source>
-        <target state="final">Claude ne pourra jamais faire plus que ce que permet votre compte PrestaShop.</target>
       </trans-unit>
       <trans-unit id="8932883943f1c13df6e7a75171a15206" approved="yes">
         <source>Connect %client% to %shop%</source>
@@ -102,9 +102,9 @@
         <source>Password</source>
         <target state="final">Mot de passe</target>
       </trans-unit>
-      <trans-unit id="0ef19f125775af0be938080a26856b84" approved="yes">
-        <source>Products, customers (without personal data), orders, vouchers, sales figures and site content. Claude cannot change anything.</source>
-        <target state="final">Produits, clients (sans leurs données personnelles), commandes, bons de réduction, chiffres de vente et contenu du site. Claude ne peut rien modifier.</target>
+      <trans-unit id="32ea8c154d5f96878f5ba0eb8d5455cb" approved="yes">
+        <source>Products, customers (without personal data), orders, vouchers, sales figures and site content. %client% cannot change anything.</source>
+        <target state="final">Produits, clients (sans leurs données personnelles), commandes, bons de réduction, chiffres de vente et contenu du site. %client% ne peut rien modifier.</target>
       </trans-unit>
       <trans-unit id="dc7176d0b9ec5492c6a8f43f8a4b6d92" approved="yes">
         <source>Refuse</source>
@@ -166,9 +166,9 @@
         <source>Wait %seconds% seconds before asking for a new code.</source>
         <target state="final">Attendez %seconds% secondes avant de demander un nouveau code.</target>
       </trans-unit>
-      <trans-unit id="2455585bd12011d25f7444aa3a0977b3" approved="yes">
-        <source>What may Claude do?</source>
-        <target state="final">Que peut faire Claude ?</target>
+      <trans-unit id="bdf5ffa12e29eeb6bdddf58fe8373ed4" approved="yes">
+        <source>What may %client% do?</source>
+        <target state="final">Que peut faire %client% ?</target>
       </trans-unit>
       <trans-unit id="b3566345783d63f8f3d59b893dec4439" approved="yes">
         <source>Wrong code. Attempts left: %count%.</source>
@@ -194,9 +194,9 @@
         <source>Your code to connect an application to the shop</source>
         <target state="final">Votre code pour connecter une application à la boutique</target>
       </trans-unit>
-      <trans-unit id="63efda64585fbd8f285128226fac9ade" approved="yes">
-        <source>Your password stays on your shop: Claude never sees it.</source>
-        <target state="final">Votre mot de passe reste sur votre boutique : Claude ne le voit jamais.</target>
+      <trans-unit id="d6461dfe17092b45143aa2c3ce9f2e78" approved="yes">
+        <source>Your password stays on your shop: %client% never sees it.</source>
+        <target state="final">Votre mot de passe reste sur votre boutique : %client% ne le voit jamais.</target>
       </trans-unit>
       <trans-unit id="df2c798dcde0d0f9f635d7c75ec00235" approved="yes">
         <source>Your profile is not allowed to use Claude on this shop. Ask a super administrator to tick it in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>

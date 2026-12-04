@@ -117,6 +117,8 @@ class McpAdminController extends AbstractAdminController
             'canManageLoginPage' => $employee->isSuperAdmin(),
             'loginPageMinutes' => LoginPageState::DEFAULT_DURATION,
             'claudeCodeOAuthCommand' => sprintf('claude mcp add --transport http --scope user %s %s', $this->serverName($idShop), $this->endpointUrl($idShop)),
+            'codexOAuthCommand' => sprintf('codex mcp add %s --url %s', $this->serverName($idShop), $this->endpointUrl($idShop)),
+            'codexLoginCommand' => sprintf('codex mcp login %s', $this->serverName($idShop)),
             'resourceMetadataUrl' => OAuthUrls::forShop($idShop)->resourceMetadata(),
             'serverMetadataUrl' => OAuthUrls::forShop($idShop)->authorizationServerMetadata(),
             'csrfId' => self::CSRF_ID,
@@ -885,9 +887,15 @@ class McpAdminController extends AbstractAdminController
         return $this->redirectToRoute($returnRoute);
     }
 
+    /**
+     * Name of the shop server in the client configuration. ASCII letters, digits, "-" and "_" only:
+     * Codex refuses other characters, and the name is a bare key of its config.toml.
+     */
     private function serverName(int $idShop): string
     {
-        return \Tools::str2url((string) \Configuration::get('PS_SHOP_NAME', null, null, $idShop)) ?: 'prestashop';
+        $slug = (string) \Tools::str2url(\Tools::replaceAccentedChars((string) \Configuration::get('PS_SHOP_NAME', null, null, $idShop)));
+
+        return trim((string) preg_replace('/[^a-z0-9_-]+/', '-', $slug), '-') ?: 'prestashop';
     }
 
     private function renderIssuedToken(IssuedToken $issued, int $idShop): Response
@@ -918,6 +926,8 @@ class McpAdminController extends AbstractAdminController
                 $authorization
             ),
             'claudeDesktopConfig' => (string) json_encode($desktopConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'codexConfig' => $this->codexConfig($serverName, $endpoint, $authorization),
+            'oauthEnabled' => $this->settings->isOAuthEnabled($idShop) && OAuthUrls::forShop($idShop)->friendlyUrls(),
             'serverName' => $serverName,
             'scopes' => array_map(fn (RightInterface $capability): string => $this->rightLabel($capability), $issued->token->scopes),
         ]));
@@ -926,6 +936,23 @@ class McpAdminController extends AbstractAdminController
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;
+    }
+
+    /**
+     * Block for ~/.codex/config.toml, shared by the Codex app, CLI and IDE extension. The key goes in a
+     * static header: a bearer_token_env_var would need a variable set before the app starts.
+     * JSON strings without escaped slashes are valid TOML basic strings.
+     */
+    private function codexConfig(string $serverName, string $endpoint, string $authorization): string
+    {
+        $string = static fn (string $value): string => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return sprintf(
+            "[mcp_servers.%s]\nurl = %s\nhttp_headers = { \"Authorization\" = %s }",
+            $serverName,
+            $string($endpoint),
+            $string($authorization)
+        );
     }
 
     /**
