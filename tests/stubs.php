@@ -29,6 +29,19 @@ if (!class_exists('Employee')) {
     }
 }
 
+if (!class_exists('FileLogger')) {
+    /**
+     * Levels only: without _PS_ROOT_DIR_, ModuleLogger falls back to the PHP error log.
+     */
+    class FileLogger
+    {
+        public const DEBUG = 0;
+        public const INFO = 1;
+        public const WARNING = 2;
+        public const ERROR = 3;
+    }
+}
+
 if (!class_exists('PrestaShopLogger')) {
     class PrestaShopLogger
     {
