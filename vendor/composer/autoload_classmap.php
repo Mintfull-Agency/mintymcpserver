@@ -10,6 +10,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Admin\\AdminDate' => $baseDir . '/classes/Admin/AdminDate.php',
     'Mintfull\\MintyMcpServer\\Admin\\AssetVersions' => $baseDir . '/classes/Admin/AssetVersions.php',
     'Mintfull\\MintyMcpServer\\Admin\\LogRowPresenter' => $baseDir . '/classes/Admin/LogRowPresenter.php',
+    'Mintfull\\MintyMcpServer\\Admin\\McpClientConfig' => $baseDir . '/classes/Admin/McpClientConfig.php',
     'Mintfull\\MintyMcpServer\\Admin\\ReturnRoute' => $baseDir . '/classes/Admin/ReturnRoute.php',
     'Mintfull\\MintyMcpServer\\Admin\\RightsSummary' => $baseDir . '/classes/Admin/RightsSummary.php',
     'Mintfull\\MintyMcpServer\\Admin\\SensitiveRight' => $baseDir . '/classes/Admin/SensitiveRight.php',
