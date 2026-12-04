@@ -127,6 +127,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\History\\ModuleStates' => __DIR__ . '/../..' . '/classes/History/ModuleStates.php',
         'Mintfull\\MintyMcpServer\\History\\ObjectDiff' => __DIR__ . '/../..' . '/classes/History/ObjectDiff.php',
         'Mintfull\\MintyMcpServer\\History\\ObjectRights' => __DIR__ . '/../..' . '/classes/History/ObjectRights.php',
+        'Mintfull\\MintyMcpServer\\History\\OwnSettings' => __DIR__ . '/../..' . '/classes/History/OwnSettings.php',
         'Mintfull\\MintyMcpServer\\History\\PersonalDataEraser' => __DIR__ . '/../..' . '/classes/History/PersonalDataEraser.php',
         'Mintfull\\MintyMcpServer\\History\\PrestaShopModuleStates' => __DIR__ . '/../..' . '/classes/History/PrestaShopModuleStates.php',
         'Mintfull\\MintyMcpServer\\History\\PrestaShopObjects' => __DIR__ . '/../..' . '/classes/History/PrestaShopObjects.php',

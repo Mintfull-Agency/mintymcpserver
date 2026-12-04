@@ -112,6 +112,7 @@ return array(
     'Mintfull\\MintyMcpServer\\History\\ModuleStates' => $baseDir . '/classes/History/ModuleStates.php',
     'Mintfull\\MintyMcpServer\\History\\ObjectDiff' => $baseDir . '/classes/History/ObjectDiff.php',
     'Mintfull\\MintyMcpServer\\History\\ObjectRights' => $baseDir . '/classes/History/ObjectRights.php',
+    'Mintfull\\MintyMcpServer\\History\\OwnSettings' => $baseDir . '/classes/History/OwnSettings.php',
     'Mintfull\\MintyMcpServer\\History\\PersonalDataEraser' => $baseDir . '/classes/History/PersonalDataEraser.php',
     'Mintfull\\MintyMcpServer\\History\\PrestaShopModuleStates' => $baseDir . '/classes/History/PrestaShopModuleStates.php',
     'Mintfull\\MintyMcpServer\\History\\PrestaShopObjects' => $baseDir . '/classes/History/PrestaShopObjects.php',
