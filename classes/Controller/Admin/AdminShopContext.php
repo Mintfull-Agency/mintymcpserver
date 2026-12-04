@@ -22,7 +22,6 @@ final class AdminShopContext
      */
     public static function fromShopContext(object $shopContext): self
     {
-        /* @phpstan-ignore-next-line method.notFound (PrestaShop 9 ShopContext) */
         return new self($shopContext->isSingleShopContext(), $shopContext->isAllShopContext(), (int) $shopContext->getId(), (int) $shopContext->getShopGroupId());
     }
 

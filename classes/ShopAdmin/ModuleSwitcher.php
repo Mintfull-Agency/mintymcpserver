@@ -78,7 +78,7 @@ class ModuleSwitcher
         $module = $this->load($name);
         // Module::has() (PrestaShop 9) tells whether the core checks overrides on enable. Without it
         // (PrestaShop 8), a module with overrides is left to the back office.
-        // @phpstan-ignore function.alreadyNarrowedType, class.notFound (has() is PrestaShop 9; the checker class is not in 8.1.0)
+        // has() is PrestaShop 9 and the checker class is not in 8.1.0 (ignored in phpstan.neon and phpstan-ps8.neon).
         $throughCore = !$active || (method_exists($module, 'has') && $module->has(ModuleOverrideChecker::class));
         if (!$throughCore && [] !== (array) $module->getOverrides()) {
             throw new ConflictException(

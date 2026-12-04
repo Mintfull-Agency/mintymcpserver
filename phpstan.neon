@@ -33,5 +33,20 @@ parameters:
     - classes/Controller/Admin/Compat/LegacyAdminSecurity.php
     - classes/Controller/Admin/Compat/LegacyDemoRestricted.php
 
-  # Version checks are "always true" on one core and "always false" on the other; CI analyses both.
-  reportUnmatchedIgnoredErrors: false
+  # Errors that depend on the core analysed (CI analyses 9.0, 8.2 and 8.1): they are not reported
+  # as unmatched on the cores without them. What only PrestaShop 8 reports is in phpstan-ps8.neon.
+  ignoreErrors:
+    # Version checks, always true on one core and always false on another.
+    -
+      identifier: function.alreadyNarrowedType
+      path: classes/Controller/Admin/AbstractAdminController.php
+      reportUnmatched: false
+    -
+      identifier: function.alreadyNarrowedType
+      path: classes/ShopAdmin/ModuleSwitcher.php
+      reportUnmatched: false
+    # PrestaShop 8 annotation class, aliased only there.
+    -
+      identifier: class.notFound
+      path: classes/Controller/Admin/Compat/LegacyDemoRestricted.php
+      reportUnmatched: false

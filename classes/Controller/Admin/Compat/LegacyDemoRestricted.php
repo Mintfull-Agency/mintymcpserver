@@ -13,7 +13,7 @@ namespace Mintfull\MintyMcpServer\Controller\Admin\Compat;
  * nothing, so the check is not run twice and the docblock stays valid.
  */
 if (!class_exists(\PrestaShopBundle\Controller\Admin\PrestaShopAdminController::class)) {
-    // @phpstan-ignore class.notFound (PrestaShop 8 class, analysed on PrestaShop 9 too)
+    // PrestaShop 8 class, missing from PrestaShop 9 (ignored in phpstan.neon).
     class_alias(\PrestaShopBundle\Security\Annotation\DemoRestricted::class, LegacyDemoRestricted::class);
 } elseif (!class_exists(LegacyDemoRestricted::class, false)) {
     /**

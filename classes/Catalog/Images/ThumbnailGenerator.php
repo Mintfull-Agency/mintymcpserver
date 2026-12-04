@@ -26,7 +26,7 @@ final class ThumbnailGenerator
     public function generate(string $sourcePath, array $types, int $idImage): void
     {
         if (self::coreGeneratorTakesFormatsOnly()) {
-            /* @phpstan-ignore-next-line arguments.count, argument.type (PrestaShop 9 constructor) */
+            // PrestaShop 9 constructor (ignored in phpstan-ps8.neon).
             (new ImageGenerator(new ImageFormatConfiguration(new ConfigurationAdapter())))->generateImagesByTypes($sourcePath, $types, $idImage);
 
             return;
