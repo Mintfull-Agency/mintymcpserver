@@ -377,3 +377,44 @@ if (!class_exists('Db')) {
         }
     }
 }
+
+// --- images ---
+
+if (!class_exists('ImageType')) {
+    class ImageType
+    {
+        public string $name = '';
+        public int $width = 0;
+        public int $height = 0;
+    }
+}
+
+if (!class_exists('ImageManager')) {
+    /**
+     * Records the thumbnails asked for; answers with $result.
+     */
+    class ImageManager
+    {
+        /** @var list<array{target: string, width: int, height: int, format: string, force: bool}> */
+        public static array $resized = [];
+        public static bool $result = true;
+
+        public static function resize(string $source, string $target, ?int $width = null, ?int $height = null, string $format = 'jpg', bool $force = false, mixed ...$rest): bool
+        {
+            self::$resized[] = ['target' => $target, 'width' => (int) $width, 'height' => (int) $height, 'format' => $format, 'force' => $force];
+
+            return self::$result;
+        }
+    }
+}
+
+// --- features ---
+
+if (!class_exists('FeatureValue')) {
+    /** As PrestaShop 8: no position on feature values. */
+    class FeatureValue
+    {
+        public int $id_feature = 0;
+        public bool $custom = false;
+    }
+}
