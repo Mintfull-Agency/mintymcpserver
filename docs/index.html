@@ -412,7 +412,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 
 <section id="undo" aria-labelledby="undo-title">
 <h3 id="undo-title">History and undoing a change</h3>
-<p>Every call to a recorded write tool is kept in the history with the values it replaced. The history keeps the last 3 versions of each object, for 30 days at most.</p>
+<p>Every call to a recorded write tool is kept in the history with the values it replaced. The history keeps the last 3 versions of each object, for 30 days at most: older entries are deleted on the next write, when the History screen is opened, or on about one MCP call in 200.</p>
 <p>To undo a change:</p>
 <ol class="steps">
   <li>Ask Claude ("undo the last change"). Claude calls <code>changes_list</code>, then <code>change_revert</code> as a simulation to show you what will be put back, then runs it after your approval.</li>
@@ -514,7 +514,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>MINTYMCPSERVER_CAPABILITIES</code></th><td>What may Claude do on this shop?</td><td>Rights allowed by the administrator (JSON), the maximum for everybody.</td><td>read access without personal data</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_RATE_LIMIT</code></th><td>Tool calls per minute and per connection</td><td>Rate limit.</td><td>60</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_MAX_TOKEN_DAYS</code></th><td>Maximum lifetime of a connection or access key (days, 0 = unlimited)</td><td>In days, 0 = unlimited. Reducing it also applies to tokens already issued.</td><td>365</td></tr>
-<tr><th scope="row"><code>MINTYMCPSERVER_LOG_RETENTION_DAYS</code></th><td>Audit log retention (days, all shops)</td><td>How long the audit log is kept, from 1 to 3,650 days.</td><td>90</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_LOG_RETENTION_DAYS</code></th><td>Audit log retention (days, all shops)</td><td>How long the audit log and the daily log files are kept, from 1 to 3,650 days.</td><td>90</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_TRUSTED_PROXIES</code></th><td>Trusted reverse proxies (all shops)</td><td>IPs or CIDR ranges allowed to pass on the visitor address (<code>X-Forwarded-For</code>).</td><td>empty</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ENABLED</code></th><td>Employees connect Claude by logging in with their back-office account</td><td>OAuth login. Switching it off also cuts existing OAuth connections; access keys keep working.</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_CLAUDE</code></th><td>Claude: website, desktop and mobile apps (claude.ai) (global)</td><td>Allows redirects back to claude.ai and claude.com.</td><td>1</td></tr>
@@ -674,7 +674,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
   <li>Every tool call leaves a line (table <code>mintymcpserver_log</code>): date, employee, connection, tool actually run, result, arguments. OAuth login steps too: <code>oauth.register</code>, <code>oauth.login</code>, <code>oauth.authorize</code>, <code>oauth.token</code>, <code>oauth.refresh</code>, <code>oauth.revoke</code>, <code>oauth.login_page</code>, <code>oauth.test_email</code>.</li>
   <li>Tools that touch personal data or secrets keep only the names of their arguments.</li>
   <li>Message and arguments are kept as sent, tags included (a refused <code>&lt;script&gt;</code> stays visible), and displayed escaped.</li>
-  <li>Retention: 90 days by default (global setting). The purge runs when the Audit log tab is opened and, at random, on about one MCP call in 200, without a cron job.</li>
+  <li>Retention: 90 days by default (global setting). The purge runs when the Audit log tab is opened and, at random, on about one MCP call in 200, without a cron job. The daily files <code>var/logs/mintymcpserver-YYYY-MM-DD.log</code> follow the same retention and are deleted on uninstall; the change history past 30 days is purged at the same times and when the History screen is opened.</li>
 </ul>
 </section>
 

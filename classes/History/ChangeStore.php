@@ -535,7 +535,11 @@ class ChangeStore
         }
     }
 
-    private function purgeOld(): void
+    /**
+     * Also run outside a save (1 MCP request in 200, History screen): without writes, rows past the
+     * retention would stay stored, hidden by the reads only.
+     */
+    public function purgeOld(): void
     {
         $limit = 'DATE_SUB(NOW(), INTERVAL ' . self::KEEP_DAYS . ' DAY)';
         $this->db->delete(self::TABLE_CHANGE, '`date_add` < ' . $limit, self::PURGE_BATCH);
