@@ -82,4 +82,28 @@ final class ObjectValidatorTest extends TestCase
 
         self::assertArrayHasKey('name (fr)', ObjectValidator::errors($object));
     }
+
+    public function testErrors_PartialUpdate_ChecksOnlyTheFieldsAndLanguagesWritten(): void
+    {
+        $object = new class () extends \ObjectModel {
+            /** @var array<string, mixed> */
+            public static $definition = ['fields' => [
+                'name' => ['lang' => true, 'required' => true, 'size' => 5],
+                'price' => ['required' => true],
+                'reference' => ['size' => 3],
+            ]];
+            /** @var array<int, string> */
+            public $name = [1 => '', 2 => 'Short', 3 => 'far too long'];
+            /** @var float|null */
+            public $price;
+            /** @var string */
+            public $reference = 'ABC';
+        };
+
+        // Only the second language and the reference are written: the empty default name, the
+        // missing price and the long third language belong to other fields or languages.
+        self::assertSame([], ObjectValidator::errors($object, [], ['name' => [2 => true], 'reference' => true]));
+        self::assertSame(['name (fr)' => 'is too long (5 characters maximum, 12 given)'], ObjectValidator::errors($object, [], ['name' => [3 => true]]));
+        self::assertSame(['price' => 'is required'], ObjectValidator::errors($object, [], ['price' => true]));
+    }
 }
