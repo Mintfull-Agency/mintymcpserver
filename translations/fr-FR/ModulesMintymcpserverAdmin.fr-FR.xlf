@@ -42,6 +42,10 @@
         <source>%group%: %permissions%</source>
         <target state="final">%group% : %permissions%</target>
       </trans-unit>
+      <trans-unit id="97be7c72610395cdf9f9701084454122" approved="yes">
+        <source>%host% has its own box under "Applications allowed to connect": tick it there instead of adding the domain.</source>
+        <target state="final">%host% a sa propre case sous « Applications autorisées à se connecter » : cochez-la plutôt que d'ajouter le domaine.</target>
+      </trans-unit>
       <trans-unit id="660b21665b80739d7cd17caed05aa53b" approved="yes">
         <source>%hours% h</source>
         <target state="final">%hours% h</target>

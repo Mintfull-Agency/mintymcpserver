@@ -9,6 +9,7 @@
 "%field% is used by another object since: it would be there twice": "%field% est utilisé par un autre objet depuis : il serait en double",
 "%field%: items deleted since this change: %ids%": "%field% : éléments supprimés depuis cette modification : %ids%",
 "%group%: %permissions%": "%group% : %permissions%",
+"%host% has its own box under \"Applications allowed to connect\": tick it there instead of adding the domain.": "%host% a sa propre case sous « Applications autorisées à se connecter » : cochez-la plutôt que d'ajouter le domaine.",
 "%hours% h": "%hours% h",
 "%minutes% minutes": "%minutes% minutes",
 "%width% × %height% px · %size% KB": "%width% × %height% px · %size% Ko",

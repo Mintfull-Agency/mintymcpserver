@@ -92,6 +92,33 @@ final class RedirectUriPolicyTest extends TestCase
         self::assertNotNull($policy->rejectionReason('http://localhost:1234/callback'));
     }
 
+    public function testRejectionReason_ChatGptTypedAsExtraHost_FollowsTheChatGptBoxOnly(): void
+    {
+        $policy = new RedirectUriPolicy(false, false, ['chatgpt.com']);
+
+        self::assertNotNull($policy->rejectionReason('https://chatgpt.com/connector_platform_oauth_redirect'));
+        self::assertNotNull($policy->rejectionReason('https://chatgpt.com/c/abc'));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function namedHostProvider(): iterable
+    {
+        yield 'claude.ai' => ['claude.ai', true];
+        yield 'claude.com' => ['claude.com', true];
+        yield 'chatgpt.com' => ['chatgpt.com', true];
+        yield 'upper case' => ['ChatGPT.com', true];
+        yield 'subdomain' => ['app.chatgpt.com', false];
+        yield 'other application' => ['app.example.com', false];
+    }
+
+    #[DataProvider('namedHostProvider')]
+    public function testIsNamedApplicationHost_Host_TellsWhetherItHasItsOwnBox(string $host, bool $named): void
+    {
+        self::assertSame($named, RedirectUriPolicy::isNamedApplicationHost($host));
+    }
+
     public function testRejectionReason_ExtraHost_AcceptedOverHttpsOnly(): void
     {
         $policy = new RedirectUriPolicy(false, false, ['app.example.com']);

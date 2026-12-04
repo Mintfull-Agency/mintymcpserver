@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Config;
 
 use Mintfull\MintyMcpServer\OAuth\LoginPageState;
+use Mintfull\MintyMcpServer\OAuth\RedirectUriPolicy;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\IpMatcher;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
@@ -184,6 +185,34 @@ class ModuleSettings
     public function oauthExtraRedirectHosts(): array
     {
         return self::parseHosts((string) \Configuration::getGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS));
+    }
+
+    /**
+     * Before 1.2.4, allowing ChatGPT meant typing chatgpt.com in "Another application", which no longer has any effect:
+     * ticks the ChatGPT box instead, so these connections keep working, and removes from the list every host that
+     * has its own box (Settings refuse them now). Global.
+     *
+     * @return list<string> the hosts removed from "Another application"
+     */
+    public function moveNamedApplicationsOutOfExtraHosts(): array
+    {
+        $hosts = $this->oauthExtraRedirectHosts();
+        $named = array_values(array_filter($hosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
+        if ([] === $named) {
+            return [];
+        }
+
+        if ([] !== array_intersect($named, RedirectUriPolicy::CHATGPT_HOSTS)
+            && !\Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_CHATGPT, 1)
+        ) {
+            throw new \RuntimeException('The ChatGPT box could not be ticked.');
+        }
+        $others = array_values(array_diff($hosts, $named));
+        if (!\Configuration::updateGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS, implode(',', $others))) {
+            throw new \RuntimeException('The list of other applications could not be saved.');
+        }
+
+        return $named;
     }
 
     /**

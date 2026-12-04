@@ -161,6 +161,15 @@ final class RedirectUriPolicy
         ];
     }
 
+    /**
+     * Hosts that have their own box in Settings (Claude, ChatGPT): typed in "Another application", they would have no
+     * effect, since their own rules (callback path only, box ticked) always apply.
+     */
+    public static function isNamedApplicationHost(string $host): bool
+    {
+        return in_array(strtolower($host), [...self::CLAUDE_HOSTS, ...self::CHATGPT_HOSTS], true);
+    }
+
     private static function isChatGptCallbackPath(string $path): bool
     {
         return self::CHATGPT_CALLBACK_PATH === $path || 1 === preg_match(self::CHATGPT_CALLBACK_ID_PATH, $path);

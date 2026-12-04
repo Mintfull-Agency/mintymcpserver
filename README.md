@@ -93,7 +93,7 @@ Then type `/mcp` in Claude Code, pick the shop and choose **Authenticate**: the 
 
 ### ChatGPT
 
-Tick **ChatGPT: custom MCP connectors (chatgpt.com)** in **Settings > Applications allowed to connect** first: it is off by default. Then add the server URL as a custom MCP server in ChatGPT (on the web) and connect: the same login page opens. Only ChatGPT's connector callbacks are accepted (`https://chatgpt.com/connector_platform_oauth_redirect`, used because the module returns `iss` as RFC 9207 asks, and `https://chatgpt.com/connector/oauth/<callback id>`). Which ChatGPT plans may add custom MCP servers is up to OpenAI.
+Tick **ChatGPT: custom MCP connectors (chatgpt.com)** in **Settings > Applications allowed to connect** first: it is off by default. Then add the server URL as a custom MCP server in ChatGPT (on the web) and connect: the same login page opens. Only ChatGPT's connector callbacks are accepted (`https://chatgpt.com/connector_platform_oauth_redirect`, used because the module returns `iss` as RFC 9207 asks, and `https://chatgpt.com/connector/oauth/<callback id>`). Do not type `chatgpt.com` in "Another application": the Settings refuse it, and upgrading to 1.2.4 ticks the ChatGPT box for shops that did. Which ChatGPT plans may add custom MCP servers is up to OpenAI.
 
 ### Manual access key
 

@@ -21,6 +21,7 @@ use Mintfull\MintyMcpServer\OAuth\LoginCodeMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginCodeTestMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginPageState;
 use Mintfull\MintyMcpServer\OAuth\OAuthUrls;
+use Mintfull\MintyMcpServer\OAuth\RedirectUriPolicy;
 use Mintfull\MintyMcpServer\OAuth\TestMailResult;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
@@ -393,6 +394,13 @@ class McpAdminController extends PrestaShopAdminController
             ));
             if ([] !== $rejectedHosts) {
                 $this->addFlash('error', $this->trans('Invalid domain name: %host% (write only the domain, for example app.example.com).', ['%host%' => implode(', ', $rejectedHosts)], self::DOMAIN));
+
+                return $this->redirectToRoute('mintymcpserver_settings');
+            }
+            // Claude and ChatGPT have their own box: as another application they would have no effect.
+            $namedHosts = array_values(array_filter($extraHosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
+            if ([] !== $namedHosts) {
+                $this->addFlash('error', $this->trans('%host% has its own box under "Applications allowed to connect": tick it there instead of adding the domain.', ['%host%' => implode(', ', $namedHosts)], self::DOMAIN));
 
                 return $this->redirectToRoute('mintymcpserver_settings');
             }
