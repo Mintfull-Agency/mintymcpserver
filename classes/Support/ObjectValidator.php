@@ -25,7 +25,7 @@ final class ObjectValidator
         'isLinkRewrite' => 'may only contain lowercase letters, digits, hyphens and underscores',
         'isEan13' => 'must be an EAN-13 barcode (up to 13 digits)',
         'isUpc' => 'must be a UPC barcode (up to 12 digits)',
-        'isMpn' => 'must be a manufacturer part number without < > ; = # { }',
+        'isMpn' => 'must be a manufacturer part number of 40 characters at most',
         'isPrice' => 'must be a positive amount',
         'isNegativePrice' => 'must be an amount',
         'isEmail' => 'must be a valid email address',

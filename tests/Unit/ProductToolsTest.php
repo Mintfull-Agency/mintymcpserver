@@ -145,6 +145,10 @@ final class ProductToolsTest extends TestCase
         yield 'same language twice' => [['tags' => ['fr' => 'A', 'FR' => 'B']], 'twice'];
         // JSON {} decodes to []: it names no language and must not clear the default one (audit run 4).
         yield 'empty tags value' => [['tags' => []], 'names no language'];
+        // PrestaShop 9 keeps the MPN to 40 characters and the UPC to 12, not the 64 of the reference.
+        yield 'MPN over 40 characters' => [['mpn' => str_repeat('M', 41)], '"mpn" cannot exceed 40'];
+        yield 'UPC over 12 characters' => [['upc' => str_repeat('1', 13)], '"upc" cannot exceed 12'];
+        yield 'reference over 64 characters' => [['reference' => str_repeat('R', 65)], '"reference" cannot exceed 64'];
     }
 
     /**
@@ -169,6 +173,13 @@ final class ProductToolsTest extends TestCase
     {
         yield 'srcdoc in description' => ['description', '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>'];
         yield 'encoded link in short description' => ['description_short', '<a href="javascript&colon;alert(1)">x</a>'];
+    }
+
+    public function testProductUpdate_MpnOfFortyCharacters_ReachesTheService(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'mpn' => str_repeat('M', 40)]);
+
+        self::assertSame(str_repeat('M', 40), $changes->scalarFields['mpn']);
     }
 
     #[DataProvider('unsafeHtmlProvider')]

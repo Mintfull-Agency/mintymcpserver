@@ -44,6 +44,13 @@ final class ProductTools implements ToolProviderInterface
     ];
 
     /**
+     * Length limits of the string arguments that PrestaShop 9 keeps below 64 characters
+     * (ProductSettings::MAX_MPN_LENGTH, Upc::MAX_LENGTH): refused with the argument name, before any load.
+     */
+    private const STRING_MAX_LENGTHS = ['mpn' => 40, 'upc' => 12];
+    private const STRING_DEFAULT_MAX_LENGTH = 64;
+
+    /**
      * Multilingual arguments => [Product property, max length (0 = unlimited)].
      */
     private const LANG_FIELDS = [
@@ -241,8 +248,8 @@ final class ProductTools implements ToolProviderInterface
                 : 'Friendly URL slug. Changing it changes the product URL.'),
             'reference' => Schema::string('Merchant reference (SKU).'),
             'ean13' => Schema::string('EAN-13 barcode.'),
-            'mpn' => Schema::string('Manufacturer part number.'),
-            'upc' => Schema::string('UPC barcode.'),
+            'mpn' => Schema::string('Manufacturer part number (40 characters maximum).'),
+            'upc' => Schema::string('UPC barcode (12 digits maximum).'),
             'price_tax_excl' => Schema::number('Retail price, tax excluded.', 0),
             'wholesale_price' => Schema::number('Cost price, tax excluded.', 0),
             'id_tax_rules_group' => Schema::integer('Tax rules group id (0 = no tax).', 0),
@@ -307,7 +314,7 @@ final class ProductTools implements ToolProviderInterface
                 continue;
             }
             $scalar[$property] = match ($type) {
-                'string' => trim((string) $args->string($argument, null, 64)),
+                'string' => trim((string) $args->string($argument, null, self::STRING_MAX_LENGTHS[$argument] ?? self::STRING_DEFAULT_MAX_LENGTH)),
                 'price' => (float) $args->float($argument, null, 0, 1e9),
                 'dimension' => (float) $args->float($argument, null, 0, 1e6),
                 'bool' => (bool) $args->bool($argument),
