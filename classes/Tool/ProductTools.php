@@ -178,7 +178,9 @@ final class ProductTools implements ToolProviderInterface
                 fn (Args $args, AuthContext $ctx): array => $this->products->create(
                     $this->changes($this->assertCreationScope($args, $ctx), $ctx, true),
                     $ctx->idShop,
-                    $this->idLang($args, $ctx)
+                    $this->idLang($args, $ctx),
+                    $ctx->employee,
+                    (bool) $args->bool('all_shops', false)
                 ),
                 readOnly: false,
                 destructive: false,
@@ -190,7 +192,8 @@ final class ProductTools implements ToolProviderInterface
                 'Updates only the fields passed. A plain string for a text field only changes the shop default language; '
                 . 'use an object such as {"en": "..."} to change other languages. category_ids and accessory_ids REPLACE the whole list; '
                 . 'tags REPLACES the tags of the languages passed ("" or {"fr": []} removes them). product_type switches between standard and virtual. '
-                . 'quantity sets the stock of a product without combinations. Changing the name does not change the URL unless link_rewrite is passed.',
+                . 'quantity sets the stock of a product without combinations, with a stock movement as stock_set_quantity does '
+                . '(a stock shared with other shops needs all_shops). Changing the name does not change the URL unless link_rewrite is passed.',
                 ['id_product' => Schema::id('Product id.')] + $this->productProperties(false),
                 ['id_product'],
                 Capability::PRODUCTS_UPDATE,
@@ -199,7 +202,8 @@ final class ProductTools implements ToolProviderInterface
                     $this->changes($args, $ctx, false),
                     $ctx->idShop,
                     $this->idLang($args, $ctx),
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('all_shops', false)
                 ),
                 readOnly: false,
                 destructive: true,
@@ -246,7 +250,8 @@ final class ProductTools implements ToolProviderInterface
             'price_tax_excl' => Schema::number('Retail price, tax excluded.', 0),
             'wholesale_price' => Schema::number('Cost price, tax excluded.', 0),
             'id_tax_rules_group' => Schema::integer('Tax rules group id (0 = no tax).', 0),
-            'quantity' => Schema::integer('Available stock (products without combinations only).'),
+            'quantity' => Schema::integer('Available stock (products without combinations only), saved with a stock movement.'),
+            'all_shops' => Schema::boolean('With quantity: allow the change of a stock shared with other shops of the group (tell the user which shops first).'),
             'id_category_default' => Schema::id('Main category. Defaults to the first of category_ids, or Home.'),
             'category_ids' => Schema::idList('Categories the product belongs to.'),
             'product_type' => Schema::enum(
