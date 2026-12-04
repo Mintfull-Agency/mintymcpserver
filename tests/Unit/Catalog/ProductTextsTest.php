@@ -28,6 +28,11 @@ class ProductTextsTest extends TestCase
         ], $texts->columns);
     }
 
+    public function testFromArray_MetaTitleOf128Characters_IsAccepted(): void
+    {
+        self::assertSame(['meta_title' => str_repeat('a', 128)], ProductTexts::fromArray(['meta_title' => str_repeat('a', 128)])->columns);
+    }
+
     public function testFromArray_NoField_IsEmpty(): void
     {
         self::assertTrue(ProductTexts::fromArray([])->isEmpty());
@@ -78,6 +83,7 @@ class ProductTextsTest extends TestCase
             'bad url' => [['link_rewrite' => 'Baume & co']],
             'empty url' => [['link_rewrite' => '']],
             'name too long' => [['name' => str_repeat('a', 129)]],
+            'meta title too long' => [['meta_title' => str_repeat('a', 129)]],
         ];
     }
 }

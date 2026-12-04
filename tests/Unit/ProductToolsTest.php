@@ -197,6 +197,23 @@ final class ProductToolsTest extends TestCase
         );
     }
 
+    public function testProductUpdate_MetaTitle_IsCheckedAgainstTheColumnLength(): void
+    {
+        $languages = $this->createMock(LanguageResolver::class);
+        $languages->expects(self::once())
+            ->method('toLangValues')
+            ->with('Baume', 'meta_title', 1, self::anything(), false, 128)
+            ->willReturn([1 => 'Baume']);
+        $service = $this->createStub(ProductService::class);
+        $service->method('update')->willReturn(['id_product' => 47]);
+
+        foreach ((new ProductTools($service, $languages))->getTools() as $tool) {
+            if ('product_update' === $tool->name) {
+                ($tool->handler)(new Args(['id_product' => 47, 'meta_title' => 'Baume']), $this->context(self::FULL));
+            }
+        }
+    }
+
     public function testSchemas_CreateAndUpdate_AdvertiseTheNewArguments(): void
     {
         $service = $this->createStub(ProductService::class);

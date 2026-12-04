@@ -52,7 +52,7 @@ final class CatalogTextTools implements ToolProviderInterface
             'name' => ['type' => 'string'],
             'summary' => ['type' => 'string', 'description' => 'Short description, HTML. Its text (tags not counted) is limited by the shop setting "Short description max size", 800 by default.'],
             'description' => ['type' => 'string', 'description' => 'HTML'],
-            'meta_title' => ['type' => 'string'],
+            'meta_title' => ['type' => 'string', 'description' => '128 characters at most'],
             'meta_description' => ['type' => 'string'],
             'link_rewrite' => ['type' => 'string', 'description' => 'End of the URL, e.g. "cleansing-balm-125-ml". Changing it breaks the old URL.'],
         ],
