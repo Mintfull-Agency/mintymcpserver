@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Translation;
 
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
+use Mintfull\MintyMcpServer\History\OwnSettings;
 
 /**
  * Translation instructions of a shop: style, glossary and terms never translated. They serve
@@ -18,9 +19,9 @@ use Mintfull\MintyMcpServer\History\ChangeCapture;
  */
 class TranslationGuidelines
 {
-    public const STYLE = 'MINTYMCPSERVER_TRANSLATION_STYLE';
-    public const GLOSSARY = 'MINTYMCPSERVER_TRANSLATION_GLOSSARY';
-    public const KEEP = 'MINTYMCPSERVER_TRANSLATION_KEEP';
+    public const STYLE = OwnSettings::TRANSLATION_STYLE;
+    public const GLOSSARY = OwnSettings::TRANSLATION_GLOSSARY;
+    public const KEEP = OwnSettings::TRANSLATION_KEEP;
 
     /** Maximum length of each text, after cleaning. */
     public const MAX_LENGTH = 8000;
@@ -131,7 +132,7 @@ class TranslationGuidelines
     {
         foreach (self::normalise($partial) as $field => $value) {
             $key = self::FIELDS[$field];
-            // Reported by hand: PrestaShop before 9.2.1 runs no hook on configuration writes.
+            // Reported by hand: PrestaShop before 9.1.0 runs no hook on configuration writes.
             if (self::ALL_SHOPS === $idShop) {
                 ChangeCapture::active()?->configurationWillChange($key, false, 0, 0);
             } else {
