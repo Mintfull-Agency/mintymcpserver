@@ -8,9 +8,11 @@ use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Support\Money;
 
 /**
  * Order writes, following the PrestaShop 9 back-office handlers step by step so that the same
@@ -27,6 +29,7 @@ class OrderWriteService
     public function __construct(
         private readonly OrderRepository $orders,
         private readonly CustomerRepository $customers,
+        private readonly OrderEditRepository $refunds,
     ) {
     }
 
@@ -240,12 +243,17 @@ class OrderWriteService
             throw new InvalidArgumentsException('Nothing to update.', 'Pass id_order_state, tracking_number, internal_note or message_to_customer.');
         }
 
+        if (null !== $idOrderState) {
+            // Checked before anything is written, so that no other field is saved either.
+            self::assertNotCancelState($idOrderState, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop));
+        }
+
         $order = $this->load($idOrder, $idShop, $employee);
         $done = [];
         $warnings = [];
 
         if (null !== $idOrderState) {
-            $warning = $this->changeState($order, $idOrderState, $employee);
+            $warning = $this->changeState($order, $this->newState($order, $idOrderState), $employee);
             $done[] = 'status changed';
             if (null !== $warning) {
                 $warnings[] = $warning;
@@ -281,17 +289,132 @@ class OrderWriteService
     /**
      * @return array<string, mixed>
      */
-    public function cancel(int $idOrder, int $idShop, \Employee $employee): array
+    public function cancel(int $idOrder, int $idShop, \Employee $employee, bool $confirmPaid = false): array
     {
         $order = $this->load($idOrder, $idShop, $employee);
-        $warning = $this->changeState($order, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop), $employee);
+        // The current status first: an order already cancelled has nothing to do, paid or not.
+        $state = $this->newState($order, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop));
+        $paid = (bool) $order->hasBeenPaid() || $order->hasPayments();
+        $left = $paid
+            ? self::leftToRefund($this->refunds->lines($idOrder), (float) $order->total_shipping_tax_incl, $this->refunds->shippingRefunded($idOrder))
+            : ['products' => 0, 'shipping' => 0.0];
+        self::assertCancellable($paid, $left, $confirmPaid);
+        $warning = $this->changeState($order, $state, $employee);
 
         return [
             'cancelled' => true,
             'id_order' => $idOrder,
-            'note' => 'The order is kept with the status Canceled (orders and invoices are never deleted). '
-                . 'Refunds, if any, are made in the back office (Orders > order > Refund).',
+            'note' => self::cancelNote($paid, $left),
         ] + (null === $warning ? [] : ['warnings' => [$warning]]);
+    }
+
+    /**
+     * order_update requires a weaker right than order_cancel and skips its paid-order check:
+     * cancelling goes through order_cancel only.
+     *
+     * @internal public for the unit tests
+     */
+    public static function assertNotCancelState(int $idOrderState, int $idCanceledState): void
+    {
+        if ($idCanceledState > 0 && $idOrderState === $idCanceledState) {
+            throw new ConflictException(
+                'order_update does not cancel orders: nothing was written.',
+                'Use order_cancel: it checks whether the order has been paid and refunded before cancelling it.',
+                ['id_order_state' => 'status Canceled']
+            );
+        }
+    }
+
+    /**
+     * What the refund tools could still give back, with the bounds of the back office: product
+     * units neither refunded nor returned, and the shipping not covered by earlier credit slips
+     * (as order_edit_options reports them in lines[].quantity_refundable and shipping_refundable).
+     *
+     * @param list<array<string, mixed>> $lines rows of OrderEditRepository::lines()
+     *
+     * @return array{products: int, shipping: float}
+     *
+     * @internal public for the unit tests
+     */
+    public static function leftToRefund(array $lines, float $shippingTaxIncl, float $shippingRefunded): array
+    {
+        $products = 0;
+        foreach ($lines as $line) {
+            $products += max(0, (int) $line['product_quantity'] - (int) $line['product_quantity_refunded'] - (int) $line['product_quantity_return']);
+        }
+
+        return ['products' => $products, 'shipping' => max(0.0, Money::round($shippingTaxIncl - $shippingRefunded))];
+    }
+
+    /**
+     * The back office lets a paid order be cancelled, but the status change alone refunds nothing:
+     * no credit slip, no voucher, the money stays with the shop. An agent acting on a chat sentence
+     * must say it means it, otherwise it is sent to the refund tools. An order already refunded
+     * in full has nothing left to give back, so it is cancelled without confirmation.
+     *
+     * @param array{products: int, shipping: float} $left
+     *
+     * @internal public for the unit tests
+     */
+    public static function assertCancellable(bool $paid, array $left, bool $confirmPaid): void
+    {
+        if (!$paid || $confirmPaid || self::nothingLeft($left)) {
+            return;
+        }
+
+        throw new ConflictException(
+            sprintf(
+                'This order has been paid and is not fully refunded (%s left to refund): cancelling it changes its status only and refunds nothing (no credit slip, no voucher).',
+                self::describeLeft($left)
+            ),
+            'To refund the customer, read available_actions with order_edit_options and use the refund tool it allows: '
+            . 'order_refund_partial (any paid order) or order_refund_standard (merchandise returns enabled, order not delivered). '
+            . 'Refunds made outside PrestaShop (bank transfer, payment provider) are not seen here: in that case, or to cancel '
+            . 'without any refund, confirm with the user and call order_cancel again with confirm_paid=true.'
+        );
+    }
+
+    /**
+     * @param array{products: int, shipping: float} $left
+     *
+     * @internal public for the unit tests
+     */
+    public static function cancelNote(bool $paid, array $left): string
+    {
+        $note = 'The order is kept with the status Canceled (orders and invoices are never deleted).';
+        if (!$paid) {
+            return $note;
+        }
+        if (self::nothingLeft($left)) {
+            return $note . ' It had already been refunded in full (credit slips or vouchers): nothing was left to refund.';
+        }
+
+        return $note . sprintf(' No refund was made (%s left to refund): to refund the customer, read available_actions with order_edit_options ', self::describeLeft($left))
+            . 'and use the refund tool it allows (order_refund_partial or order_refund_standard).';
+    }
+
+    /**
+     * @param array{products: int, shipping: float} $left
+     */
+    private static function nothingLeft(array $left): bool
+    {
+        return $left['products'] <= 0 && $left['shipping'] <= 0.0;
+    }
+
+    /**
+     * @param array{products: int, shipping: float} $left
+     */
+    private static function describeLeft(array $left): string
+    {
+        $parts = [];
+        if ($left['products'] > 0) {
+            $parts[] = sprintf('%d product unit(s)', $left['products']);
+        }
+        if ($left['shipping'] > 0.0) {
+            $parts[] = sprintf('%.2f of shipping tax incl.', $left['shipping']);
+        }
+
+        return implode(' and ', $parts);
     }
 
     /**
@@ -334,9 +457,9 @@ class OrderWriteService
     }
 
     /**
-     * @return string|null a warning when the status is saved but its email could not be sent
+     * The status to move the order to: it must exist and differ from the current one.
      */
-    private function changeState(\Order $order, int $idOrderState, \Employee $employee): ?string
+    private function newState(\Order $order, int $idOrderState): \OrderState
     {
         $state = new \OrderState($idOrderState, (int) $order->id_lang);
         if (!\Validate::isLoadedObject($state) || $state->deleted) {
@@ -346,6 +469,15 @@ class OrderWriteService
             throw new ConflictException(sprintf('The order already has the status "%s".', (string) $state->name), 'Nothing to do.');
         }
 
+        return $state;
+    }
+
+    /**
+     * @return string|null a warning when the status is saved but its email could not be sent
+     */
+    private function changeState(\Order $order, \OrderState $state, \Employee $employee): ?string
+    {
+        $idOrderState = (int) $state->id;
         $history = new \OrderHistory();
         $history->id_order = (int) $order->id;
         $history->id_employee = (int) $employee->id;

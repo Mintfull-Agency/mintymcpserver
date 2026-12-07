@@ -153,10 +153,11 @@ final class OrderTools implements ToolProviderInterface
                 'Update an order',
                 'Changes the status of an order (the customer receives the email of the new status, if it has one), sets the tracking number '
                 . '(with the "in transit" email when the carrier has a tracking URL), writes the internal note (back office only) '
-                . 'or sends a message to the customer (email + customer account). Products and prices are changed in the back office.',
+                . 'or sends a message to the customer (email + customer account). Products and prices are changed in the back office. '
+                . 'The status Canceled is refused: cancel an order with order_cancel.',
                 [
                     'id_order' => Schema::id('Order id.'),
-                    'id_order_state' => Schema::id('New status (see order_states_list).'),
+                    'id_order_state' => Schema::id('New status (see order_states_list), except Canceled (use order_cancel).'),
                     'tracking_number' => Schema::string('Carrier tracking number.'),
                     'internal_note' => Schema::string('Internal note, visible only in the back office (replaces the current one).'),
                     'message_to_customer' => Schema::string('Message sent to the customer by email and shown in their account.'),
@@ -181,11 +182,22 @@ final class OrderTools implements ToolProviderInterface
                 'order_cancel',
                 'Cancel an order',
                 'Cancels an order (status Canceled, the customer is notified as for the back office). Orders are never deleted: '
-                . 'invoices and their numbering must stay complete. Refunds are made in the back office. Always confirm with the user first.',
-                ['id_order' => Schema::id('Order id.')],
+                . 'invoices and their numbering must stay complete. Cancelling refunds nothing: a paid order that is not fully refunded '
+                . 'is refused unless confirm_paid=true. To refund it, use the refund tool that available_actions of order_edit_options '
+                . 'allows (order_refund_partial, or order_refund_standard while not delivered with merchandise returns enabled); '
+                . 'to remove products from an unpaid order use order_cancel_products. Always confirm with the user first.',
+                [
+                    'id_order' => Schema::id('Order id.'),
+                    'confirm_paid' => Schema::boolean('Cancel a paid order that is not fully refunded, without any refund (default false).'),
+                ],
                 ['id_order'],
                 Capability::ORDERS_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->writer->cancel($args->requireInt('id_order', 1), $ctx->idShop, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->writer->cancel(
+                    $args->requireInt('id_order', 1),
+                    $ctx->idShop,
+                    $ctx->employee,
+                    (bool) $args->bool('confirm_paid', false)
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false,
