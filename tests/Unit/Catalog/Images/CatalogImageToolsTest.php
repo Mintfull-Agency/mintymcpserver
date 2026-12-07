@@ -334,7 +334,7 @@ final class CatalogImageToolsTest extends TestCase
      */
     private static function product(int $id): array
     {
-        return ['id' => $id, 'name' => 'Mini sac', 'reference' => 'MINI02', 'brand' => '', 'default_category' => '', 'price_tax_excl' => 0.0, 'quantity' => 0, 'active' => true];
+        return ['id' => $id, 'name' => 'Mini sac', 'reference' => 'MINI02', 'mpn' => '', 'supplier_reference' => '', 'brand' => '', 'default_category' => '', 'price_tax_excl' => 0.0, 'quantity' => 0, 'active' => true];
     }
 
     /**
