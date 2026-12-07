@@ -128,6 +128,12 @@ if (!class_exists('Validate')) {
             return !preg_match('/<[\s]*script|\bon[a-z]+[\s]*=/i', $html) && ($allowIframe || !preg_match('/<[\s]*i?frame/i', $html));
         }
 
+        /** As the core: up to 13 digits. */
+        public static function isEan13(mixed $ean13): bool
+        {
+            return !$ean13 || (bool) preg_match('/^[0-9]{0,13}$/', (string) $ean13);
+        }
+
         /** PrestaShop 9.2.1: called by the core with the language and the object only. */
         public static function defaultLanguageRequiredWhenActive(mixed $value, ?int $langId, \ObjectModel $object): bool
         {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Service;
 
+use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
@@ -246,8 +247,10 @@ class ProductService
 
         $product = $this->load($idProduct, $idShop);
         $this->assertManageable($idProduct, $employee);
+        $ecotaxBefore = (float) $product->ecotax;
         $this->apply($product, $changes, $idShop, false);
-        $this->validate($product);
+        $fields = ProductFieldsToUpdate::of($changes, $ecotaxBefore !== (float) $product->ecotax);
+        $this->validate($product, $fields);
 
         if (null !== $changes->quantity) {
             if ($product->hasCombinations()) {
@@ -264,6 +267,11 @@ class ProductService
             }
         }
 
+        // A partial update on this shop only, as the core's product repository does: a full update
+        // would copy this shop's price, status, visibility... into the product table and re-validate
+        // every language. The product hooks still run.
+        $product->setFieldsToUpdate($fields);
+        $product->id_shop_list = [$idShop];
         if (!$product->update()) {
             throw new ToolException('PrestaShop could not save the product changes (database error).', 'The product was not changed. Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
         }
@@ -522,9 +530,12 @@ class ProductService
         ShopAuthority::assertManagesAll(array_merge([$idShop], array_column($others, 'id')), $employee, 'stock');
     }
 
-    private function validate(\Product $product): void
+    /**
+     * @param array<string, true|array<int, true>>|null $only the fields written, null for all
+     */
+    private function validate(\Product $product, ?array $only = null): void
     {
-        ObjectValidator::assertValid($product, ['price' => 'price_tax_excl', 'id_category_default' => 'id_category_default']);
+        ObjectValidator::assertValid($product, ['price' => 'price_tax_excl', 'id_category_default' => 'id_category_default'], null, $only);
     }
 
     /**

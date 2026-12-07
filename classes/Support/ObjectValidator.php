@@ -61,12 +61,14 @@ final class ObjectValidator
 
     /**
      * @param array<string, string> $argumentNames ObjectModel property => tool argument name
+     * @param array<string, true|array<int, true>>|null $only for a partial update, the fields written
+     *                                                      (ObjectModel::setFieldsToUpdate() format); null checks every field
      *
      * @throws InvalidArgumentsException listing every invalid field
      */
-    public static function assertValid(\ObjectModel $object, array $argumentNames = [], ?string $hint = null): void
+    public static function assertValid(\ObjectModel $object, array $argumentNames = [], ?string $hint = null, ?array $only = null): void
     {
-        $errors = self::errors($object, $argumentNames);
+        $errors = self::errors($object, $argumentNames, $only);
         if ([] === $errors) {
             return;
         }
@@ -85,21 +87,32 @@ final class ObjectValidator
 
     /**
      * @param array<string, string> $argumentNames
+     * @param array<string, true|array<int, true>>|null $only
      *
      * @return array<string, string> "argument (lang)" => problem
      */
-    public static function errors(\ObjectModel $object, array $argumentNames = []): array
+    public static function errors(\ObjectModel $object, array $argumentNames = [], ?array $only = null): array
     {
         $definition = \ObjectModel::getDefinition($object);
         $defaultIdLang = (int) \Configuration::get('PS_LANG_DEFAULT');
         $errors = [];
 
         foreach ($definition['fields'] as $property => $rules) {
+            // As ObjectModel::validateFields() on a partial update: the lang and shop fields not
+            // written are skipped, every common field is still checked.
+            if (null !== $only && !isset($only[$property]) && (!empty($rules['lang']) || !empty($rules['shop']))) {
+                continue;
+            }
             $name = $argumentNames[$property] ?? $property;
 
             if (!empty($rules['lang'])) {
                 $values = is_array($object->{$property} ?? null) ? $object->{$property} : [];
-                if ((!empty($rules['required']) || self::requiredWhileActive($rules, $object)) && self::isEmpty($values[$defaultIdLang] ?? null)) {
+                if (null !== $only && is_array($only[$property])) {
+                    // Like the core's partial update: the languages not written are not checked.
+                    $values = array_intersect_key($values, $only[$property]);
+                }
+                if ((null === $only || !is_array($only[$property]) || isset($only[$property][$defaultIdLang]))
+                    && (!empty($rules['required']) || self::requiredWhileActive($rules, $object)) && self::isEmpty($values[$defaultIdLang] ?? null)) {
                     $errors[sprintf('%s (%s)', $name, \Language::getIsoById($defaultIdLang))] = 'is required';
                 }
                 foreach ($values as $idLang => $value) {
