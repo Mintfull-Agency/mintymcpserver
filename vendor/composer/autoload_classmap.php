@@ -53,6 +53,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\ProductImageAttacher' => $baseDir . '/classes/Catalog/Images/ProductImageAttacher.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\ThumbnailGenerator' => $baseDir . '/classes/Catalog/Images/ThumbnailGenerator.php',
     'Mintfull\\MintyMcpServer\\Catalog\\PartialWrite' => $baseDir . '/classes/Catalog/PartialWrite.php',
+    'Mintfull\\MintyMcpServer\\Catalog\\ProductFieldsToUpdate' => $baseDir . '/classes/Catalog/ProductFieldsToUpdate.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductFilter' => $baseDir . '/classes/Catalog/ProductFilter.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductFinder' => $baseDir . '/classes/Catalog/ProductFinder.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductMatcher' => $baseDir . '/classes/Catalog/ProductMatcher.php',

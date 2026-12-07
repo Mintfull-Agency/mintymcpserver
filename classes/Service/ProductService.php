@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Service;
 
+use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
@@ -248,7 +249,7 @@ class ProductService
         $this->assertManageable($idProduct, $employee);
         $ecotaxBefore = (float) $product->ecotax;
         $this->apply($product, $changes, $idShop, false);
-        $fields = self::fieldsToUpdate($changes, $ecotaxBefore !== (float) $product->ecotax);
+        $fields = ProductFieldsToUpdate::of($changes, $ecotaxBefore !== (float) $product->ecotax);
         $this->validate($product, $fields);
 
         if (null !== $changes->quantity) {
@@ -527,35 +528,6 @@ class ProductService
             );
         }
         ShopAuthority::assertManagesAll(array_merge([$idShop], array_column($others, 'id')), $employee, 'stock');
-    }
-
-    /**
-     * The columns an update writes, in the format of ObjectModel::setFieldsToUpdate():
-     * property => true, or property => [id_lang => true] for a translated field.
-     *
-     * @internal public for the unit tests
-     *
-     * @return array<string, true|array<int, true>>
-     */
-    public static function fieldsToUpdate(ProductChanges $changes, bool $ecotaxFolded): array
-    {
-        $fields = array_fill_keys(array_keys($changes->scalarFields), true);
-        if (null !== $changes->idCategoryDefault) {
-            $fields['id_category_default'] = true;
-        }
-        if (null !== $changes->productType) {
-            $fields += ['product_type' => true, 'is_virtual' => true, 'cache_is_pack' => true];
-            if ($ecotaxFolded) {
-                $fields += ['price' => true, 'ecotax' => true];
-            }
-        }
-        foreach ($changes->langFields as $property => $values) {
-            foreach (array_keys($values) as $idLang) {
-                $fields[$property][(int) $idLang] = true;
-            }
-        }
-
-        return $fields;
     }
 
     /**

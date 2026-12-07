@@ -98,7 +98,9 @@ final class ObjectValidator
         $errors = [];
 
         foreach ($definition['fields'] as $property => $rules) {
-            if (null !== $only && !isset($only[$property])) {
+            // As ObjectModel::validateFields() on a partial update: the lang and shop fields not
+            // written are skipped, every common field is still checked.
+            if (null !== $only && !isset($only[$property]) && (!empty($rules['lang']) || !empty($rules['shop']))) {
                 continue;
             }
             $name = $argumentNames[$property] ?? $property;

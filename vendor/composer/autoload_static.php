@@ -68,6 +68,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\ProductImageAttacher' => __DIR__ . '/../..' . '/classes/Catalog/Images/ProductImageAttacher.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\ThumbnailGenerator' => __DIR__ . '/../..' . '/classes/Catalog/Images/ThumbnailGenerator.php',
         'Mintfull\\MintyMcpServer\\Catalog\\PartialWrite' => __DIR__ . '/../..' . '/classes/Catalog/PartialWrite.php',
+        'Mintfull\\MintyMcpServer\\Catalog\\ProductFieldsToUpdate' => __DIR__ . '/../..' . '/classes/Catalog/ProductFieldsToUpdate.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductFilter' => __DIR__ . '/../..' . '/classes/Catalog/ProductFilter.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductFinder' => __DIR__ . '/../..' . '/classes/Catalog/ProductFinder.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductMatcher' => __DIR__ . '/../..' . '/classes/Catalog/ProductMatcher.php',
