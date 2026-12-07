@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.2.4",
+   "softwareVersion": "1.3.0",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 8.1 to 9.2, PHP 8.1+",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.2.4"
+   "version": "1.3.0"
   }
  ]
 }
@@ -238,7 +238,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <h1>Minty MCP Server</h1>
   <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets Claude (claude.ai on the web, desktop and mobile, Claude Desktop, Claude Code) or Codex read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.2.4</li>
+    <li>Version 1.3.0</li>
     <li>PrestaShop 8.1 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -505,7 +505,7 @@ codex mcp login my-shop</code></pre>
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.2.4.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.3.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
 <p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP for Claude tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
@@ -1357,7 +1357,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.2.4",
+ "module_version": "1.3.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 188,
