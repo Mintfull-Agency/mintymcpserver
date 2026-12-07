@@ -44,7 +44,7 @@
   "category_delete": {"group": "products", "description": "Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone."},
 
   "catalog_find_products": {"group": "catalog", "description": "Selects products by brand, category, supplier, text, feature, price, stock or presence of a photo, to check a selection, with their MPN and default supplier reference."},
-  "catalog_update_products": {"group": "catalog", "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable), 1,000 products at most."},
+  "catalog_update_products": {"group": "catalog", "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN), 1,000 products at most."},
   "catalog_create_category": {"group": "catalog", "description": "Creates a category with the same name in every language, or returns the one that already exists under this parent with this name."},
   "catalog_set_product_features": {"group": "catalog", "description": "Gives a feature value in bulk to products found by id, reference or EAN, 500 lines per call."},
   "catalog_get_product_texts": {"group": "catalog", "description": "Reads the native texts of 50 products at most in one language (name, summary, description, meta, URL)."},
