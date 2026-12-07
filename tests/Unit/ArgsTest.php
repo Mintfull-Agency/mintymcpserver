@@ -28,6 +28,18 @@ final class ArgsTest extends TestCase
         (new Args(['id' => 1.5]))->requireInt('id');
     }
 
+    public function testTrimmedString_PaddedValueWithinTheLimit_IsTrimmed(): void
+    {
+        self::assertSame('ABC', (new Args(['ref' => '  ABC  ']))->trimmedString('ref', null, 3));
+    }
+
+    public function testTrimmedString_TrimmedValueOverTheLimit_Throws(): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('"ref" cannot exceed 3');
+        (new Args(['ref' => ' ABCD ']))->trimmedString('ref', null, 3);
+    }
+
     public function testBool_StringValues_AreConverted(): void
     {
         $args = new Args(['a' => 'true', 'b' => '0']);

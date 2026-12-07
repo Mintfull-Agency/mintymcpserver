@@ -44,11 +44,11 @@ final class ProductTools implements ToolProviderInterface
     ];
 
     /**
-     * Length limits of the string arguments that PrestaShop 9 keeps below 64 characters
-     * (ProductSettings::MAX_MPN_LENGTH, Upc::MAX_LENGTH): refused with the argument name, before any load.
+     * Fallback length limits of the string arguments (PrestaShop 8.1+ values: ProductSettings::MAX_MPN_LENGTH,
+     * Upc::MAX_LENGTH, Ean13::MAX_LENGTH), used when Product::$definition does not give the size of the field.
+     * The limit of the running shop wins: PrestaShop 9 accepts a 14-digit GTIN in ean13 (Gtin::MAX_LENGTH).
      */
-    private const STRING_MAX_LENGTHS = ['mpn' => 40, 'upc' => 12];
-    private const STRING_DEFAULT_MAX_LENGTH = 64;
+    private const STRING_MAX_LENGTHS = ['reference' => 64, 'ean13' => 13, 'mpn' => 40, 'upc' => 12];
 
     /**
      * Multilingual arguments => [Product property, max length (0 = unlimited)].
@@ -247,7 +247,7 @@ final class ProductTools implements ToolProviderInterface
                 ? 'Friendly URL slug. Generated from the name when omitted.'
                 : 'Friendly URL slug. Changing it changes the product URL.'),
             'reference' => Schema::string('Merchant reference (SKU).'),
-            'ean13' => Schema::string('EAN-13 barcode.'),
+            'ean13' => Schema::string('EAN-13 barcode (13 digits maximum, 14 on PrestaShop 9 which accepts a GTIN-14).'),
             'mpn' => Schema::string('Manufacturer part number (40 characters maximum).'),
             'upc' => Schema::string('UPC barcode (12 digits maximum).'),
             'price_tax_excl' => Schema::number('Retail price, tax excluded.', 0),
@@ -302,6 +302,17 @@ final class ProductTools implements ToolProviderInterface
         ];
     }
 
+    /**
+     * Size of the Product field in the running shop (Product::$definition), so that a value the
+     * ObjectModel would refuse is refused with the argument name before the product is loaded.
+     */
+    private function stringMaxLength(string $argument, string $property): int
+    {
+        $size = \Product::$definition['fields'][$property]['size'] ?? null;
+
+        return is_int($size) && $size > 0 ? $size : self::STRING_MAX_LENGTHS[$argument];
+    }
+
     private function changes(Args $args, AuthContext $ctx, bool $creation): ProductChanges
     {
         if ($creation && $ctx->can(Capability::PRODUCTS_UPDATE)) {
@@ -314,7 +325,7 @@ final class ProductTools implements ToolProviderInterface
                 continue;
             }
             $scalar[$property] = match ($type) {
-                'string' => trim((string) $args->string($argument, null, self::STRING_MAX_LENGTHS[$argument] ?? self::STRING_DEFAULT_MAX_LENGTH)),
+                'string' => (string) $args->trimmedString($argument, null, $this->stringMaxLength($argument, $property)),
                 'price' => (float) $args->float($argument, null, 0, 1e9),
                 'dimension' => (float) $args->float($argument, null, 0, 1e6),
                 'bool' => (bool) $args->bool($argument),

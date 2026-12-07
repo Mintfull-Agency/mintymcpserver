@@ -130,6 +130,24 @@ final class Args
         return $value;
     }
 
+    /**
+     * Like string(), but trims the value first: the length limit applies to what is saved,
+     * so a value padded with spaces is not refused for its padding.
+     */
+    public function trimmedString(string $key, ?string $default = null, int $maxLength = 0): ?string
+    {
+        if (!$this->has($key)) {
+            return $default;
+        }
+
+        $value = trim((string) $this->string($key));
+        if ($maxLength > 0 && mb_strlen($value) > $maxLength) {
+            throw new InvalidArgumentsException(sprintf('Argument "%s" cannot exceed %d characters.', $key, $maxLength));
+        }
+
+        return $value;
+    }
+
     public function bool(string $key, ?bool $default = null): ?bool
     {
         if (!$this->has($key)) {

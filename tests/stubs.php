@@ -235,6 +235,9 @@ if (!class_exists('CartRule')) {
 if (!class_exists('Product')) {
     class Product
     {
+        /** @var array<string, mixed> */
+        public static $definition = ['fields' => []];
+
         public ?int $id = null;
         public string $product_type = 'standard';
         public bool $is_virtual = false;

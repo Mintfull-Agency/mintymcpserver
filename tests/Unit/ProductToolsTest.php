@@ -145,9 +145,10 @@ final class ProductToolsTest extends TestCase
         yield 'same language twice' => [['tags' => ['fr' => 'A', 'FR' => 'B']], 'twice'];
         // JSON {} decodes to []: it names no language and must not clear the default one (audit run 4).
         yield 'empty tags value' => [['tags' => []], 'names no language'];
-        // PrestaShop 9 keeps the MPN to 40 characters and the UPC to 12, not the 64 of the reference.
+        // PrestaShop 8.1+ keeps the MPN to 40 characters, the UPC to 12 and the EAN-13 to 13, not the 64 of the reference.
         yield 'MPN over 40 characters' => [['mpn' => str_repeat('M', 41)], '"mpn" cannot exceed 40'];
         yield 'UPC over 12 characters' => [['upc' => str_repeat('1', 13)], '"upc" cannot exceed 12'];
+        yield 'EAN-13 over 13 characters' => [['ean13' => str_repeat('1', 14)], '"ean13" cannot exceed 13'];
         yield 'reference over 64 characters' => [['reference' => str_repeat('R', 65)], '"reference" cannot exceed 64'];
     }
 
@@ -175,11 +176,47 @@ final class ProductToolsTest extends TestCase
         yield 'encoded link in short description' => ['description_short', '<a href="javascript&colon;alert(1)">x</a>'];
     }
 
-    public function testProductUpdate_MpnOfFortyCharacters_ReachesTheService(): void
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function stringAtItsLimitProvider(): iterable
     {
-        $changes = $this->capture('product_update', ['id_product' => 47, 'mpn' => str_repeat('M', 40)]);
+        yield 'MPN of 40 characters' => ['mpn', str_repeat('M', 40), str_repeat('M', 40)];
+        yield 'UPC of 12 digits' => ['upc', str_repeat('1', 12), str_repeat('1', 12)];
+        yield 'EAN-13 of 13 digits' => ['ean13', str_repeat('1', 13), str_repeat('1', 13)];
+        // The limit applies to the saved value: the padding is trimmed before the length is checked.
+        yield 'MPN of 40 characters wrapped in spaces' => ['mpn', '  ' . str_repeat('M', 40) . '  ', str_repeat('M', 40)];
+    }
 
-        self::assertSame(str_repeat('M', 40), $changes->scalarFields['mpn']);
+    #[DataProvider('stringAtItsLimitProvider')]
+    public function testProductUpdate_StringAtItsLimit_ReachesTheService(string $argument, string $value, string $expected): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, $argument => $value]);
+
+        self::assertSame($expected, $changes->scalarFields[$argument]);
+    }
+
+    public function testProductCreate_GtinOfFourteenDigitsWhereTheShopAllowsIt_ReachesTheService(): void
+    {
+        // PrestaShop 9 declares ean13 with Gtin::MAX_LENGTH (14): the size of the running shop wins.
+        $definition = \Product::$definition;
+        \Product::$definition['fields']['ean13'] = ['type' => 3, 'validate' => 'isGtin', 'size' => 14];
+
+        try {
+            $changes = $this->capture('product_create', ['name' => 'Box', 'price_tax_excl' => 1.0, 'ean13' => str_repeat('1', 14)]);
+            self::assertSame(str_repeat('1', 14), $changes->scalarFields['ean13']);
+
+            $this->expectException(InvalidArgumentsException::class);
+            $this->expectExceptionMessage('"ean13" cannot exceed 14');
+            $service = $this->createMock(ProductService::class);
+            $service->expects(self::never())->method('create');
+            ($this->tool($service, 'product_create')->handler)(
+                new Args(['name' => 'Box', 'price_tax_excl' => 1.0, 'ean13' => str_repeat('1', 15)]),
+                $this->context(self::FULL)
+            );
+        } finally {
+            \Product::$definition = $definition;
+        }
     }
 
     #[DataProvider('unsafeHtmlProvider')]

@@ -24,6 +24,7 @@ final class ObjectValidator
         'isCleanHtml' => 'contains HTML that PrestaShop refuses (scripts, iframes or on... event attributes)',
         'isLinkRewrite' => 'may only contain lowercase letters, digits, hyphens and underscores',
         'isEan13' => 'must be an EAN-13 barcode (up to 13 digits)',
+        'isGtin' => 'must be a GTIN barcode (EAN-13 or GTIN-14, up to 14 digits)',
         'isUpc' => 'must be a UPC barcode (up to 12 digits)',
         'isMpn' => 'must be a manufacturer part number of 40 characters at most',
         'isPrice' => 'must be a positive amount',
