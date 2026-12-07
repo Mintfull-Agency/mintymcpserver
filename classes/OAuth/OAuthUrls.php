@@ -8,7 +8,7 @@ namespace Mintfull\MintyMcpServer\OAuth;
  * Public URLs of the MCP server and of its OAuth authorization server for one shop.
  *
  * With friendly URLs (the normal case) every URL lives under {shop}/module/mintymcpserver/, without
- * language prefix, so that the address displayed in the back office is the one Claude keeps.
+ * language prefix, so that the address displayed in the back office is the one the MCP client keeps.
  * The issuer is {shop}/module/mintymcpserver: clients find its metadata at
  * {issuer}/.well-known/openid-configuration (always routable) or under the domain root /.well-known/
  * (routed by moduleRoutes when the web server hands /.well-known/ to PrestaShop).

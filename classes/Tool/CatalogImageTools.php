@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tool;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore;
 use Mintfull\MintyMcpServer\Catalog\Images\ImageFingerprint;
 use Mintfull\MintyMcpServer\Catalog\Images\ImagePreparer;
@@ -37,7 +38,7 @@ use Mintfull\MintyMcpServer\Support\LanguageResolver;
  */
 final class CatalogImageTools implements ToolProviderInterface
 {
-    public const DROP_PAGE = 'Advanced Parameters > MCP for Claude > Photos';
+    public const DROP_PAGE = TabPath::ROOT . ' > Photos';
     public const PAGE_SIZE = 20;
     public const MAX_PRODUCTS = 20;
     public const MAX_DELETIONS = 20;

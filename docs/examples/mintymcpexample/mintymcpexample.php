@@ -42,10 +42,10 @@ class MintyMcpExample extends Module
         parent::__construct();
 
         $this->displayName = $this->trans('Minty MCP example', [], 'Modules.Mintymcpexample.Admin');
-        $this->description = $this->trans('Adds a shop banner that Claude can read and change through Minty MCP Server.', [], 'Modules.Mintymcpexample.Admin');
+        $this->description = $this->trans('Adds a shop banner that an AI assistant can read and change through Minty MCP Server.', [], 'Modules.Mintymcpexample.Admin');
 
         // The tab the right is bound to: its "update" permission (Advanced Parameters > Team > Permissions)
-        // decides which employees may let Claude change the banner.
+        // decides which employees may let an AI assistant change the banner.
         $this->tabs = [
             [
                 'class_name' => self::ADMIN_TAB,

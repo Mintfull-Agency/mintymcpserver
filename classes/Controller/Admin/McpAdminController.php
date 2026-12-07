@@ -46,7 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Back-office pages: personal tokens, audit log and (super admin only) module settings.
  *
- * Access to the page itself follows the "MCP for Claude" tab permissions. On top of that,
+ * Access to the page itself follows the "MCP server" tab permissions. On top of that,
  * an employee only sees and manages their own tokens; super admins see every token.
  */
 class McpAdminController extends AbstractAdminController
@@ -100,7 +100,7 @@ class McpAdminController extends AbstractAdminController
         $serverName = $this->serverName($idShop);
 
         return $this->render('@Modules/mintymcpserver/views/templates/admin/tokens.html.twig', $this->layout('tokens', [
-            'layoutTitle' => $this->trans('MCP for Claude', [], self::DOMAIN),
+            'layoutTitle' => $this->trans('MCP server', [], self::DOMAIN),
             'layoutHeaderToolbarBtn' => [
                 'add' => [
                     'href' => $this->generateUrl('mintymcpserver_token_create'),
@@ -146,7 +146,7 @@ class McpAdminController extends AbstractAdminController
         $grantable = RightCatalog::ids($this->accessResolver->grantableCapabilities($employee, $idShop));
         $maxDays = $this->settings->maxTokenLifetimeDays($idShop);
         $values = [
-            'name' => $this->trans('Claude of %firstname%', ['%firstname%' => (string) $employee->firstname], self::DOMAIN),
+            'name' => $this->trans('AI assistant of %firstname%', ['%firstname%' => (string) $employee->firstname], self::DOMAIN),
             'preset' => 'read',
             'scopes' => [],
             'lifetime_days' => 0 === $maxDays ? 365 : min(365, $maxDays),
@@ -190,7 +190,7 @@ class McpAdminController extends AbstractAdminController
         }
 
         return $this->render('@Modules/mintymcpserver/views/templates/admin/token_form.html.twig', $this->layout('tokens', [
-            'layoutTitle' => $this->trans('Connect Claude', [], self::DOMAIN),
+            'layoutTitle' => $this->trans('Connect an AI assistant', [], self::DOMAIN),
             'capabilityGroups' => $this->capabilityGroups($grantable, $this->settings->allowedCapabilities($idShop), $values['scopes']),
             'presets' => $this->presetChoices($grantable),
             'lifetimeChoices' => $this->lifetimeChoices($maxDays),
@@ -294,7 +294,7 @@ class McpAdminController extends AbstractAdminController
     }
 
     /**
-     * Translation guidelines of the shop (style, glossary, terms never translated), read by Claude
+     * Translation guidelines of the shop (style, glossary, terms never translated), read by the MCP client
      * through shop_get_context before it translates or writes texts.
      *
      * PrestaShop 8 access checks (PrestaShop 9 reads the attributes below).
@@ -345,7 +345,7 @@ class McpAdminController extends AbstractAdminController
             try {
                 $this->guidelines->set($idShop, $values);
                 $this->guidelines->inherit($idShop, $inherited);
-                $this->addFlash('success', $this->trans('Translation guidelines saved. Claude reads them before its next translation.', [], self::DOMAIN));
+                $this->addFlash('success', $this->trans('Translation guidelines saved. The AI assistant reads them before its next translation.', [], self::DOMAIN));
             } catch (ToolException $e) {
                 $this->addFlash('error', $this->trans('The guidelines are too long: %max% characters at most per field.', ['%max%' => TranslationGuidelines::MAX_LENGTH], self::DOMAIN));
             } catch (\RuntimeException $e) {
@@ -599,7 +599,7 @@ class McpAdminController extends AbstractAdminController
     private function presetChoices(array $grantable): array
     {
         $help = [
-            'read' => $this->trans('Claude can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.', [], self::DOMAIN),
+            'read' => $this->trans('The AI assistant can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.', [], self::DOMAIN),
             'catalog' => $this->trans('Read access, plus creating and changing products, photos, categories, CMS pages, PrettyBlocks content and vouchers.', [], self::DOMAIN),
             'full' => $this->trans('Everything your PrestaShop account is allowed to do: catalog, content, customers and addresses, orders, vouchers, statistics.', [], self::DOMAIN),
         ];
@@ -670,7 +670,7 @@ class McpAdminController extends AbstractAdminController
     }
 
     /**
-     * Profiles allowed to use Claude = profiles with access to this page (core permission system).
+     * Profiles allowed to use MCP = profiles with access to this page (core permission system).
      *
      * @return list<array{id: int, name: string, allowed: bool}>
      */
@@ -765,11 +765,11 @@ class McpAdminController extends AbstractAdminController
             [
                 'ok' => OAuthUrls::forShop($idShop)->friendlyUrls(),
                 'label' => $this->trans('Friendly URLs are enabled', [], self::DOMAIN),
-                'fix' => $this->trans('Enable them in Shop Parameters > Traffic & SEO: connecting Claude with the back-office account needs them.', [], self::DOMAIN),
+                'fix' => $this->trans('Enable them in Shop Parameters > Traffic & SEO: connecting an AI assistant with the back-office account needs them.', [], self::DOMAIN),
             ],
             [
                 'ok' => [] !== $grantable,
-                'label' => $this->trans('You have rights to give to Claude', [], self::DOMAIN),
+                'label' => $this->trans('You have rights to give to an AI assistant', [], self::DOMAIN),
                 'fix' => $this->trans('A super administrator allows rights in the Settings tab, and your profile needs the matching permissions.', [], self::DOMAIN),
             ],
         ], $this->loginPageDiagnostics($idShop));
@@ -786,7 +786,7 @@ class McpAdminController extends AbstractAdminController
             return [];
         }
 
-        // The state of the login page itself is shown in the "Connect Claude" block, with its buttons.
+        // The state of the login page itself is shown in the "Connect an AI assistant" block, with its buttons.
         $checks = [];
         if ($this->settings->oauthRequiresEmailCode($idShop)) {
             $checks[] = [
@@ -972,7 +972,7 @@ class McpAdminController extends AbstractAdminController
     private function renderShopSelectionRequired(): Response
     {
         return $this->render('@Modules/mintymcpserver/views/templates/admin/select_shop.html.twig', $this->layout('tokens', [
-            'layoutTitle' => $this->trans('MCP for Claude', [], self::DOMAIN),
+            'layoutTitle' => $this->trans('MCP server', [], self::DOMAIN),
         ]));
     }
 
@@ -1015,7 +1015,7 @@ class McpAdminController extends AbstractAdminController
     }
 
     /**
-     * The same URL as the OAuth protected resource: Claude compares them.
+     * The same URL as the OAuth protected resource: MCP clients compare them.
      */
     private function endpointUrl(int $idShop): string
     {

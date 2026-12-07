@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\Response;
  * "Photos" tab: the photos dropped for the AI agent to put on the products, since an MCP
  * connector carries text, not files.
  *
- * Seeing the page follows the "MCP for Claude" tab permissions. Adding or deleting photos
+ * Seeing the page follows the "MCP server" tab permissions. Adding or deleting photos
  * also needs the permission to edit products (super administrators always have it).
  * Dropped photos belong to one shop, as the tokens do: in multistore, a single shop must be
  * selected in the back office.
@@ -60,7 +60,7 @@ final class PhotosAdminController extends AbstractAdminController
         $employee = $this->currentEmployee();
         $idShop = $this->currentShopId();
         $layout = [
-            'layoutTitle' => $this->trans('MCP for Claude', [], self::DOMAIN),
+            'layoutTitle' => $this->trans('MCP server', [], self::DOMAIN),
             'activeTab' => 'photos',
             'showSettingsTab' => $employee->isSuperAdmin(),
             'enableSidebar' => true,

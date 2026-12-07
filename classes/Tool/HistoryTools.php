@@ -60,7 +60,7 @@ final class HistoryTools implements ToolProviderInterface
         return [
             new ToolDefinition(
                 self::LIST_TOOL,
-                'History: list the changes made through Claude',
+                'History: list the changes made through MCP',
                 'The last changes made on this shop through this MCP server, newest first: date, tool, employee, objects and fields changed '
                 . '(operation "product_links": the categories, tags, accessories or features of a product, named in fields), '
                 . 'and whether each one can still be undone with change_revert (a deletion says why it cannot be recreated, or what its recreation '
@@ -71,7 +71,7 @@ final class HistoryTools implements ToolProviderInterface
                 [
                     'object_type' => Schema::string('Type of object, as returned by this tool (e.g. "Product", "Category", "CMS", "Configuration").'),
                     'object_id' => Schema::id('Id of the object (with object_type).'),
-                    'this_connection_only' => Schema::boolean('true to list only the changes made through this connection (this conversation with Claude, or this access key).'),
+                    'this_connection_only' => Schema::boolean('true to list only the changes made through this connection (this conversation, or this access key).'),
                     'last_minutes' => Schema::integer('Only the changes of the last N minutes (e.g. 30 for "what you just did").', 1, 43200),
                 ] + Schema::pagination(10, 10),
                 [],
@@ -336,7 +336,7 @@ final class HistoryTools implements ToolProviderInterface
             return new ConflictException(
                 sprintf('A deleted object cannot be recreated: %s.', $recreation),
                 [] === $preview['later_change_ids']
-                    ? 'This happened outside Claude (back office). Show the user what stands in the way; nothing was changed.'
+                    ? 'This happened outside MCP (back office). Show the user what stands in the way; nothing was changed.'
                     : sprintf('Undo the later changes first (change_id %s, newest first), then this one.', implode(', ', $preview['later_change_ids'])),
                 $conflicts
             );
@@ -412,7 +412,7 @@ final class HistoryTools implements ToolProviderInterface
             default => [
                 'Some values were changed again since this change: undoing it would overwrite that newer work.',
                 [] === $preview['later_change_ids']
-                    ? 'They were changed outside Claude (back office). Show the user the differences and fix them by hand if they agree.'
+                    ? 'They were changed outside MCP (back office). Show the user the differences and fix them by hand if they agree.'
                     : sprintf('Undo the later changes first (change_id %s, newest first), then this one.', implode(', ', $preview['later_change_ids'])),
             ],
         };

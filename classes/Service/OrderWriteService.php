@@ -212,7 +212,7 @@ class OrderWriteService
         $this->addMessage(
             $customer,
             $order,
-            sprintf('Order created through Claude (MCP) by %s %s.', (string) $employee->firstname, (string) $employee->lastname),
+            sprintf('Order created through MCP by %s %s.', (string) $employee->firstname, (string) $employee->lastname),
             true,
             $idShop,
             (int) $order->id_lang,

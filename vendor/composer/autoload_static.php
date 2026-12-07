@@ -29,6 +29,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Admin\\ReturnRoute' => __DIR__ . '/../..' . '/classes/Admin/ReturnRoute.php',
         'Mintfull\\MintyMcpServer\\Admin\\RightsSummary' => __DIR__ . '/../..' . '/classes/Admin/RightsSummary.php',
         'Mintfull\\MintyMcpServer\\Admin\\SensitiveRight' => __DIR__ . '/../..' . '/classes/Admin/SensitiveRight.php',
+        'Mintfull\\MintyMcpServer\\Admin\\TabPath' => __DIR__ . '/../..' . '/classes/Admin/TabPath.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\AllShopsContext' => __DIR__ . '/../..' . '/classes/CatalogStructure/AllShopsContext.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\AttachmentRepository' => __DIR__ . '/../..' . '/classes/CatalogStructure/AttachmentRepository.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\AttributeRepository' => __DIR__ . '/../..' . '/classes/CatalogStructure/AttributeRepository.php',

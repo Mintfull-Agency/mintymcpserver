@@ -12,9 +12,9 @@
   <form method="post" action="{{ path('mintymcpserver_settings') }}" id="mintymcpserver-settings-form">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
 
-    {# 1. Is Claude allowed on this shop at all? #}
+    {# 1. Is the MCP server switched on for this shop at all? #}
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">power_settings_new</i> {{ 'Claude on this shop'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">power_settings_new</i> {{ 'MCP server on this shop'|trans }}</h3>
       <div class="card-body">
         <div class="form-check">
           <input class="form-check-input" type="checkbox" name="enabled" value="1" id="mintymcpserver-enabled" {{ enabled ? 'checked' : '' }} aria-describedby="mintymcpserver-enabled-help">
@@ -24,11 +24,11 @@
       </div>
     </div>
 
-    {# 2. What may Claude do? #}
+    {# 2. What may AI assistants do? #}
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">tune</i> {{ 'What may Claude do on this shop?'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">tune</i> {{ 'What may AI assistants do on this shop?'|trans }}</h3>
       <div class="card-body">
-        <p class="mintymcpserver-muted">{{ 'This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.'|trans }}</p>
+        <p class="mintymcpserver-muted">{{ 'This is the maximum for everybody. Each employee then gives their AI assistant at most what their own PrestaShop account allows.'|trans }}</p>
         <div class="mintymcpserver-presets">
           {% for preset in presetChoices %}
             <label class="mintymcpserver-preset">
@@ -56,15 +56,15 @@
         {% endif %}
 
         <p class="mintymcpserver-muted mt-3 mb-0">
-          {{ 'Connections already made keep their rights: to give one more, revoke it and connect Claude again.'|trans }}
+          {{ 'Connections already made keep their rights: to give one more, revoke it and connect the AI assistant again.'|trans }}
           <a href="{{ path('mintymcpserver_tokens') }}">{{ 'See the connections'|trans }}</a>
         </p>
       </div>
     </div>
 
-    {# 3. Who may use Claude? #}
+    {# 3. Who may use an AI assistant? #}
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">group</i> {{ 'Who can use Claude?'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">group</i> {{ 'Who can use an AI assistant?'|trans }}</h3>
       <div class="card-body">
         <p class="mintymcpserver-muted">{{ 'Super administrators always can. Tick the other profiles allowed to create their own access.'|trans }}</p>
         {% for profile in profiles %}
@@ -78,13 +78,13 @@
       </div>
     </div>
 
-    {# 4. How does Claude connect? #}
+    {# 4. How do AI assistants connect? #}
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">login</i> {{ 'How Claude connects'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">login</i> {{ 'How AI assistants connect'|trans }}</h3>
       <div class="card-body">
         <div class="form-check">
           <input class="form-check-input" type="checkbox" name="oauth_enabled" value="1" id="mintymcpserver-oauth" {{ oauthEnabled ? 'checked' : '' }} aria-describedby="mintymcpserver-oauth-help">
-          <label class="form-check-label" for="mintymcpserver-oauth"><strong>{{ 'Employees connect Claude by logging in with their back-office account'|trans }}</strong></label>
+          <label class="form-check-label" for="mintymcpserver-oauth"><strong>{{ 'Employees connect their AI assistant by logging in with their back-office account'|trans }}</strong></label>
         </div>
         <small class="form-text" id="mintymcpserver-oauth-help">{{ 'Recommended: nobody has to copy a key. Access keys keep working either way.'|trans }}</small>
         {% if oauthEnabled %}
@@ -150,7 +150,7 @@
           <input class="form-check-input" type="checkbox" name="compact_tools" value="1" id="mintymcpserver-compact" {{ compactTools ? 'checked' : '' }} aria-describedby="mintymcpserver-compact-help">
           <label class="form-check-label" for="mintymcpserver-compact"><strong>{{ 'Compact list of tools'|trans }}</strong></label>
         </div>
-        <small class="form-text" id="mintymcpserver-compact-help">{{ 'Claude gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.'|trans }}</small>
+        <small class="form-text" id="mintymcpserver-compact-help">{{ 'The AI assistant gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.'|trans }}</small>
 
         {% if suggestedProxy %}
           <div class="alert alert-info mt-3" role="alert">
@@ -199,7 +199,7 @@
           <span class="badge {{ loginPage.open ? 'badge-success' : 'badge-warning' }}">{{ loginPage.open ? 'Open'|trans : 'Closed'|trans }}</span>
           {{ loginPage.status }}
         </p>
-        <p class="mintymcpserver-muted">{{ 'Closed, it answers like an unknown page. Open it just before connecting Claude: connections already made keep working.'|trans }}</p>
+        <p class="mintymcpserver-muted">{{ 'Closed, it answers like an unknown page. Open it just before connecting an AI assistant: connections already made keep working.'|trans }}</p>
         <form method="post" action="{{ path('mintymcpserver_settings') }}" class="mintymcpserver-inline-form">
           <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
           <label for="mintymcpserver-login-page-duration">{{ 'Open for'|trans }}</label>

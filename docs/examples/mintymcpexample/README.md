@@ -7,7 +7,7 @@ It goes with [`docs/EXTENDING.md`](../../EXTENDING.md). Minty MCP Server does no
 ## Requirements
 - PrestaShop 9.0+
 - PHP 8.1+
-- Minty MCP Server installed (without it, the module installs but adds nothing to Claude)
+- Minty MCP Server installed (without it, the module installs but adds nothing to the MCP client)
 
 ## What it adds
 
@@ -18,7 +18,7 @@ It goes with [`docs/EXTENDING.md`](../../EXTENDING.md). Minty MCP Server does no
 | Tool (write) | `example_set_banner` | `mintymcpexample.banner.update` (the module's right) |
 | Prompt | `example_morning_brief` | `orders.read` |
 
-The module also creates the **Advanced Parameters > Shop banner** page, where the message can be edited without Claude. That is the tab the right is bound to.
+The module also creates the **Advanced Parameters > Shop banner** page, where the message can be edited without MCP. That is the tab the right is bound to.
 
 ## Installation
 ```bash
@@ -26,7 +26,7 @@ cp -R docs/examples/mintymcpexample /path/to/prestashop/modules/
 # Then install "Minty MCP example" in Modules > Module Manager
 ```
 
-Then, in **Advanced Parameters > MCP for Claude > Settings**, check "Change the shop banner message" in the "Rights added by other modules" block. The right stays disabled until you do.
+Then, in **Advanced Parameters > MCP server > Settings**, check "Change the shop banner message" in the "Rights added by other modules" block. The right stays disabled until you do.
 
 ## Files
 

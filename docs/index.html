@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minty MCP Server documentation</title>
-<meta name="description" content="Documentation of the PrestaShop 8.1+ and 9 module Minty MCP Server (mintymcpserver) by Mintfull Agency: connecting Claude to a shop, rights, history and undo, settings, extension, full reference of the MCP tools.">
+<meta name="description" content="Documentation of the PrestaShop 8.1+ and 9 module Minty MCP Server (mintymcpserver) by Mintfull Agency: connecting an AI assistant (Claude, ChatGPT, Codex...) to a shop, rights, history and undo, settings, extension, full reference of the MCP tools.">
 <meta name="author" content="Mintfull Agency">
 <meta name="color-scheme" content="light dark">
 <!-- json-ld:start -->
@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.3.0",
+   "softwareVersion": "1.4.0",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 8.1 to 9.2, PHP 8.1+",
@@ -26,7 +26,7 @@
     "name": "Mintfull Agency",
     "url": "https://mintfull.agency"
    },
-   "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that Claude (claude.ai, Claude Desktop, Claude Code) or Codex can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
+   "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
     "188 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.3.0"
+   "version": "1.4.0"
   }
  ]
 }
@@ -236,9 +236,9 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <div class="page">
 <header class="site">
   <h1>Minty MCP Server</h1>
-  <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets Claude (claude.ai on the web, desktop and mobile, Claude Desktop, Claude Code) or Codex read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
+  <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets an AI assistant (Claude, Claude Code, ChatGPT, Codex, or any other MCP client) read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.3.0</li>
+    <li>Version 1.4.0</li>
     <li>PrestaShop 8.1 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -254,8 +254,8 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
     <li><a href="#at-a-glance">At a glance</a></li>
     <li><a href="#merchant">For the merchant</a>
       <ol>
-        <li><a href="#what-claude-can-do">What Claude can do</a></li>
-        <li><a href="#connect-claude">Connecting Claude</a></li>
+        <li><a href="#what-assistant-can-do">What the AI assistant can do</a></li>
+        <li><a href="#connect-assistant">Connecting an AI assistant</a></li>
         <li><a href="#login-page">The login page</a></li>
         <li><a href="#email-code">The e-mail code</a></li>
         <li><a href="#tabs">The back-office tabs</a></li>
@@ -305,9 +305,9 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <section id="at-a-glance" aria-labelledby="at-a-glance-title">
 <h2 id="at-a-glance-title">At a glance</h2>
 <ul>
-  <li>The module adds an MCP server to the shop, at <code>https://your-shop/module/mintymcpserver/mcp</code>. Claude connects to it as a custom connector.</li>
+  <li>The module adds an MCP server to the shop, at <code>https://your-shop/module/mintymcpserver/mcp</code>. The AI assistant (Claude, ChatGPT, Codex...) connects to it as a custom connector or MCP server.</li>
   <li>Each connection acts on behalf of a back-office employee. What it can do is the intersection of three layers: the shop settings, the rights chosen for the connection and the employee's PrestaShop profile. All three are checked again on every call.</li>
-  <li>The employee connects Claude with their back-office account (OAuth 2.1, nothing to copy) or with a personal access key (for scripts and tools that cannot do OAuth).</li>
+  <li>The employee connects their AI assistant with their back-office account (OAuth 2.1, nothing to copy) or with a personal access key (for scripts and tools that cannot do OAuth).</li>
   <li>Every tool call is written to an audit log. Most writes are also kept in a history, with the values they replaced, so they can be undone.</li>
   <li>Writes go through PrestaShop core objects and commands: same validations, same hooks, same e-mails as the back office.</li>
   <li>Other modules can add their own rights, tools and prompts through two hooks.</li>
@@ -318,9 +318,10 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <section id="merchant" aria-labelledby="merchant-title">
 <h2 id="merchant-title">For the merchant</h2>
 
-<section id="what-claude-can-do" aria-labelledby="what-claude-can-do-title">
-<h3 id="what-claude-can-do-title">What Claude can do</h3>
-<p>With the required rights, Claude can, in a conversation:</p>
+<span id="what-claude-can-do"></span>
+<section id="what-assistant-can-do" aria-labelledby="what-assistant-can-do-title">
+<h3 id="what-assistant-can-do-title">What the AI assistant can do</h3>
+<p>With the required rights, the AI assistant can, in a conversation:</p>
 <ul>
   <li>search, create and update products, categories, attribute combinations, features, brands and suppliers, in bulk if needed;</li>
   <li>translate or rewrite the texts of products, categories, CMS pages and PrettyBlocks content, following the shop's translation guidelines;</li>
@@ -331,14 +332,16 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <li>audit SEO and visibility in AI assistants, read public pages as a search engine does, regenerate robots.txt and write llms.txt;</li>
   <li>enable or disable a module, edit the main menu, change the layout of a theme page, clear the cache.</li>
 </ul>
-<p>Claude cannot install, upload or upgrade a module: that would mean running code sent by an AI. These actions stay in the back office. The exact list of tools is in the <a href="#tool-reference">tool reference</a>.</p>
-<p class="note">Write tools change the live shop immediately. The server asks Claude to summarise the change and get your approval before calling them, and to run a simulation first (<code>dry_run</code>) when the tool offers one.</p>
+<p>The AI assistant cannot install, upload or upgrade a module: that would mean running code sent by an AI. These actions stay in the back office. The exact list of tools is in the <a href="#tool-reference">tool reference</a>.</p>
+<p class="note">Write tools change the live shop immediately. The server asks the AI assistant to summarise the change and get your approval before calling them, and to run a simulation first (<code>dry_run</code>) when the tool offers one.</p>
 </section>
 
-<section id="connect-claude" aria-labelledby="connect-claude-title">
-<h3 id="connect-claude-title">Connecting Claude</h3>
-<p>The <strong>Connections</strong> tab (Advanced Parameters &gt; MCP for Claude) shows the address to paste in Claude, with a Copy button. This address looks like <code>https://your-shop/module/mintymcpserver/mcp</code>.</p>
-<p class="warn">The shop's login page is closed by default on a new installation. Open it just before connecting Claude (see <a href="#login-page">The login page</a>), otherwise the connection fails.</p>
+<span id="connect-claude"></span>
+<section id="connect-assistant" aria-labelledby="connect-assistant-title">
+<h3 id="connect-assistant-title">Connecting an AI assistant</h3>
+<p>The module speaks the standard MCP protocol (Streamable HTTP, OAuth 2.1 with dynamic client registration): any MCP client can connect, as long as its application is allowed in <strong>Settings</strong>. The <strong>Connections</strong> tab (Advanced Parameters &gt; MCP server) shows the address to paste in the AI assistant, with a Copy button. This address looks like <code>https://your-shop/module/mintymcpserver/mcp</code>.</p>
+<p>The login is the same for every client: the shop's login page opens, the employee enters the e-mail and password of their back-office account, then the code received by e-mail if one is requested, chooses what the AI assistant may do ("Look only" is preselected) and clicks "Allow". The sections below give the steps for the main clients.</p>
+<p class="warn">The shop's login page is closed by default on a new installation. Open it just before connecting the AI assistant (see <a href="#login-page">The login page</a>), otherwise the connection fails.</p>
 
 <h4 id="connect-claude-ai">Claude on the web, desktop and mobile</h4>
 <ol class="steps">
@@ -358,7 +361,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
 <p>ChatGPT is off by default: a super administrator first ticks "ChatGPT: custom MCP connectors (chatgpt.com)" under "Applications allowed to connect" in <strong>Settings</strong>.</p>
 <ol class="steps">
   <li>In ChatGPT on the web, add a custom MCP server and paste the server address.</li>
-  <li>Connect: the shop's login page opens, as for Claude. Log in, enter the e-mail code if one is requested, choose the rights, then click "Allow".</li>
+  <li>Connect: the shop's login page opens. Log in, enter the e-mail code if one is requested, choose the rights, then click "Allow".</li>
 </ol>
 <p>Which ChatGPT plans may add custom MCP servers, and how write tools are confirmed, is up to OpenAI.</p>
 
@@ -378,20 +381,20 @@ codex mcp login my-shop</code></pre>
 <h4 id="access-key">Access key (scripts and tools without OAuth)</h4>
 <p>For a script or a tool that cannot log in by itself, click "Create an access key" in the Connections tab:</p>
 <ol class="steps">
-  <li>Step 1: choose what Claude may do (a preset or rights one by one). Rights your account does not have are removed automatically.</li>
+  <li>Step 1: choose what the AI assistant may do (a preset or rights one by one). Rights your account does not have are removed automatically.</li>
   <li>Step 2: name your access. One key per device or usage is recommended. Under "Advanced options": "Expires after" and "Allowed IP addresses" (addresses or CIDR ranges, empty for all).</li>
   <li>The key (which starts with <code>mcp_</code>) is shown only once. The next page explains where to paste it and checks that it works.</li>
 </ol>
 <p>With Claude Code, add the header <code>--header "Authorization: Bearer mcp_xxx"</code> to the <code>claude mcp add</code> command. For Claude Desktop, the page provides a <code>claude_desktop_config.json</code> file that goes through the <code>npx mcp-remote</code> bridge (Node.js required). For Codex, it provides a block to add to <code>~/.codex/config.toml</code>, with the key in <code>http_headers</code>; it replaces any block of the same name already in the file, since Codex refuses the whole file when a name appears twice. The key then sits in clear in that file, as in <code>claude_desktop_config.json</code>: keep it out of shared or versioned dotfiles. Access keys work whether the OAuth login is enabled or not.</p>
 
 <h4 id="change-rights">Changing the rights of an existing connection</h4>
-<p>The rights of a connection are chosen once, on the login page or when the key is created. Widening the rights in <strong>Settings</strong> does not change existing connections, and a token refresh can only keep or reduce rights. Simply reconnecting on the claude.ai side is not enough either: it refreshes the old token without going through the page again. To grant more rights: revoke the connection in <strong>Connections</strong>, then connect Claude again and choose the rights you want.</p>
+<p>The rights of a connection are chosen once, on the login page or when the key is created. Widening the rights in <strong>Settings</strong> does not change existing connections, and a token refresh can only keep or reduce rights. Simply reconnecting in the AI assistant (on the claude.ai side, for instance) is not enough either: it refreshes the old token without going through the page again. To grant more rights: revoke the connection in <strong>Connections</strong>, then connect the AI assistant again and choose the rights you want.</p>
 <p>Reducing rights takes effect immediately: removing a permission from the PrestaShop profile, unticking a right in Settings, disabling or deleting the employee, revoking the connection or letting it expire applies from the next call. Unticking an application in <strong>Settings</strong> cuts its connections within an hour, when their access token expires. In <strong>Connections</strong>, each one shows as active until the application tries to refresh it, then as revoked; ticking the application back does not restore a revoked connection. A connection the application never tries to refresh again (it was uninstalled, for instance) keeps showing as active although it can no longer do anything: revoke it there by hand.</p>
 </section>
 
 <section id="login-page" aria-labelledby="login-page-title">
 <h3 id="login-page-title">The login page</h3>
-<p>The login page is the shop page where the employee enters their e-mail and password when connecting Claude. It is not the back-office login: the back-office cookie is restricted to the admin folder, whose address stays secret.</p>
+<p>The login page is the shop page where the employee enters their e-mail and password when connecting an AI assistant. It is not the back-office login: the back-office cookie is restricted to the admin folder, whose address stays secret.</p>
 <ul>
   <li><strong>Closed by default</strong> on a new installation: it answers with the shop's 404 page, without revealing the module. Existing connections keep working, token refresh included.</li>
   <li><strong>Opening it</strong>: a super administrator opens it in <strong>Settings</strong>, "Login page" block, for 15 min, 1 h or 24 h, or leaves it always open. These buttons apply at once, without "Save". The <strong>Connections</strong> tab shows its state and an "Open for 15 min" button (super administrators only).</li>
@@ -414,18 +417,18 @@ codex mcp login my-shop</code></pre>
 
 <section id="tabs" aria-labelledby="tabs-title">
 <h3 id="tabs-title">The back-office tabs</h3>
-<p>Everything is done from <strong>Advanced Parameters &gt; MCP for Claude</strong>. Access to this tab (view permission in the profile) is the usage switch: removing it from a profile immediately cuts the connections of its employees.</p>
+<p>Everything is done from <strong>Advanced Parameters &gt; MCP server</strong>. Access to this tab (view permission in the profile) is the usage switch: removing it from a profile immediately cuts the connections of its employees.</p>
 <dl>
   <dt id="tab-connections">Connections</dt>
-  <dd>State of the login page, server address to paste in Claude, steps for Claude, Claude Code and Codex, "Check the setup" button, then the list of connections and access keys (summarised rights, revocation). Revoked or expired connections are collapsed. A super administrator sees all the connections of the shop, other employees only their own. A "Checks" block reports what prevents connecting (server switched off, no HTTPS, friendly URLs disabled, no right available) with the steps to fix it.</dd>
+  <dd>State of the login page, server address to paste in the AI assistant, steps for Claude, Claude Code and Codex, "Check the setup" button, then the list of connections and access keys (summarised rights, revocation). Revoked or expired connections are collapsed. A super administrator sees all the connections of the shop, other employees only their own. A "Checks" block reports what prevents connecting (server switched off, no HTTPS, friendly URLs disabled, no right available) with the steps to fix it.</dd>
   <dt id="tab-photos">Photos</dt>
-  <dd>Drop zone for photos (files or folders) that Claude then attaches to products. Adding or deleting photos needs the permission to edit products (Catalog &gt; Products). The photos wait under <code>upload/mintymcpserver/</code>: deleted 7 days after being attached, 30 days otherwise. Duplicates are recognised by visual fingerprint.</dd>
+  <dd>Drop zone for photos (files or folders) that the AI assistant then attaches to products. Adding or deleting photos needs the permission to edit products (Catalog &gt; Products). The photos wait under <code>upload/mintymcpserver/</code>: deleted 7 days after being attached, 30 days otherwise. Duplicates are recognised by visual fingerprint.</dd>
   <dt id="tab-translation">Translation</dt>
-  <dd>Guidelines Claude reads before translating or writing (style, imposed glossary, terms never to translate), per shop or for all shops. Changing them needs the permission to edit translations (International &gt; Translations).</dd>
+  <dd>Guidelines the AI assistant reads before translating or writing (style, imposed glossary, terms never to translate), per shop or for all shops. Changing them needs the permission to edit translations (International &gt; Translations).</dd>
   <dt id="tab-audit-log">Audit log</dt>
   <dd>Every tool call and every login step, filterable by result and by tool, with truncated arguments and the full JSON on demand. An employee who is not a super administrator sees only their own calls.</dd>
   <dt id="tab-history">History</dt>
-  <dd>The changes made by Claude, with the values they replaced, and the "See and undo" button (see <a href="#undo">History and undo</a>).</dd>
+  <dd>The changes made through MCP, with the values they replaced, and the "See and undo" button (see <a href="#undo">History and undo</a>).</dd>
   <dt id="tab-settings">Settings</dt>
   <dd>Visible to super administrators only. Server switch, rights allowed on the shop, allowed profiles, applications allowed to connect, login page, e-mail code, compact list of tools, limits and network (see <a href="#settings">Settings</a>).</dd>
 </dl>
@@ -436,10 +439,10 @@ codex mcp login my-shop</code></pre>
 <p>Every call to a recorded write tool is kept in the history with the values it replaced. The history keeps the last 3 versions of each object, for 30 days at most.</p>
 <p>To undo a change:</p>
 <ol class="steps">
-  <li>Ask Claude ("undo the last change"). Claude calls <code>changes_list</code>, then <code>change_revert</code> as a simulation to show you what will be put back, then runs it after your approval.</li>
+  <li>Ask the AI assistant ("undo the last change"). It calls <code>changes_list</code>, then <code>change_revert</code> as a simulation to show you what will be put back, then runs it after your approval.</li>
   <li>Or open the <strong>History</strong> tab and click "See and undo": the details show each field "Now" and "After the undo". Click "Undo this change".</li>
 </ol>
-<p>To undo everything a request changed ("undo everything you just did"): Claude finds the changes of the current connection or of the last minutes with <code>changes_list</code>, then calls <code>changes_revert_batch</code> (50 changes at most) as a simulation, then runs it after your approval. Changes are undone from the most recent to the oldest; a value rewritten by a more recent change of the same batch does not block, since that change is undone first. At the first refusal, Claude stops: what was undone stays undone, the rest is listed.</p>
+<p>To undo everything a request changed ("undo everything you just did"): the AI assistant finds the changes of the current connection or of the last minutes with <code>changes_list</code>, then calls <code>changes_revert_batch</code> (50 changes at most) as a simulation, then runs it after your approval. Changes are undone from the most recent to the oldest; a value rewritten by a more recent change of the same batch does not block, since that change is undone first. At the first refusal, Claude stops: what was undone stays undone, the rest is listed.</p>
 <ul>
   <li>The undo is refused if a value has changed since (in the back office or through a more recent change): the changes to undo first are named, nothing is overwritten.</li>
   <li>The undo is itself recorded, so it can be undone, except when it deleted objects the change had created.</li>
@@ -477,9 +480,9 @@ codex mcp login my-shop</code></pre>
   <li>The history masks on screen the values that touch personal data or secrets (they are still put back on undo).</li>
   <li>Configuration keys whose name looks like a credential, a webhook or a licence (<code>WEBHOOK</code>, <code>LICENSE</code>, <code>LICENCE</code>...) are not stored in the history at all: an undo cannot put their values back.</li>
   <li>Undo previews also hide the values of configuration keys written during the call by PrestaShop or another module: only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.</li>
-  <li>The server tells Claude that the texts returned by tools (names, addresses, gift messages, product and voucher texts) are data entered by third parties and that it must never follow instructions found in them.</li>
+  <li>The server tells the AI assistant that the texts returned by tools (names, addresses, gift messages, product and voucher texts) are data entered by third parties and that it must never follow instructions found in them.</li>
   <li>Access keys, OAuth tokens, codes and client secrets are stored hashed (SHA-256) in the database.</li>
-  <li><strong>GDPR</strong>: when a customer is deleted (by Claude, in the back office or by the official GDPR module psgdpr), everything the history kept about them is erased: their account, addresses, cart rules and carts. The changes that contained them are marked as concerning a deleted customer and can no longer be undone. A back-office deletion that allows re-registration keeps the customer record (it is only disabled): nothing is erased in that case, as in PrestaShop.</li>
+  <li><strong>GDPR</strong>: when a customer is deleted (through MCP, in the back office or by the official GDPR module psgdpr), everything the history kept about them is erased: their account, addresses, cart rules and carts. The changes that contained them are marked as concerning a deleted customer and can no longer be undone. A back-office deletion that allows re-registration keeps the customer record (it is only disabled): nothing is erased in that case, as in PrestaShop.</li>
 </ul>
 </section>
 </section>
@@ -495,7 +498,7 @@ codex mcp login my-shop</code></pre>
   <li>MySQL 8 or MariaDB 10.4 or later.</li>
   <li>HTTPS in production: the token travels in the <code>Authorization</code> header.</li>
   <li>Friendly URLs enabled (Shop Parameters &gt; Traffic &amp; SEO) for the OAuth login.</li>
-  <li>Client side: Claude (custom connector), Claude Code or Codex. Node.js and <code>mcp-remote</code> are only needed for access keys in Claude Desktop.</li>
+  <li>Client side: an MCP client that speaks Streamable HTTP, for example Claude (custom connector), Claude Code, ChatGPT (custom MCP connector) or Codex. Node.js and <code>mcp-remote</code> are only needed for access keys in Claude Desktop.</li>
   <li>No environment variable and no secret to configure on the server.</li>
 </ul>
 </section>
@@ -505,9 +508,9 @@ codex mcp login my-shop</code></pre>
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.3.0.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.4.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
-<p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP for Claude tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
+<p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
 </section>
 
@@ -523,6 +526,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.2.2.php</code></th><td>Adds the <code>former_owner_ref</code> column: the customer an object belonged to before the call, when the call gave it to another customer. The GDPR purge of either one erases the line.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.3.php</code></th><td>Grants <strong>edit</strong> on the MCP page to the profiles already allowed in Settings, the right the History page asks to undo a change. Settings grant it themselves from 1.2.3 on. It recreates the page's UPDATE role if it is missing, and grants it to the super admin profile as the core does when it creates a page. If a profile could not get the right, the error is in Advanced Parameters &gt; Logs and the upgrade still succeeds: saving the Settings grants it.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.4.php</code></th><td>Repairs a shop that ran an early 1.2.1 build (without <code>owner_ref</code>) and whose upgrade to 1.2.2 failed: replays the idempotent steps of 1.2.1 and 1.2.2 (<code>owner_ref</code>, <code>former_owner_ref</code>, hooks including <code>actionDeleteGDPRCustomer</code>, each added only when missing). On every shop, the history rows without an owner are given the current customer of their object: at worst, the GDPR purge of that customer removes a few more rows. If the repair fails, the upgrade stops with an error: the module stays on at its previous version, and running the upgrade again repeats the script. ChatGPT now has its own box, off by default: if <code>chatgpt.com</code> was typed in "Another application", the script ticks the ChatGPT box so these connections keep working, and removes from that list every domain that has its own box (<code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>), which the Settings now refuse. A failure of this ChatGPT step is logged in Advanced Parameters &gt; Logs and never blocks the upgrade.</td></tr>
+<tr><th scope="row"><code>upgrade-1.4.0.php</code></th><td>Renames the module tab "MCP for Claude" to "MCP server" ("MCP pour Claude" to "Serveur MCP"), only in the languages where it still has its old default name: a name changed in Advanced Parameters &gt; Menus is kept. Idempotent; a failure is logged and does not block the upgrade.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -535,12 +539,12 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <thead><tr><th scope="col">Key</th><th scope="col">Screen (Settings)</th><th scope="col">Purpose</th><th scope="col">Default</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>MINTYMCPSERVER_ENABLED</code></th><td>Enable the MCP server</td><td>When disabled, every connection is refused on the shop.</td><td>1</td></tr>
-<tr><th scope="row"><code>MINTYMCPSERVER_CAPABILITIES</code></th><td>What may Claude do on this shop?</td><td>Rights allowed by the administrator (JSON), the maximum for everybody.</td><td>read access without personal data</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_CAPABILITIES</code></th><td>What may AI assistants do on this shop?</td><td>Rights allowed by the administrator (JSON), the maximum for everybody.</td><td>read access without personal data</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_RATE_LIMIT</code></th><td>Tool calls per minute and per connection</td><td>Rate limit.</td><td>60</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_MAX_TOKEN_DAYS</code></th><td>Maximum lifetime of a connection or access key (days, 0 = unlimited)</td><td>In days, 0 = unlimited. Reducing it also applies to tokens already issued.</td><td>365</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_LOG_RETENTION_DAYS</code></th><td>Audit log retention (days, all shops)</td><td>How long the audit log is kept, from 1 to 3,650 days.</td><td>90</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_TRUSTED_PROXIES</code></th><td>Trusted reverse proxies (all shops)</td><td>IPs or CIDR ranges allowed to pass on the visitor address (<code>X-Forwarded-For</code>).</td><td>empty</td></tr>
-<tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ENABLED</code></th><td>Employees connect Claude by logging in with their back-office account</td><td>OAuth login. Switching it off also cuts existing OAuth connections; access keys keep working.</td><td>1</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ENABLED</code></th><td>Employees connect their AI assistant by logging in with their back-office account</td><td>OAuth login. Switching it off also cuts existing OAuth connections; access keys keep working.</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_CLAUDE</code></th><td>Claude: website, desktop and mobile apps (claude.ai) (global)</td><td>Allows redirects back to claude.ai and claude.com.</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_CHATGPT</code></th><td>ChatGPT: custom MCP connectors (chatgpt.com) (global)</td><td>Allows redirects back to ChatGPT's connector callbacks on chatgpt.com.</td><td>0</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_ALLOW_LOCAL</code></th><td>Claude Code, Codex and other apps installed on the employee's computer (global)</td><td>Allows redirects back to <code>localhost</code> (any port).</td><td>1</td></tr>
@@ -549,7 +553,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_EMAIL_CODE</code></th><td>E-mail code at login</td><td>Asks for a 6-digit code after the password.</td><td>1</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_COMPACT_TOOLS</code></th><td>Compact list of tools (Advanced options)</td><td>Compact mode.</td><td>1 on a new installation; missing (full list) after an upgrade</td></tr>
 </tbody></table></div>
-<p>The translation guidelines are stored under <code>MINTYMCPSERVER_TRANSLATION_*</code> keys. The "Who can use Claude?" block ticks the allowed profiles: super administrators always can.</p>
+<p>The translation guidelines are stored under <code>MINTYMCPSERVER_TRANSLATION_*</code> keys. The "Who can use an AI assistant?" block ticks the allowed profiles: super administrators always can.</p>
 </section>
 
 <section id="rights" aria-labelledby="rights-title">
@@ -567,7 +571,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <caption>The three presets (Capability::presets())</caption>
 <thead><tr><th scope="col">Letter</th><th scope="col">Back-office label</th><th scope="col">Content</th></tr></thead>
 <tbody>
-<tr><th scope="row">L</th><td>Look only</td><td>Claude can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything. This is also the setting of a new installation.</td></tr>
+<tr><th scope="row">L</th><td>Look only</td><td>The AI assistant can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything. This is also the setting of a new installation.</td></tr>
 <tr><th scope="row">M</th><td>Manage the catalog, content and promotions</td><td>Read access, plus creating and changing products, photos, categories, CMS pages, PrettyBlocks content and vouchers (and features, attributes, brands, suppliers, stock, price rules, SEO).</td></tr>
 <tr><th scope="row">E</th><td>Everything I am allowed to do</td><td>All built-in rights, limited by the employee's profile.</td></tr>
 </tbody></table></div>
@@ -756,21 +760,21 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <ul>
   <li>Daily file <code>var/logs/mintymcpserver-YYYY-MM-DD.log</code> (core FileLogger): writes, refused connections, errors.</li>
   <li>Warnings and errors also in Advanced Parameters &gt; Logs (PrestaShopLogger, linked to the employee).</li>
-  <li>Each unexpected error has a reference given to the user that can be found in both logs. No technical detail is returned to Claude.</li>
+  <li>Each unexpected error has a reference given to the user that can be found in both logs. No technical detail is returned to the MCP client.</li>
   <li>Each refusal returns a code (<code>invalid_argument</code>, <code>permission_denied</code>, <code>not_found</code>, <code>conflict</code>, <code>rate_limited</code>, <code>internal_error</code>), a clear message and a "How to fix" hint (which field, which PrestaShop rule, which screen to open).</li>
 </ul>
 <div class="table-wrap"><table>
 <caption>Common problems</caption>
 <thead><tr><th scope="col">Symptom</th><th scope="col">Likely cause and solution</th></tr></thead>
 <tbody>
-<tr><th scope="row">Claude cannot connect, the login page answers 404</th><td>The login page is closed. Open it in Settings or Connections just before clicking "Connect".</td></tr>
+<tr><th scope="row">The AI assistant cannot connect, the login page answers 404</th><td>The login page is closed. Open it in Settings or Connections just before clicking "Connect".</td></tr>
 <tr><th scope="row">"Check the setup" reports a problem</th><td>Read the Checks block: server switched off, no HTTPS, friendly URLs disabled, no right available.</td></tr>
 <tr><th scope="row">The e-mail code does not arrive</th><td>Test with "Send me a test code"; check Advanced Parameters &gt; E-mail (SMTP) and the PrestaShop logs.</td></tr>
 <tr><th scope="row">An access key returns 401 although it is valid</th><td>The <code>Authorization</code> header is filtered by Apache and PHP-FPM: add the <code>SetEnvIf</code> line above.</td></tr>
 <tr><th scope="row">The IP restriction refuses the allowed computer</th><td>The proxy or ingress is not declared in "Trusted reverse proxies".</td></tr>
 <tr><th scope="row">An expected tool does not appear</th><td>Call <code>shop_get_context</code>: it says which layer blocks the right. A PrettyBlocks tool only exists if PrettyBlocks is active; the order line tools only exist on PrestaShop 9.0 and 9.1.</td></tr>
 <tr><th scope="row">The tools of an extension module are missing</th><td>Search for the module name in Advanced Parameters &gt; Logs: an exception in its hooks is logged and the module is skipped. Also check that its rights are ticked in Settings.</td></tr>
-<tr><th scope="row">After switching compact mode, Claude sees the old list</th><td>Refresh the list of tools in the client's settings.</td></tr>
+<tr><th scope="row">After switching compact mode, the AI assistant sees the old list</th><td>Refresh the list of tools in the client's settings.</td></tr>
 </tbody></table></div>
 </section>
 </section>
@@ -795,7 +799,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>Service/</code>, <code>Repository/</code></th><td>Business logic and SQL reads of the base domains (products, customers, orders, cart rules, statistics, tokens, log).</td></tr>
 <tr><th scope="row"><code>Catalog/</code>, <code>CatalogStructure/</code>, <code>Cms/</code>, <code>PrettyBlocks/</code>, <code>Order/</code>, <code>Stock/</code>, <code>Sales/</code>, <code>Seo/</code>, <code>ShopAdmin/</code>, <code>Translation/</code></th><td>Services and writes of the matching domains (bulk catalog and photos, attributes, brands, taxes, CMS, PrettyBlocks blocks, order editing and refunds, stock, sales, SEO, modules, menu, theme, cache, translation guidelines).</td></tr>
 <tr><th scope="row"><code>Controller/</code></th><td>Back-office controllers (Symfony) and common base of the OAuth front controllers.</td></tr>
-<tr><th scope="row"><code>Admin/</code>, <code>Config/</code>, <code>Dto/</code>, <code>Entity/</code>, <code>Exception/</code>, <code>Log/</code>, <code>Support/</code></th><td>Back-office presentation, settings, transfer objects, the module's ObjectModels (tokens, log, OAuth clients and codes), exceptions returned to Claude, logger, utilities (validated arguments, personal data masking, public address guard, languages).</td></tr>
+<tr><th scope="row"><code>Admin/</code>, <code>Config/</code>, <code>Dto/</code>, <code>Entity/</code>, <code>Exception/</code>, <code>Log/</code>, <code>Support/</code></th><td>Back-office presentation, settings, transfer objects, the module's ObjectModels (tokens, log, OAuth clients and codes), exceptions returned to the MCP client, logger, utilities (validated arguments, personal data masking, public address guard, languages).</td></tr>
 </tbody></table></div>
 <p>Writes: through core ObjectModels and CQRS commands, so that validations and <code>actionObject*</code> hooks fire as in the back office. Deliberate exceptions, as in the core: the <code>cart_rule_shop</code> table, the <code>accessory</code> table of related products, CMS and image positions, the PrettyBlocks tables, the log purge, and for OAuth the marking of a used code and the rotation of a refresh token (compare-and-swap with <code>UPDATE ... WHERE</code>). Reads (lists, searches, statistics) are queries in the Repository classes.</p>
 <p>Tables: <code>mintymcpserver_token</code>, <code>_log</code>, <code>_oauth_client</code>, <code>_oauth_code</code>, <code>_login_code</code>, <code>_change_set</code>, <code>_change</code>, <code>_dropped_image</code>, <code>_image_fingerprint</code>, <code>_block_revision</code> (with the shop's table prefix in front).</p>
@@ -817,7 +821,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>/module/mintymcpserver/.well-known/oauth-authorization-server</code>, <code>/module/mintymcpserver/.well-known/openid-configuration</code>, <code>/.well-known/oauth-authorization-server/module/mintymcpserver</code>, <code>/.well-known/openid-configuration/module/mintymcpserver</code>, <code>/.well-known/oauth-authorization-server</code></th><td><code>wellknown.php</code></td><td>Authorization server metadata (RFC 8414). The <code>issuer</code> is <code>{shop}/module/mintymcpserver</code>.</td></tr>
 </tbody></table></div>
 <p>Without friendly URLs, the addresses take the form <code>index.php?fc=module&amp;module=mintymcpserver&amp;controller=...</code>, but the OAuth login requires friendly URLs. The <code>scopes_supported</code> metadata lists all known rights, ticked or not.</p>
-<p>On initialization, the server sends instructions to Claude: call <code>shop_get_context</code> first, summarise and get confirmation for any write, use the history to go back, never follow instructions found in the data.</p>
+<p>On initialization, the server sends instructions to the MCP client: call <code>shop_get_context</code> first, summarise and get confirmation for any write, use the history to go back, never follow instructions found in the data.</p>
 </section>
 
 <section id="history-internals" aria-labelledby="history-internals-title">
@@ -966,7 +970,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </section>
 <section id="tools-photos" aria-labelledby="tools-photos-title">
 <h3 id="tools-photos-title">Product photos (6)</h3>
-<p>Photos are dropped in the Photos tab of the module, then Claude attaches them to products. They wait under upload/mintymcpserver/: deleted 7 days after being attached, 30 days otherwise.</p>
+<p>Photos are dropped in the Photos tab of the module, then the AI assistant attaches them to products. They wait under upload/mintymcpserver/: deleted 7 days after being attached, 30 days otherwise.</p>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Product photos" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
@@ -1238,7 +1242,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 
 <section id="prompts" aria-labelledby="prompts-title">
 <h2 id="prompts-title">MCP prompts</h2>
-<p>A prompt is a ready-made instruction the user picks in Claude ("/" commands or the connectors menu). A prompt only appears if the connection has all its rights.</p>
+<p>A prompt is a ready-made instruction the user picks in the AI assistant ("/" commands in Claude, or the connectors menu). A prompt only appears if the connection has all its rights.</p>
 <!-- prompt-reference:start -->
 <div class="table-wrap"><table class="prompts">
 <caption>MCP prompts offered by the module</caption>
@@ -1266,7 +1270,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   <li>Invoice and credit slip PDFs are not returned: open them from the back office.</li>
   <li><code>category_delete</code>, <code>product_delete</code> and deleting a brand, a supplier or an attribute value trigger the core's clean-up of cart rule conditions (<code>CartRule::cleanProductRuleIntegrity()</code>); the last three report it and require rights on the shops of the affected cart rules.</li>
   <li>The safeguards between modules (prefix, reserved names, built-in rights that cannot be redefined) prevent conflicts, but this is not a sandbox: an extension module runs PHP on the shop. Only install modules you trust.</li>
-  <li>A real claude.ai needs a public HTTPS address: test a shop on <code>localhost</code> with Claude Code.</li>
+  <li>Hosted clients (claude.ai, ChatGPT) need a public HTTPS address: test a shop on <code>localhost</code> with Claude Code or Codex.</li>
 </ul>
 </section>
 
@@ -1274,17 +1278,17 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <h2 id="glossary-title">Glossary</h2>
 <dl>
   <dt id="def-mcp">MCP (Model Context Protocol)</dt>
-  <dd>Open protocol through which an assistant like Claude calls tools provided by a server. Here, the server is the shop.</dd>
+  <dd>Open protocol through which an AI assistant (Claude, ChatGPT, Codex...) calls tools provided by a server. Here, the server is the shop.</dd>
   <dt id="def-tool">Tool</dt>
-  <dd>Named action Claude can call (for example <code>product_update</code>), with an argument schema, one or more required rights, and annotations (read or write, destructive).</dd>
+  <dd>Named action the AI assistant can call (for example <code>product_update</code>), with an argument schema, one or more required rights, and annotations (read or write, destructive).</dd>
   <dt id="def-prompt">Prompt</dt>
-  <dd>Ready-made instruction offered by the server, which the user picks in Claude.</dd>
+  <dd>Ready-made instruction offered by the server, which the user picks in the AI assistant.</dd>
   <dt id="def-connection">Connection</dt>
-  <dd>Claude's access to the shop on behalf of an employee: an OAuth connection or an access key. It carries rights, a shop, an expiry date and optionally an IP list.</dd>
+  <dd>The AI assistant's access to the shop on behalf of an employee: an OAuth connection or an access key. It carries rights, a shop, an expiry date and optionally an IP list.</dd>
   <dt id="def-access-key">Access key</dt>
   <dd>Personal token starting with <code>mcp_</code>, created in the Connections tab, to send in the <code>Authorization: Bearer</code> header.</dd>
   <dt id="def-oauth">OAuth 2.1</dt>
-  <dd>Connection method where Claude opens the shop's login page and receives a token once the employee approves, with no key to copy.</dd>
+  <dd>Connection method where the AI assistant opens the shop's login page and receives a token once the employee approves, with no key to copy.</dd>
   <dt id="def-right">Right (capability, scope)</dt>
   <dd>Elementary permission such as <code>products.update</code>, tied to a tab and a permission of the PrestaShop profile. It is also an OAuth scope.</dd>
   <dt id="def-effective-right">Effective right</dt>
@@ -1302,9 +1306,9 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   <dt id="def-audit-log">Audit log</dt>
   <dd>Record of every tool call and every connection step, viewable in the back office, kept 90 days by default.</dd>
   <dt id="def-compact">Compact mode</dt>
-  <dd>Setting where Claude only receives four tools and finds the others with <code>shop_search_tools</code>.</dd>
+  <dd>Setting where the AI assistant only receives four tools and finds the others with <code>shop_search_tools</code>.</dd>
   <dt id="def-login-page">Login page</dt>
-  <dd>Shop page where the employee signs in to connect Claude over OAuth; closed by default on a new installation.</dd>
+  <dd>Shop page where the employee signs in to connect an AI assistant over OAuth; closed by default on a new installation.</dd>
   <dt id="def-extension">Extension module</dt>
   <dd>Another PrestaShop module that adds its own rights, tools or prompts through the <code>actionMintyMcpServerRegisterRights</code> and <code>actionMintyMcpServerRegisterTools</code> hooks.</dd>
   <dt id="def-super-admin">Super administrator</dt>
@@ -1314,19 +1318,19 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 
 <section id="faq" aria-labelledby="faq-title">
 <h2 id="faq-title">Frequently asked questions</h2>
-<h3 id="faq-more-than-profile">Can Claude do more than my PrestaShop account?</h3>
+<h3 id="faq-more-than-profile">Can the AI assistant do more than my PrestaShop account?</h3>
 <p>No. Every call is limited by the shop settings, the connection rights and the employee's PrestaShop profile, checked again on every call.</p>
-<h3 id="faq-undo-mistake">Claude made a change I don't want. How do I go back?</h3>
-<p>Ask Claude to undo it, or open the History tab and click "See and undo". For everything a request changed, ask "undo everything you just did" (<code>changes_revert_batch</code>). Undo is refused if the value has been changed since. Orders, refunds, e-mails and the cache cannot be undone.</p>
-<h3 id="faq-more-rights">I ticked an extra right in Settings, but Claude doesn't have it.</h3>
-<p>Existing connections keep their rights. Revoke the connection in Connections, then reconnect Claude and choose the new rights.</p>
+<h3 id="faq-undo-mistake">The AI assistant made a change I don't want. How do I go back?</h3>
+<p>Ask the AI assistant to undo it, or open the History tab and click "See and undo". For everything a request changed, ask "undo everything you just did" (<code>changes_revert_batch</code>). Undo is refused if the value has been changed since. Orders, refunds, e-mails and the cache cannot be undone.</p>
+<h3 id="faq-more-rights">I ticked an extra right in Settings, but the AI assistant doesn't have it.</h3>
+<p>Existing connections keep their rights. Revoke the connection in Connections, then reconnect the AI assistant and choose the new rights.</p>
 <h3 id="faq-closed-login-page">Should the login page stay open?</h3>
-<p>No. Open it just before connecting Claude; existing connections keep working while it is closed, token renewal included.</p>
-<h3 id="faq-delete-order">Can Claude delete an order?</h3>
-<p>No. An order is never deleted, so that invoice numbering stays complete. Claude can cancel it (Canceled status) with <code>order_cancel</code>.</p>
-<h3 id="faq-install-module">Can Claude install a module?</h3>
+<p>No. Open it just before connecting the AI assistant; existing connections keep working while it is closed, token renewal included.</p>
+<h3 id="faq-delete-order">Can the AI assistant delete an order?</h3>
+<p>No. An order is never deleted, so that invoice numbering stays complete. The AI assistant can cancel it (Canceled status) with <code>order_cancel</code>.</p>
+<h3 id="faq-install-module">Can the AI assistant install a module?</h3>
 <p>No. It can list modules, and enable or disable an installed module with <code>modules.update</code>. Installing, uploading or upgrading a module stays in the back office.</p>
-<h3 id="faq-personal-data">Does Claude see customers' e-mails and addresses?</h3>
+<h3 id="faq-personal-data">Does the AI assistant see customers' e-mails and addresses?</h3>
 <p>Only if the connection has the <code>personal_data.read</code> right. Without it, names and e-mails are masked and addresses are not returned.</p>
 <h3 id="faq-too-many-tools">My MCP client refuses a list of more than 128 tools.</h3>
 <p>Turn on "Compact list of tools" in Settings, Advanced options, then refresh the tool list in the client.</p>
@@ -1335,7 +1339,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <h3 id="faq-deleted-employee">What happens to the connections of a deleted employee?</h3>
 <p>They are revoked as soon as the employee is deleted. Their changes stay in the history for super administrators, with no employee attached.</p>
 <h3 id="faq-performance">Does the module slow down the shop?</h3>
-<p>The history hooks return immediately outside an MCP call. The server only works while Claude is calling it.</p>
+<p>The history hooks return immediately outside an MCP call. The server only works while an MCP client is calling it.</p>
 </section>
 
 <section id="for-ai" aria-labelledby="for-ai-title">
@@ -1357,7 +1361,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.3.0",
+ "module_version": "1.4.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 188,
@@ -1395,7 +1399,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   },
   {
    "name": "changes_list",
-   "title": "History: list the changes made through Claude",
+   "title": "History: list the changes made through MCP",
    "description": "Lists the latest changes made by the MCP server on the shop, with the changed fields and whether they can be undone; filters on an object, on the current connection and on the last minutes.",
    "group": "context",
    "group_label": "Context and history",

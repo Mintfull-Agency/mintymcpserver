@@ -5,7 +5,7 @@
   {"id": "compact", "label": "Compact mode", "intro": "These three tools replace the full list when the \"Compact list of tools\" setting is on. They have no right of their own: the tool they run goes through the same checks as a direct call, and the audit log keeps its name."},
   {"id": "products", "label": "Products and categories"},
   {"id": "catalog", "label": "Bulk catalog and texts per language", "intro": "Tools made for operations on many products or categories at once, and for translation. Bulk writes are run as a simulation (dry_run) first."},
-  {"id": "photos", "label": "Product photos", "intro": "Photos are dropped in the Photos tab of the module, then Claude attaches them to products. They wait under upload/mintymcpserver/: deleted 7 days after being attached, 30 days otherwise."},
+  {"id": "photos", "label": "Product photos", "intro": "Photos are dropped in the Photos tab of the module, then the AI assistant attaches them to products. They wait under upload/mintymcpserver/: deleted 7 days after being attached, 30 days otherwise."},
   {"id": "structure", "label": "Attributes, features, brands, suppliers, taxes and files"},
   {"id": "promotions", "label": "Cart rules and price rules"},
   {"id": "stock", "label": "Stock"},

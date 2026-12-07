@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * OAuth client registered dynamically (RFC 7591) by Claude or another MCP client.
+ * OAuth client registered dynamically (RFC 7591) by an MCP client (Claude, ChatGPT, Codex...).
  * The client secret, when there is one, is stored as a SHA-256 hash only.
  *
  * Not namespaced on purpose: hooks are actionObjectMintyMcpServerOAuthClientAddAfter, etc.

@@ -14,6 +14,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Admin\\ReturnRoute' => $baseDir . '/classes/Admin/ReturnRoute.php',
     'Mintfull\\MintyMcpServer\\Admin\\RightsSummary' => $baseDir . '/classes/Admin/RightsSummary.php',
     'Mintfull\\MintyMcpServer\\Admin\\SensitiveRight' => $baseDir . '/classes/Admin/SensitiveRight.php',
+    'Mintfull\\MintyMcpServer\\Admin\\TabPath' => $baseDir . '/classes/Admin/TabPath.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\AllShopsContext' => $baseDir . '/classes/CatalogStructure/AllShopsContext.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\AttachmentRepository' => $baseDir . '/classes/CatalogStructure/AttachmentRepository.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\AttributeRepository' => $baseDir . '/classes/CatalogStructure/AttributeRepository.php',

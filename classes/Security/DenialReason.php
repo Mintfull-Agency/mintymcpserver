@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Security;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
+
 /**
  * Why a capability is not effective for a given call. Shown to the AI client
  * so the user understands which layer is blocking.
@@ -21,11 +23,11 @@ enum DenialReason: string
     {
         return match ($this) {
             self::DISABLED_BY_ADMINISTRATOR => sprintf(
-                'Ask a super administrator to allow "%s" in Advanced Parameters > MCP for Claude > Settings.',
+                'Ask a super administrator to allow "%s" in ' . TabPath::SETTINGS . '.',
                 $capability->label()
             ),
             self::NOT_GRANTED_TO_TOKEN => sprintf(
-                'Create a new token with "%s" checked in Advanced Parameters > MCP for Claude (Create a token), then replace the old one in Claude.',
+                'Create a new token with "%s" checked in ' . TabPath::ROOT . ' (Create a token), then replace the old one in the MCP client.',
                 $capability->label()
             ),
             self::NOT_ALLOWED_BY_EMPLOYEE_PROFILE => sprintf(

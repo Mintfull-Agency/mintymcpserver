@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\OAuth;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Dto\OAuthClient;
@@ -12,7 +13,7 @@ use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\OAuthClientRepository;
 
 /**
- * OAuth 2.0 Dynamic Client Registration (RFC 7591): how Claude introduces itself the first time.
+ * OAuth 2.0 Dynamic Client Registration (RFC 7591): how an MCP client introduces itself the first time.
  * Registering grants nothing: an employee still has to log in and approve the connection.
  */
 class ClientRegistrar
@@ -34,7 +35,7 @@ class ClientRegistrar
     public function register(mixed $metadata, int $idShop, string $ip): array
     {
         if (!$this->settings->isEnabled($idShop) || !$this->settings->isOAuthEnabled($idShop)) {
-            throw new OAuthException('access_denied', 'Connecting with a back-office account is switched off on this shop. A super administrator can switch it on in Advanced Parameters > MCP for Claude > Settings.', 403);
+            throw new OAuthException('access_denied', 'Connecting with a back-office account is switched off on this shop. A super administrator can switch it on in ' . TabPath::SETTINGS . '.', 403);
         }
         if ($this->throttle->isRegistrationBlocked($ip)) {
             throw new OAuthException('temporarily_unavailable', 'Too many registrations from this address. Try again in an hour.', 429);
@@ -50,7 +51,7 @@ class ClientRegistrar
         $this->audit($idShop, $ip, AuditEntry::STATUS_OK, 'Client registered: ' . $client['name']);
 
         if (1 === random_int(1, 20)) {
-            // A week: Claude keeps the client_id of a connector, even one that was not used right away.
+            // A week: an MCP client (Claude for one) keeps the client_id of a connector, even one that was not used right away.
             $this->clients->purgeUnused(24 * 7);
         }
 

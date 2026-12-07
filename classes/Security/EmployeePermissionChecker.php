@@ -45,7 +45,7 @@ class EmployeePermissionChecker
     }
 
     /**
-     * Access to the "MCP for Claude" page is the switch for MCP use: removing it from a profile
+     * Access to the "MCP server" page is the switch for MCP use: removing it from a profile
      * cuts the existing tokens of its employees too.
      */
     public function canUseMcp(\Employee $employee): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\OAuth;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 
 /**
@@ -81,7 +82,7 @@ final class RedirectUriPolicy
         }
         if (in_array($parts['host'], self::CHATGPT_HOSTS, true)) {
             if (!$this->allowChatGpt) {
-                return 'ChatGPT (chatgpt.com) is not allowed on this shop. A super administrator can allow it in Advanced Parameters > MCP for Claude > Settings.';
+                return 'ChatGPT (chatgpt.com) is not allowed on this shop. A super administrator can allow it in ' . TabPath::SETTINGS . '.';
             }
             // Only ChatGPT's connector callbacks: no other page of chatgpt.com may receive authorization codes.
             return null === $parts['port'] && '' === $parts['query'] && self::isChatGptCallbackPath($parts['path'])
@@ -92,7 +93,7 @@ final class RedirectUriPolicy
             return null;
         }
 
-        return sprintf('The application at %s is not allowed on this shop. A super administrator can allow it in Advanced Parameters > MCP for Claude > Settings.', $parts['host']);
+        return sprintf('The application at %s is not allowed on this shop. A super administrator can allow it in ' . TabPath::SETTINGS . '.', $parts['host']);
     }
 
     /**

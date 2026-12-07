@@ -90,6 +90,10 @@
         <source>A value, or the whole change, is too large to be kept</source>
         <target state="final">Une valeur, ou la modification entière, est trop grande pour être gardée</target>
       </trans-unit>
+      <trans-unit id="e0c3d9f6e6440061df670e97bd722879" approved="yes">
+        <source>AI assistant of %firstname%</source>
+        <target state="final">Assistant IA de %firstname%</target>
+      </trans-unit>
       <trans-unit id="d1d2b141462f1196a2074f5dc43df36e" approved="yes">
         <source>Access "%name%" created with %count% rights (show them)</source>
         <target state="final">Accès « %name% » créé avec %count% droits (les afficher)</target>
@@ -134,9 +138,9 @@
         <source>Address</source>
         <target state="final">Adresse</target>
       </trans-unit>
-      <trans-unit id="2679200d4f199e9c23c09f1bb4a4df8e" approved="yes">
-        <source>Address to paste in Claude or Codex</source>
-        <target state="final">Adresse à coller dans Claude ou Codex</target>
+      <trans-unit id="73a65724736a89baacca1b0df5c8a731" approved="yes">
+        <source>Address to paste in your AI assistant</source>
+        <target state="final">Adresse à coller dans votre assistant IA</target>
       </trans-unit>
       <trans-unit id="ee2d3754b6e7f57898d9d8670f78ae71" approved="yes">
         <source>Advanced options</source>
@@ -154,13 +158,13 @@
         <source>All</source>
         <target state="final">Tous</target>
       </trans-unit>
-      <trans-unit id="cb5128f245105724854dd70de6d62e86" approved="yes">
-        <source>All Claude connections of this shop</source>
-        <target state="final">Toutes les connexions Claude de cette boutique</target>
-      </trans-unit>
       <trans-unit id="1cc9e7afb2daa9383ddbb2c6873b2c54" approved="yes">
         <source>All MCP tokens and the audit log will be deleted. Continue?</source>
         <target state="final">Toutes les connexions, les clés d'accès et le journal d'audit seront supprimés. Continuer ?</target>
+      </trans-unit>
+      <trans-unit id="0da7287faa8f676b68a79d7228ac0d0e" approved="yes">
+        <source>All connections of this shop</source>
+        <target state="final">Toutes les connexions de cette boutique</target>
       </trans-unit>
       <trans-unit id="2d5c95603ef52c92e2acedacf145362c" approved="yes">
         <source>All rights</source>
@@ -206,9 +210,9 @@
         <source>Ask a super administrator to open it.</source>
         <target state="final">Demandez à un super administrateur de l'ouvrir.</target>
       </trans-unit>
-      <trans-unit id="286f9a28cc9b968d052d2160c5acd845" approved="yes">
-        <source>Asks the shop, with this key, exactly what Claude will ask.</source>
-        <target state="final">Pose à la boutique, avec cette clé, exactement la question que Claude posera.</target>
+      <trans-unit id="f37e260a6dfbd5d70b46423de73cb26f" approved="yes">
+        <source>Asks the shop, with this key, exactly what your AI assistant will ask.</source>
+        <target state="final">Pose à la boutique, avec cette clé, exactement la question que votre assistant IA posera.</target>
       </trans-unit>
       <trans-unit id="f2bbdf9f72c085adc4d0404e370f0f4c" approved="yes">
         <source>Attribute</source>
@@ -242,9 +246,9 @@
         <source>Being undone, or an undo of it stopped</source>
         <target state="final">En cours d'annulation, ou une annulation s'est arrêtée</target>
       </trans-unit>
-      <trans-unit id="1ec26241efcaec350b84481f0edc496d" approved="yes">
-        <source>Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, Claude then finds every product without a doubt.</source>
-        <target state="final">Idéal : un dossier par produit, nommé d'après sa référence ou son EAN comme dans le back-office, un sous-dossier par déclinaison (teinte, taille), et des photos numérotées 01, 02… dans leur ordre. Quels que soient les noms des fichiers, Claude retrouve alors chaque produit sans hésitation.</target>
+      <trans-unit id="3a1b6458dfe0e0034fb4773f2bcba5a8" approved="yes">
+        <source>Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, the AI assistant then finds every product without a doubt.</source>
+        <target state="final">Idéal : un dossier par produit, nommé d'après sa référence ou son EAN comme dans le back-office, un sous-dossier par déclinaison (teinte, taille), et des photos numérotées 01, 02… dans leur ordre. Quels que soient les noms des fichiers, l'assistant IA retrouve alors chaque produit sans hésitation.</target>
       </trans-unit>
       <trans-unit id="1be6f9eb563f3bf85c78b4219bf09de9" approved="yes">
         <source>Brand</source>
@@ -354,9 +358,9 @@
         <source>Choose precisely</source>
         <target state="final">Choisir précisément</target>
       </trans-unit>
-      <trans-unit id="5958f1f99fe6097b1efe5be86a8293f1" approved="yes">
-        <source>Choose what Claude may do</source>
-        <target state="final">Choisissez ce que Claude peut faire</target>
+      <trans-unit id="70ea5d611d9296b01255546736572758" approved="yes">
+        <source>Choose what the AI assistant may do</source>
+        <target state="final">Choisissez ce que l'assistant IA peut faire</target>
       </trans-unit>
       <trans-unit id="2c796c8243a6fd368a30bdb4a4f5fd88" approved="yes">
         <source>Claude (web, desktop, mobile)</source>
@@ -365,34 +369,6 @@
       <trans-unit id="47ec0d50a718e3ccd8599679041fc0ac" approved="yes">
         <source>Claude Code, Codex and other apps installed on the employee's computer</source>
         <target state="final">Claude Code, Codex et les autres applications installées sur l'ordinateur de l'employé</target>
-      </trans-unit>
-      <trans-unit id="5af10e8f5b16179d87bfabb0ff025d7d" approved="yes">
-        <source>Claude can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.</source>
-        <target state="final">Claude peut consulter les produits, les clients (sans données personnelles), les commandes, les bons de réduction, les chiffres de vente et le contenu du site. Il ne peut rien modifier.</target>
-      </trans-unit>
-      <trans-unit id="6b860d678d964918bb67297840d29ef7" approved="yes">
-        <source>Claude gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.</source>
-        <target state="final">Claude reçoit quatre outils et cherche celui dont il a besoin : plus léger, et indispensable pour les clients qui limitent le nombre d'outils.</target>
-      </trans-unit>
-      <trans-unit id="e72ff4214fd1070fc8363a6fb0055601" approved="yes">
-        <source>Claude is switched off on this shop: every connection is refused until it is switched on in the settings.</source>
-        <target state="final">Claude est désactivé sur cette boutique : toutes les connexions sont refusées tant qu'il n'est pas activé dans les réglages.</target>
-      </trans-unit>
-      <trans-unit id="07b3ddb63166313ed4b390f43c687d0a" approved="yes">
-        <source>Claude never gets more than your own PrestaShop account: rights you do not have are left out automatically.</source>
-        <target state="final">Claude n'a jamais plus de droits que votre propre compte PrestaShop : ceux que vous n'avez pas sont retirés automatiquement.</target>
-      </trans-unit>
-      <trans-unit id="32181afa5433c4f8ee0297afe89893d7" approved="yes">
-        <source>Claude of %firstname%</source>
-        <target state="final">Claude de %firstname%</target>
-      </trans-unit>
-      <trans-unit id="cc97324e4c2894764c3174edcc4f3160" approved="yes">
-        <source>Claude on this shop</source>
-        <target state="final">Claude sur cette boutique</target>
-      </trans-unit>
-      <trans-unit id="f6f4ed69c92957b0ec9d47b107df1939" approved="yes">
-        <source>Claude reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.</source>
-        <target state="final">Claude lit ces consignes avant de traduire ou de rédiger des fiches produits, des catégories, des pages CMS ou des contenus PrettyBlocks, et les suit à la lettre.</target>
       </trans-unit>
       <trans-unit id="07eadb0a9d859b2858646c487d22cee2" approved="yes">
         <source>Claude: website, desktop and mobile apps (claude.ai)</source>
@@ -418,9 +394,9 @@
         <source>Closed</source>
         <target state="final">Fermée</target>
       </trans-unit>
-      <trans-unit id="6fa3a4f59aeb447adddf6f751ac32b47" approved="yes">
-        <source>Closed, it answers like an unknown page. Open it just before connecting Claude: connections already made keep working.</source>
-        <target state="final">Fermée, elle répond comme une page inconnue. Ouvrez-la juste avant de connecter Claude : les connexions déjà faites continuent de fonctionner.</target>
+      <trans-unit id="9cca52f5f23bd294a850d39b5e994e4e" approved="yes">
+        <source>Closed, it answers like an unknown page. Open it just before connecting an AI assistant: connections already made keep working.</source>
+        <target state="final">Fermée, elle répond comme une page inconnue. Ouvrez-la juste avant de connecter un assistant IA : les connexions déjà faites continuent de fonctionner.</target>
       </trans-unit>
       <trans-unit id="47ac923d219501859fb68fed8c8db77b" approved="yes">
         <source>Combination</source>
@@ -438,21 +414,21 @@
         <source>Concerned a customer deleted since: removed from the history (GDPR)</source>
         <target state="final">Concernait un client supprimé depuis : retiré de l'historique (RGPD)</target>
       </trans-unit>
-      <trans-unit id="35688940fcdbd0352a0a2eb61b9e78a5" approved="yes">
-        <source>Connect Claude</source>
-        <target state="final">Connecter Claude</target>
+      <trans-unit id="5ea240f4d785206bb60833549fd05af7" approved="yes">
+        <source>Connect an AI assistant</source>
+        <target state="final">Connecter un assistant IA</target>
       </trans-unit>
-      <trans-unit id="195a09403ef11b63f0076d71cd6997ca" approved="yes">
-        <source>Connect Claude in one minute</source>
-        <target state="final">Connecter Claude en une minute</target>
+      <trans-unit id="0af9840e36673ebf67c2e88b02fb0dfd" approved="yes">
+        <source>Connect an AI assistant (Claude, ChatGPT, Codex...) to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.</source>
+        <target state="final">Connectez un assistant IA (Claude, ChatGPT, Codex...) à votre boutique avec votre compte du back-office (OAuth) ou des clés personnelles, sans jamais dépasser les droits de l'employé.</target>
       </trans-unit>
-      <trans-unit id="62e0fbe1e084c08d1cc34311615e5c25" approved="yes">
-        <source>Connect Claude to your shop in 3 steps</source>
-        <target state="final">Connectez Claude à votre boutique en 3 étapes</target>
+      <trans-unit id="9b742948b640c48fac39493eeac750c3" approved="yes">
+        <source>Connect your AI assistant in one minute</source>
+        <target state="final">Connecter votre assistant IA en une minute</target>
       </trans-unit>
-      <trans-unit id="0409d2cd1041ff2346c1260e6cb16bbd" approved="yes">
-        <source>Connect Claude to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.</source>
-        <target state="final">Connectez Claude à votre boutique avec votre compte du back-office (OAuth) ou des clés personnelles, sans jamais dépasser les droits de l'employé.</target>
+      <trans-unit id="3a0f0e123c517ab749c522011816fef0" approved="yes">
+        <source>Connect your AI assistant to your shop in 3 steps</source>
+        <target state="final">Connectez votre assistant IA à votre boutique en 3 étapes</target>
       </trans-unit>
       <trans-unit id="b9b1ac4d13d3a469338309033a91009a" approved="yes">
         <source>Connected by login</source>
@@ -466,9 +442,9 @@
         <source>Connections</source>
         <target state="final">Connexions</target>
       </trans-unit>
-      <trans-unit id="1c6d426a474fe1c8c10091d6011dbd4c" approved="yes">
-        <source>Connections already made keep their rights: to give one more, revoke it and connect Claude again.</source>
-        <target state="final">Les connexions déjà faites gardent leurs droits : pour en donner plus à l'une d'elles, révoquez-la et reconnectez Claude.</target>
+      <trans-unit id="7ba91fa867189ccede483da74ce869f4" approved="yes">
+        <source>Connections already made keep their rights: to give one more, revoke it and connect the AI assistant again.</source>
+        <target state="final">Les connexions déjà faites gardent leurs droits : pour en donner plus à l'une d'elles, révoquez-la et reconnectez l'assistant IA.</target>
       </trans-unit>
       <trans-unit id="34ad1034f2db8afca2ffb685d0d3738f" approved="yes">
         <source>Contains a deletion that cannot be undone: %objects%</source>
@@ -666,9 +642,9 @@
         <source>Done</source>
         <target state="final">Effectué</target>
       </trans-unit>
-      <trans-unit id="7ebf86d31eebb68f1c440d12ea399d5d" approved="yes">
-        <source>Done, Claude is connected</source>
-        <target state="final">C'est fait, Claude est connecté</target>
+      <trans-unit id="b5a576019b2dc079ccbeb1278e67ad85" approved="yes">
+        <source>Done, the AI assistant is connected</source>
+        <target state="final">C'est fait, l'assistant IA est connecté</target>
       </trans-unit>
       <trans-unit id="6e155e9cc3f6ba8f097d452f0b03bbce" approved="yes">
         <source>Download claude_desktop_config.json</source>
@@ -686,9 +662,9 @@
         <source>Drop the photos</source>
         <target state="final">Déposer les photos</target>
       </trans-unit>
-      <trans-unit id="6cd56ebda2eec1fa582e79c7d72aded5" approved="yes">
-        <source>Drop the photos at the top of this page, one folder per product named with its reference or EAN: Claude adds them all in one go, without having to look at them, which saves a lot.</source>
-        <target state="final">Déposer les photos en haut de cette page, un dossier par produit nommé par sa référence ou son EAN : Claude les ajoute toutes d'un coup, sans avoir à les regarder, ce qui économise beaucoup.</target>
+      <trans-unit id="b3ed091b85645e80963d67a620050e0a" approved="yes">
+        <source>Drop the photos at the top of this page, one folder per product named with its reference or EAN: the AI assistant adds them all in one go, without having to look at them, which saves a lot.</source>
+        <target state="final">Déposer les photos en haut de cette page, un dossier par produit nommé par sa référence ou son EAN : l'assistant IA les ajoute toutes d'un coup, sans avoir à les regarder, ce qui économise beaucoup.</target>
       </trans-unit>
       <trans-unit id="893a046ab8547fcf2711906652cf1ec3" approved="yes">
         <source>Dropped photos belong to one shop. Select a shop you manage in the multistore menu at the top of the page.</source>
@@ -706,9 +682,9 @@
         <source>E-mails are switched off in Advanced Parameters &gt; E-mail: nobody can finish a login. Switch them on, or turn off the e-mail code in the Settings tab.</source>
         <target state="final">Les e-mails sont désactivés dans Paramètres avancés &gt; E-mail : personne ne peut terminer une connexion. Activez-les, ou désactivez le code par e-mail dans l'onglet Réglages.</target>
       </trans-unit>
-      <trans-unit id="fbd7d1e8a7bc1bce2a93378874fdd25c" approved="yes">
-        <source>Each change made through Claude is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.</source>
-        <target state="final">Chaque modification faite par Claude est gardée ici avec les valeurs qu'elle a remplacées, pour pouvoir l'annuler si elle ne convient pas. Sont gardées les %versions% dernières versions de chaque objet, %days% jours au plus. Les commandes, remboursements, e-mails et le cache ne sont pas enregistrés.</target>
+      <trans-unit id="5258c44c19efa4f0f7138abbaba8dca7" approved="yes">
+        <source>Each change made by an AI assistant is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.</source>
+        <target state="final">Chaque modification faite par un assistant IA est gardée ici avec les valeurs qu'elle a remplacées, pour pouvoir l'annuler si elle ne convient pas. Sont gardées les %versions% dernières versions de chaque objet, %days% jours au plus. Les commandes, remboursements, e-mails et le cache ne sont pas enregistrés.</target>
       </trans-unit>
       <trans-unit id="536f44219a621f3b17dfd2854c5b1098" approved="yes">
         <source>Each connection acts on behalf of its owner and never goes beyond their PrestaShop profile, checked on every call.</source>
@@ -738,9 +714,9 @@
         <source>Employee</source>
         <target state="final">Employé</target>
       </trans-unit>
-      <trans-unit id="b741be186468ccecae924e483d81de5a" approved="yes">
-        <source>Employees connect Claude by logging in with their back-office account</source>
-        <target state="final">Les employés connectent Claude en se connectant avec leur compte du back-office</target>
+      <trans-unit id="1eedad32be5328238b8d621fafaa05f5" approved="yes">
+        <source>Employees connect their AI assistant by logging in with their back-office account</source>
+        <target state="final">Les employés connectent leur assistant IA en se connectant avec leur compte du back-office</target>
       </trans-unit>
       <trans-unit id="3f28d0831440f7e61ff12e83506c27f4" approved="yes">
         <source>Enable SSL in Shop Parameters &gt; General: without HTTPS the access key travels unencrypted.</source>
@@ -754,9 +730,9 @@
         <source>Enable the MCP server</source>
         <target state="final">Activer le serveur MCP</target>
       </trans-unit>
-      <trans-unit id="6455d3eb4565d82c3d0727a48789dc8f" approved="yes">
-        <source>Enable them in Shop Parameters &gt; Traffic &amp; SEO: connecting Claude with the back-office account needs them.</source>
-        <target state="final">Activez-les dans Paramètres de la boutique &gt; Trafic et SEO : la connexion de Claude avec le compte du back-office en a besoin.</target>
+      <trans-unit id="3a09a2b8912b31cd47d7ef800710871a" approved="yes">
+        <source>Enable them in Shop Parameters &gt; Traffic &amp; SEO: connecting an AI assistant with the back-office account needs them.</source>
+        <target state="final">Activez-les dans Paramètres de la boutique &gt; Trafic et SEO : la connexion d'un assistant IA avec le compte du back-office en a besoin.</target>
       </trans-unit>
       <trans-unit id="902b0d55fddef6f8d651fe1035b7d4bd" approved="yes">
         <source>Error</source>
@@ -850,13 +826,13 @@
         <source>History of the changes</source>
         <target state="final">Historique des modifications</target>
       </trans-unit>
-      <trans-unit id="5f52026152504980bc59909c50bbb960" approved="yes">
-        <source>How Claude connects</source>
-        <target state="final">Comment Claude se connecte</target>
+      <trans-unit id="aa2f8bcdde84100542db7cb36008bd49" approved="yes">
+        <source>How AI assistants connect</source>
+        <target state="final">Comment les assistants IA se connectent</target>
       </trans-unit>
-      <trans-unit id="5335e0f9677ee564496143286e81fd1f" approved="yes">
-        <source>How Claude translates this shop</source>
-        <target state="final">Comment Claude traduit cette boutique</target>
+      <trans-unit id="0c7091e869a71c6020aac53dbceab01e" approved="yes">
+        <source>How the AI assistant translates this shop</source>
+        <target state="final">Comment l'assistant IA traduit cette boutique</target>
       </trans-unit>
       <trans-unit id="e38e0415361a0be06eefe814d101dfab" approved="yes">
         <source>IP addresses or ranges of your load balancer, allowed to report the visitor address (X-Forwarded-For). Leave empty when PHP is reached directly.</source>
@@ -914,9 +890,9 @@
         <source>It was deleted with its pages and sub-categories</source>
         <target state="final">Il a été supprimé avec ses pages et ses sous-catégories</target>
       </trans-unit>
-      <trans-unit id="c6677fea0653c97a4ff72d982df0c24f" approved="yes">
-        <source>It works: the shop answers and Claude will see %count% tools.</source>
-        <target state="final">Ça fonctionne : la boutique répond et Claude verra %count% outils.</target>
+      <trans-unit id="8a9040cb3ea93011a76320e54ecaed0d" approved="yes">
+        <source>It works: the shop answers and your AI assistant will see %count% tools.</source>
+        <target state="final">Ça fonctionne : la boutique répond et votre assistant IA verra %count% outils.</target>
       </trans-unit>
       <trans-unit id="5e5612d96bdcf3f9490ecc2af2c914f6" approved="yes">
         <source>Its state could not be read before the deletion</source>
@@ -926,9 +902,9 @@
         <source>JPG, PNG, WebP or GIF, as many as you want. In a folder, the other files are left aside.</source>
         <target state="final">JPG, PNG, WebP ou GIF, autant que nécessaire. Dans un dossier, les autres fichiers sont ignorés.</target>
       </trans-unit>
-      <trans-unit id="e9dcf4e5ba3d278c34886f97dae9ccf9" approved="yes">
-        <source>Keep this page open until Claude is connected: the access key is shown only once.</source>
-        <target state="final">Gardez cette page ouverte jusqu'à ce que Claude soit connecté : la clé d'accès n'est affichée qu'une seule fois.</target>
+      <trans-unit id="17cc411a08b95252f3b7a7c9e4ad0bd2" approved="yes">
+        <source>Keep this page open until your AI assistant is connected: the access key is shown only once.</source>
+        <target state="final">Gardez cette page ouverte jusqu'à ce que votre assistant IA soit connecté : la clé d'accès n'est affichée qu'une seule fois.</target>
       </trans-unit>
       <trans-unit id="85938b9f5afd7ac3abe5621a9cfec1b5" approved="yes">
         <source>Larger than %size% MB.</source>
@@ -962,9 +938,9 @@
         <source>MCP audit log</source>
         <target state="final">Journal d'audit MCP</target>
       </trans-unit>
-      <trans-unit id="8f3ff80f8ff223b8b8d356ee76c62fed" approved="yes">
-        <source>MCP for Claude</source>
-        <target state="final">MCP pour Claude</target>
+      <trans-unit id="fbac61d0c2e1f6a6f246fbacc84bdf6e" approved="yes">
+        <source>MCP server</source>
+        <target state="final">Serveur MCP</target>
       </trans-unit>
       <trans-unit id="43df425b9f870501070fe7214ec167fd" approved="yes">
         <source>MCP server URL</source>
@@ -973,6 +949,10 @@
       <trans-unit id="6e7d6ae4bd2477cab2f27aef3e0d2b8f" approved="yes">
         <source>MCP server URL:</source>
         <target state="final">URL du serveur MCP :</target>
+      </trans-unit>
+      <trans-unit id="39fe27d6391d678d8fe367a2c71d54c8" approved="yes">
+        <source>MCP server on this shop</source>
+        <target state="final">Serveur MCP sur cette boutique</target>
       </trans-unit>
       <trans-unit id="0b73389719081a413defa3e61db02511" approved="yes">
         <source>MCP settings</source>
@@ -998,9 +978,9 @@
         <source>Modules, theme and performance</source>
         <target state="final">Modules, thème et performances</target>
       </trans-unit>
-      <trans-unit id="c491a4e70e431e2de06e8db86d9429b8" approved="yes">
-        <source>My Claude connections</source>
-        <target state="final">Mes connexions Claude</target>
+      <trans-unit id="cb4d73d30bc633c2dc771d8f1603ef12" approved="yes">
+        <source>My connections</source>
+        <target state="final">Mes connexions</target>
       </trans-unit>
       <trans-unit id="49ee3087348e8d44e1feda1917443987" approved="yes">
         <source>Name</source>
@@ -1050,9 +1030,9 @@
         <source>No connection yet.</source>
         <target state="final">Aucune connexion pour l'instant.</target>
       </trans-unit>
-      <trans-unit id="b67a6ba113914f68c630e7e1d4dc828b" approved="yes">
-        <source>No key to copy: Claude opens the login page of this shop, you log in with your back-office account and choose what Claude may do. Claude never does more than your PrestaShop account allows.</source>
-        <target state="final">Aucune clé à copier : Claude ouvre la page de connexion de la boutique, vous vous connectez avec votre compte du back-office et vous choisissez ce que Claude peut faire. Claude ne fait jamais plus que ce que permet votre compte PrestaShop.</target>
+      <trans-unit id="63b0c947e6d7f7efcc6a0512ab76f8d6" approved="yes">
+        <source>No key to copy: your AI assistant opens the login page of this shop, you log in with your back-office account and choose what it may do. It never does more than your PrestaShop account allows.</source>
+        <target state="final">Aucune clé à copier : votre assistant IA ouvre la page de connexion de la boutique, vous vous connectez avec votre compte du back-office et vous choisissez ce qu'il peut faire. Il ne fait jamais plus que ce que permet votre compte PrestaShop.</target>
       </trans-unit>
       <trans-unit id="37f99cb81372c28fc0d418abcbccefc6" approved="yes">
         <source>No longer on this shop</source>
@@ -1146,13 +1126,13 @@
         <source>Part of it could not be recorded</source>
         <target state="final">Une partie n'a pas pu être enregistrée</target>
       </trans-unit>
-      <trans-unit id="9ed956c31a44804ba74d9da2958ef0a0" approved="yes">
-        <source>Paste it in Claude</source>
-        <target state="final">Collez-la dans Claude</target>
+      <trans-unit id="921e10f5f2038e4fa509fcd7d3d0bdec" approved="yes">
+        <source>Paste it in your AI assistant</source>
+        <target state="final">Collez-la dans votre assistant IA</target>
       </trans-unit>
-      <trans-unit id="9d7642610a6dbfd9f7ffb903b4a7dee2" approved="yes">
-        <source>Paste the address above in Claude or Codex, or</source>
-        <target state="final">Collez l'adresse ci-dessus dans Claude ou Codex, ou</target>
+      <trans-unit id="58b632108649dcef6b953075cc1e5a79" approved="yes">
+        <source>Paste the address above in your AI assistant, or</source>
+        <target state="final">Collez l'adresse ci-dessus dans votre assistant IA, ou</target>
       </trans-unit>
       <trans-unit id="c03d53b70feba4ea842510abecd6c45e" approved="yes">
         <source>Photo</source>
@@ -1302,9 +1282,9 @@
         <source>Ready</source>
         <target state="final">Prête</target>
       </trans-unit>
-      <trans-unit id="0b28b03ad8d44dc92672747ff22d23bc" approved="yes">
-        <source>Ready: Claude will find the login page of this shop.</source>
-        <target state="final">Tout est prêt : Claude trouvera la page de connexion de la boutique.</target>
+      <trans-unit id="965ee37a5840eef9d1c29e179cc372b0" approved="yes">
+        <source>Ready: your AI assistant will find the login page of this shop.</source>
+        <target state="final">Tout est prêt : votre assistant IA trouvera la page de connexion de la boutique.</target>
       </trans-unit>
       <trans-unit id="9663ce41fd0c266b60d3ee540007416f" approved="yes">
         <source>Recommended: nobody has to copy a key. Access keys keep working either way.</source>
@@ -1338,9 +1318,9 @@
         <source>Revoke</source>
         <target state="final">Révoquer</target>
       </trans-unit>
-      <trans-unit id="085b392b4a15d191234798236dc9886a" approved="yes">
-        <source>Revoke this access? Claude will lose it immediately.</source>
-        <target state="final">Révoquer cet accès ? Claude le perd immédiatement.</target>
+      <trans-unit id="1292b8eace9414fde096200775e958f4" approved="yes">
+        <source>Revoke this access? The AI assistant will lose it immediately.</source>
+        <target state="final">Révoquer cet accès ? L'assistant IA le perd immédiatement.</target>
       </trans-unit>
       <trans-unit id="efb216eb79453b9aab85cee34f38c055" approved="yes">
         <source>Revoked</source>
@@ -1450,17 +1430,17 @@
         <source>Status</source>
         <target state="final">Statut</target>
       </trans-unit>
-      <trans-unit id="c6d384b710dc4acf00ec0aba03e33e93" approved="yes">
-        <source>Step 1: what may Claude do?</source>
-        <target state="final">Étape 1 : que peut faire Claude ?</target>
+      <trans-unit id="2451567ad25eb679926272be60a6b2b0" approved="yes">
+        <source>Step 1: what may the AI assistant do?</source>
+        <target state="final">Étape 1 : que peut faire l'assistant IA ?</target>
       </trans-unit>
       <trans-unit id="0a0e5ecbb408f44c251e74fd766bc49a" approved="yes">
         <source>Step 2: name your access</source>
         <target state="final">Étape 2 : nommez votre accès</target>
       </trans-unit>
-      <trans-unit id="2d5f3d5581473f91fb0830283192323b" approved="yes">
-        <source>Step 3: connect Claude</source>
-        <target state="final">Étape 3 : connectez Claude</target>
+      <trans-unit id="f229c7962528226e858c430dda63a39b" approved="yes">
+        <source>Step 3: connect your AI assistant</source>
+        <target state="final">Étape 3 : connectez votre assistant IA</target>
       </trans-unit>
       <trans-unit id="27ce7f8b5623b2e2df568d64cf051607" approved="yes">
         <source>Stock</source>
@@ -1510,9 +1490,29 @@
         <source>Testing...</source>
         <target state="final">Test en cours...</target>
       </trans-unit>
+      <trans-unit id="0de13a832865291c6131c55265bdadd8" approved="yes">
+        <source>The AI assistant can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.</source>
+        <target state="final">L'assistant IA peut consulter les produits, les clients (sans données personnelles), les commandes, les bons de réduction, les chiffres de vente et le contenu du site. Il ne peut rien modifier.</target>
+      </trans-unit>
+      <trans-unit id="14d63999d461b8f6fdabe6f25745867c" approved="yes">
+        <source>The AI assistant gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.</source>
+        <target state="final">L'assistant IA reçoit quatre outils et cherche celui dont il a besoin : plus léger, et indispensable pour les clients qui limitent le nombre d'outils.</target>
+      </trans-unit>
+      <trans-unit id="5ffb1c3ca50ce18bf01645b64b057213" approved="yes">
+        <source>The AI assistant never gets more than your own PrestaShop account: rights you do not have are left out automatically.</source>
+        <target state="final">L'assistant IA n'a jamais plus de droits que votre propre compte PrestaShop : ceux que vous n'avez pas sont retirés automatiquement.</target>
+      </trans-unit>
+      <trans-unit id="6a8ed34a8924c536d4da1ddaa329e088" approved="yes">
+        <source>The AI assistant reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.</source>
+        <target state="final">L'assistant IA lit ces consignes avant de traduire ou de rédiger des fiches produits, des catégories, des pages CMS ou des contenus PrettyBlocks, et les suit à la lettre.</target>
+      </trans-unit>
       <trans-unit id="8a95d99a5b30f10057765687167e842d" approved="yes">
         <source>The IP allow list is too long (255 characters maximum).</source>
         <target state="final">La liste d'IP autorisées est trop longue (255 caractères maximum).</target>
+      </trans-unit>
+      <trans-unit id="22bb6f2e1648f7232ee31850f136221b" approved="yes">
+        <source>The MCP server is switched off on this shop: every connection is refused until it is switched on in the settings.</source>
+        <target state="final">Le serveur MCP est désactivé sur cette boutique : toutes les connexions sont refusées tant qu'il n'est pas activé dans les réglages.</target>
       </trans-unit>
       <trans-unit id="d43d09309113b1305847fe66d34236ee" approved="yes">
         <source>The MCP server is switched on</source>
@@ -1522,9 +1522,9 @@
         <source>The change could not be undone. Details are in Advanced Parameters &gt; Logs.</source>
         <target state="final">La modification n'a pas pu être annulée. Le détail est dans Paramètres avancés &gt; Logs.</target>
       </trans-unit>
-      <trans-unit id="85a936e135e8d46131491e1a50dc7fe8" approved="yes">
-        <source>The check could not reach the shop from this page (different domain or network). Try directly in Claude.</source>
-        <target state="final">La vérification n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans Claude.</target>
+      <trans-unit id="d58b99b58a7808b4126db2c4c38e06ec" approved="yes">
+        <source>The check could not reach the shop from this page (different domain or network). Try directly in your AI assistant.</source>
+        <target state="final">La vérification n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans votre assistant IA.</target>
       </trans-unit>
       <trans-unit id="41915791aa80bf4a54eb915d09846ccc" approved="yes">
         <source>The customer was deleted: nothing of them is kept (GDPR)</source>
@@ -1642,9 +1642,9 @@
         <source>The shop uses HTTPS</source>
         <target state="final">La boutique utilise HTTPS</target>
       </trans-unit>
-      <trans-unit id="0d32a0bd27e516350a2b8decbf204b9e" approved="yes">
-        <source>The test could not reach the shop from this page (different domain or network). Try directly in Claude.</source>
-        <target state="final">Le test n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans Claude.</target>
+      <trans-unit id="757dfb9148d20b12595d3f6e3cbbe1b7" approved="yes">
+        <source>The test could not reach the shop from this page (different domain or network). Try directly in your AI assistant.</source>
+        <target state="final">Le test n'a pas pu joindre la boutique depuis cette page (domaine ou réseau différent). Essayez directement dans votre assistant IA.</target>
       </trans-unit>
       <trans-unit id="a124579e918c3716ad2769fc5deabdae" approved="yes">
         <source>The token lifetime cannot exceed %days% days.</source>
@@ -1670,13 +1670,13 @@
         <source>The value did not exist: it is removed</source>
         <target state="final">La valeur n'existait pas : elle est retirée</target>
       </trans-unit>
+      <trans-unit id="e92b3cf3a55f8510a9c677dd577a4f68" approved="yes">
+        <source>Then ask your AI assistant: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” It shows you the result before adding anything.</source>
+        <target state="final">Ensuite, demander à votre assistant IA : « Rattache les photos déposées. Chaque dossier porte la référence ou l'EAN du produit, les sous-dossiers celle de la déclinaison. Garde l'ordre des numéros, 01 en couverture. » Il montre le résultat avant d'ajouter quoi que ce soit.</target>
+      </trans-unit>
       <trans-unit id="f1300fcd6ad7b6a725c5eb25ff6226a0" approved="yes">
         <source>Then type /mcp in Claude Code, pick the shop and choose "Authenticate": the login page of the shop opens in your browser.</source>
         <target state="final">Tapez ensuite /mcp dans Claude Code, choisissez la boutique puis « Authenticate » : la page de connexion de la boutique s'ouvre dans votre navigateur.</target>
-      </trans-unit>
-      <trans-unit id="51cd1ec66e57c213658ba212ea6209c6" approved="yes">
-        <source>Then, in Claude, ask: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” Claude shows you the result before adding anything.</source>
-        <target state="final">Ensuite, dans Claude, demander : « Rattache les photos déposées. Chaque dossier porte la référence ou l'EAN du produit, les sous-dossiers celle de la déclinaison. Garde l'ordre des numéros, 01 en couverture. » Claude montre le résultat avant d'ajouter quoi que ce soit.</target>
       </trans-unit>
       <trans-unit id="00d5f03c1ec43411c46997fcfe25cf61" approved="yes">
         <source>These buttons apply at once, without "Save".</source>
@@ -1710,9 +1710,9 @@
         <source>This file now holds your access key: do not share it, and keep it out of a Git repository (dotfiles).</source>
         <target state="final">Ce fichier contient désormais votre clé d'accès : ne le partagez pas et ne le mettez pas dans un dépôt Git (dotfiles).</target>
       </trans-unit>
-      <trans-unit id="265f8144a226daaf22b7fd28bea5eb7a" approved="yes">
-        <source>This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.</source>
-        <target state="final">C'est le maximum pour tout le monde. Chaque employé donne ensuite à Claude au plus ce que son propre compte PrestaShop permet.</target>
+      <trans-unit id="dea5da890479c2aa045829d1edc5330b" approved="yes">
+        <source>This is the maximum for everybody. Each employee then gives their AI assistant at most what their own PrestaShop account allows.</source>
+        <target state="final">C'est le maximum pour tout le monde. Chaque employé donne ensuite à son assistant IA au plus ce que son propre compte PrestaShop permet.</target>
       </trans-unit>
       <trans-unit id="08315d40386f6076327d7e2da8e33419" approved="yes">
         <source>This pack takes its quantity from its products</source>
@@ -1778,9 +1778,9 @@
         <source>Translation guidelines</source>
         <target state="final">Consignes de traduction</target>
       </trans-unit>
-      <trans-unit id="64876010e4acbd9b2029ce7d81b5df49" approved="yes">
-        <source>Translation guidelines saved. Claude reads them before its next translation.</source>
-        <target state="final">Consignes de traduction enregistrées. Claude les lira avant sa prochaine traduction.</target>
+      <trans-unit id="2233c2b513117b269bde80ec9594d905" approved="yes">
+        <source>Translation guidelines saved. The AI assistant reads them before its next translation.</source>
+        <target state="final">Consignes de traduction enregistrées. L'assistant IA les lira avant sa prochaine traduction.</target>
       </trans-unit>
       <trans-unit id="62115d0ec3861558380d626b96aa3806" approved="yes">
         <source>Treat it like a password: anyone holding it acts on the shop with your permissions.</source>
@@ -1894,17 +1894,13 @@
         <source>Values changed again since: undo the later changes first</source>
         <target state="final">Des valeurs ont encore changé depuis : annulez d'abord les modifications plus récentes</target>
       </trans-unit>
-      <trans-unit id="37ae7927b10f06859db0c8f794a3eca7" approved="yes">
-        <source>Values were changed outside Claude since (back office): fix them by hand if needed</source>
-        <target state="final">Des valeurs ont été modifiées hors de Claude depuis (back-office) : corrigez-les à la main si besoin</target>
+      <trans-unit id="18557c4ef076c8b32e542637a562b093" approved="yes">
+        <source>Values were changed outside MCP since (back office): fix them by hand if needed</source>
+        <target state="final">Des valeurs ont été modifiées hors MCP depuis (back-office) : corrigez-les à la main si besoin</target>
       </trans-unit>
       <trans-unit id="9a0ef0fe6c028ecb0f7aa4d6803cd719" approved="yes">
         <source>Waiting to be attached</source>
         <target state="final">En attente de rattachement</target>
-      </trans-unit>
-      <trans-unit id="8397de7d9c68d52ef8b6de92a91f7fd6" approved="yes">
-        <source>What Claude can do with the product photos</source>
-        <target state="final">Ce que Claude peut faire avec les photos produits</target>
       </trans-unit>
       <trans-unit id="ad0b6652f18f25a574f9f4900521e06b" approved="yes">
         <source>What changed</source>
@@ -1914,21 +1910,25 @@
         <source>What it belonged to was deleted since</source>
         <target state="final">Ce à quoi il appartenait a été supprimé depuis</target>
       </trans-unit>
-      <trans-unit id="9f80820b5052150f905dbdb955d9e320" approved="yes">
-        <source>What may Claude do on this shop?</source>
-        <target state="final">Que peut faire Claude sur cette boutique ?</target>
+      <trans-unit id="3bbdfc9d728b6c2db6d315772a45ec50" approved="yes">
+        <source>What may AI assistants do on this shop?</source>
+        <target state="final">Que peuvent faire les assistants IA sur cette boutique ?</target>
+      </trans-unit>
+      <trans-unit id="bdb2c135da40134d6f37865ae71e6562" approved="yes">
+        <source>What the AI assistant can do with the product photos</source>
+        <target state="final">Ce que l'assistant IA peut faire avec les photos produits</target>
       </trans-unit>
       <trans-unit id="1eb9bd23d6dc25e5dab1064b4ca7a7f0" approved="yes">
         <source>When disabled, every connection is refused on this shop.</source>
         <target state="final">Désactivé, toutes les connexions sont refusées sur cette boutique.</target>
       </trans-unit>
-      <trans-unit id="cf7bbe3408a64f0b53c417804dd8f633" approved="yes">
-        <source>While it is closed, connecting Claude fails. Open it just before you click "Connect" in Claude.</source>
-        <target state="final">Tant qu'elle est fermée, la connexion de Claude échoue. Ouvrez-la juste avant de cliquer sur « Se connecter » dans Claude.</target>
+      <trans-unit id="d33830ada59b4625684bfc1c3d5ecf6f" approved="yes">
+        <source>While it is closed, connecting an AI assistant fails. Open it just before you click "Connect" in your AI assistant.</source>
+        <target state="final">Tant qu'elle est fermée, la connexion d'un assistant IA échoue. Ouvrez-la juste avant de cliquer sur « Se connecter » dans votre assistant IA.</target>
       </trans-unit>
-      <trans-unit id="a49a6e90ee284a1b97ae767f4c8f961b" approved="yes">
-        <source>Who can use Claude?</source>
-        <target state="final">Qui peut utiliser Claude ?</target>
+      <trans-unit id="1c92c6359b5a67f8801587e6ca4abad6" approved="yes">
+        <source>Who can use an AI assistant?</source>
+        <target state="final">Qui peut utiliser un assistant IA ?</target>
       </trans-unit>
       <trans-unit id="794c13c44d8948ba44ab9bb018ff3605" approved="yes">
         <source>Whole group: %group%</source>
@@ -1938,9 +1938,9 @@
         <source>With Codex in a terminal, run this command once instead:</source>
         <target state="final">Avec Codex dans un terminal, lancez plutôt une fois cette commande :</target>
       </trans-unit>
-      <trans-unit id="831380d02c0ada73fe64979fc7329015" approved="yes">
-        <source>Without folder nor reference in the names, Claude has to recognise each product on the photo: slower, and risky between shades.</source>
-        <target state="final">Sans dossier ni référence dans les noms, Claude doit reconnaître chaque produit sur la photo : plus lent, et risqué entre deux teintes.</target>
+      <trans-unit id="e779824c2b606c090a1dde6d7582760b" approved="yes">
+        <source>Without folder nor reference in the names, the AI assistant has to recognise each product on the photo: slower, and risky between shades.</source>
+        <target state="final">Sans dossier ni référence dans les noms, l'assistant IA doit reconnaître chaque produit sur la photo : plus lent, et risqué entre deux teintes.</target>
       </trans-unit>
       <trans-unit id="04546d15f6cf02cb6df897cc335108ba" approved="yes">
         <source>Written for another shop: undo it from that shop</source>
@@ -1962,9 +1962,9 @@
         <source>You cannot grant the capability "%capability%".</source>
         <target state="final">Vous ne pouvez pas accorder le droit « %capability% ».</target>
       </trans-unit>
-      <trans-unit id="ba45a753cf1970806089605a2b363b3b" approved="yes">
-        <source>You have rights to give to Claude</source>
-        <target state="final">Vous avez des droits à donner à Claude</target>
+      <trans-unit id="f887b04bdeb650de49db4d065205796c" approved="yes">
+        <source>You have rights to give to an AI assistant</source>
+        <target state="final">Vous avez des droits à donner à un assistant IA</target>
       </trans-unit>
       <trans-unit id="f4b31e52f6c93ac1e668ae7668fcc09f" approved="yes">
         <source>Your PrestaShop profile does not have this permission</source>

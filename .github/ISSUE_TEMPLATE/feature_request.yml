@@ -6,7 +6,7 @@ body:
     id: need
     attributes:
       label: Need
-      description: What do you want Claude to do on the shop, and why?
+      description: What do you want the AI assistant to do on the shop, and why?
     validations:
       required: true
   - type: textarea

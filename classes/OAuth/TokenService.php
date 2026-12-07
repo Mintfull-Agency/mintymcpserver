@@ -259,7 +259,7 @@ class TokenService
                 $this->logger->warning('OAuth refresh token replayed, connection revoked', ['id_token' => $replayed->id, 'ip' => $ip], $replayed->idEmployee);
             }
 
-            throw new OAuthException('invalid_grant', 'The refresh token is invalid or has already been used. Connect Claude to the shop again.');
+            throw new OAuthException('invalid_grant', 'The refresh token is invalid or has already been used. Connect the MCP client to the shop again.');
         }
 
         $now = new \DateTimeImmutable();
@@ -267,7 +267,7 @@ class TokenService
             throw new OAuthException('invalid_grant', 'The refresh token is invalid.');
         }
         if ($token->isRevoked() || $token->isExpired($now)) {
-            throw new OAuthException('invalid_grant', 'This connection has been revoked or has expired. Connect Claude to the shop again.');
+            throw new OAuthException('invalid_grant', 'This connection has been revoked or has expired. Connect the MCP client to the shop again.');
         }
         $rejection = $this->clientRejection($client);
         if (null !== $rejection) {
@@ -294,7 +294,7 @@ class TokenService
         }
         $maxDays = $this->settings->maxTokenLifetimeDays($idShop);
         if ($maxDays > 0 && $token->createdAt->modify(sprintf('+%d days', $maxDays)) <= $now) {
-            throw new OAuthException('invalid_grant', 'This connection is older than the maximum lifetime set by the administrator. Connect Claude to the shop again.');
+            throw new OAuthException('invalid_grant', 'This connection is older than the maximum lifetime set by the administrator. Connect the MCP client to the shop again.');
         }
         $this->employeeAllowedToConnect($token->idEmployee, $idShop);
 
@@ -376,7 +376,7 @@ class TokenService
             throw new OAuthException('invalid_grant', 'The employee account is disabled or deleted.');
         }
         if (!$this->permissionChecker->canUseMcp($employee) || !$this->permissionChecker->canAccessShop($employee, $idShop)) {
-            throw new OAuthException('invalid_grant', 'The employee is no longer allowed to use Claude on this shop.');
+            throw new OAuthException('invalid_grant', 'The employee is no longer allowed to use MCP on this shop.');
         }
 
         return $employee;
@@ -410,7 +410,7 @@ class TokenService
 
     private static function invalidClient(): OAuthException
     {
-        return new OAuthException('invalid_client', 'Client authentication failed. In Claude, remove the connector and add it again.', 401);
+        return new OAuthException('invalid_client', 'Client authentication failed. In your AI assistant, remove the connector and add it again.', 401);
     }
 
     /**

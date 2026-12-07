@@ -8,7 +8,7 @@
   {% endif %}
   {% if not moduleEnabled %}
     <div class="alert alert-warning" role="alert">
-      <p class="alert-text">{{ 'Claude is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
+      <p class="alert-text">{{ 'The MCP server is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
     </div>
   {% endif %}
 
@@ -16,7 +16,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
 
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">vpn_key</i> {{ 'Step 1: what may Claude do?'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">vpn_key</i> {{ 'Step 1: what may the AI assistant do?'|trans }}</h3>
       <div class="card-body">
         <div class="mintymcpserver-presets">
           {% for preset in presets %}
@@ -33,7 +33,7 @@
           </label>
         </div>
         <p class="mintymcpserver-muted">
-          {{ 'Claude never gets more than your own PrestaShop account: rights you do not have are left out automatically.'|trans }}
+          {{ 'The AI assistant never gets more than your own PrestaShop account: rights you do not have are left out automatically.'|trans }}
         </p>
 
         <details class="mintymcpserver-details" {{ values.preset == 'custom' ? 'open' : '' }}>

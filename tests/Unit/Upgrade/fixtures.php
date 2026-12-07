@@ -16,6 +16,7 @@ if (!defined('_PS_VERSION_')) {
  */
 class MintyMcpServer
 {
+    public const ADMIN_TAB = 'AdminMintyMcpServer';
     public const HISTORY_HOOKS = ['actionObjectDeleteAfter', 'actionDeleteGDPRCustomer'];
 
     /** @var list<string|list<string>> */
