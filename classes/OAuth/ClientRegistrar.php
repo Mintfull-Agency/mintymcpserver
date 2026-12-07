@@ -70,14 +70,14 @@ class ClientRegistrar
         if (!is_array($redirectUris) || [] === $redirectUris || count($redirectUris) > self::MAX_REDIRECT_URIS || !array_is_list($redirectUris)) {
             throw new OAuthException('invalid_redirect_uri', sprintf('redirect_uris must list 1 to %d URLs.', self::MAX_REDIRECT_URIS));
         }
-        $policy = RedirectUriPolicy::fromSettings($this->settings);
-        foreach ($redirectUris as $uri) {
-            $reason = is_string($uri) ? $policy->rejectionReason($uri) : 'Every redirect URI must be a string.';
-            if (null !== $reason) {
-                throw new OAuthException('invalid_redirect_uri', $reason);
-            }
+        if (!self::isStringList($redirectUris)) {
+            throw new OAuthException('invalid_redirect_uri', 'Every redirect URI must be a string.');
         }
-        /** @var list<string> $redirectUris */
+        // The same rule as at authorization and at the token endpoint, which refuse the client as a whole.
+        $reason = RedirectUriPolicy::fromSettings($this->settings)->clientRejectionReason($redirectUris);
+        if (null !== $reason) {
+            throw new OAuthException('invalid_redirect_uri', $reason);
+        }
         $redirectUris = array_values(array_unique($redirectUris));
 
         $grantTypes = $metadata['grant_types'] ?? ['authorization_code'];

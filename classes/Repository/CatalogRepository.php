@@ -357,7 +357,7 @@ class CatalogRepository
     public function combinations(int $idProduct, int $idShop, int $idLang, int $limit): array
     {
         $rows = $this->db->executeS(
-            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pas.`price` AS price_impact, pas.`default_on`,'
+            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pa.`mpn`, pas.`price` AS price_impact, pas.`default_on`,'
             . ' COALESCE(sa.`quantity`, 0) AS quantity,'
             . ' GROUP_CONCAT(CONCAT(agl.`name`, \': \', al.`name`) ORDER BY ag.`position` SEPARATOR \', \') AS attributes'
             . ' FROM `' . _DB_PREFIX_ . 'product_attribute` pa'
@@ -372,6 +372,31 @@ class CatalogRepository
             . ' WHERE pa.`id_product` = ' . (int) $idProduct
             . ' GROUP BY pa.`id_product_attribute`'
             . ' ORDER BY pa.`id_product_attribute` ASC'
+            . ' LIMIT ' . (int) $limit
+        );
+
+        return is_array($rows) ? array_values($rows) : [];
+    }
+
+    /**
+     * Supplier references of a product and of the given combinations, for the suppliers associated with this shop
+     * (supplier_shop). The default supplier comes first so that the limit never drops it.
+     *
+     * @param list<int> $combinationIds the combinations whose references to read (the product level is always read)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function productSuppliers(int $idProduct, int $idShop, int $defaultSupplierId, array $combinationIds, int $limit): array
+    {
+        $attributeIds = array_merge([0], array_map('intval', $combinationIds));
+        $rows = $this->db->executeS(
+            'SELECT psu.`id_supplier`, s.`name`, psu.`id_product_attribute`, psu.`product_supplier_reference`'
+            . ' FROM `' . _DB_PREFIX_ . 'product_supplier` psu'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier` s ON (s.`id_supplier` = psu.`id_supplier`)'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier_shop` ss ON (ss.`id_supplier` = psu.`id_supplier` AND ss.`id_shop` = ' . (int) $idShop . ')'
+            . ' WHERE psu.`id_product` = ' . (int) $idProduct
+            . ' AND psu.`id_product_attribute` IN (' . implode(',', $attributeIds) . ')'
+            . ' ORDER BY (psu.`id_supplier` = ' . (int) $defaultSupplierId . ') DESC, psu.`id_supplier` ASC, psu.`id_product_attribute` ASC'
             . ' LIMIT ' . (int) $limit
         );
 

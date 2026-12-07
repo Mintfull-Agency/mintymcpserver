@@ -45,12 +45,14 @@ final class ProductTools implements ToolProviderInterface
 
     /**
      * Multilingual arguments => [Product property, max length (0 = unlimited)].
+     * meta_title follows the column and the back-office form (ProductSettings::MAX_META_TITLE_LENGTH = 128),
+     * not the 255 of the legacy Product definition, which MySQL would refuse.
      */
     private const LANG_FIELDS = [
         'name' => ['name', 128],
         'description_short' => ['description_short', 0],
         'description' => ['description', 0],
-        'meta_title' => ['meta_title', 255],
+        'meta_title' => ['meta_title', 128],
         'meta_description' => ['meta_description', 512],
         'link_rewrite' => ['link_rewrite', 128],
     ];
@@ -111,7 +113,10 @@ final class ProductTools implements ToolProviderInterface
                 'Get a product',
                 'Returns every detail of a product: type (standard, virtual, combinations, pack), prices (tax excluded and included '
                 . 'for the shop default country), stock, categories, accessories (related products), texts and tags in every language, '
-                . 'images, combinations and public URL.',
+                . 'images, combinations (with their MPN, 100 at most) and public URL, and the suppliers of this shop with the reference each '
+                . 'one gives the product and the listed combinations (the default supplier first, 500 references at most: suppliers_truncated '
+                . 'is true when some were left out). product_update sets the MPN of the product itself; no tool writes the MPN of a '
+                . 'combination.',
                 ['id_product' => Schema::id('Product id.')] + $languageArg,
                 ['id_product'],
                 Capability::PRODUCTS_READ,
@@ -234,7 +239,7 @@ final class ProductTools implements ToolProviderInterface
             'name' => Schema::translatable('Product name (128 characters maximum).'),
             'description_short' => Schema::translatable('Short description (HTML allowed).'),
             'description' => Schema::translatable('Full description (HTML allowed).'),
-            'meta_title' => Schema::translatable('SEO title.'),
+            'meta_title' => Schema::translatable('SEO title (128 characters maximum).'),
             'meta_description' => Schema::translatable('SEO meta description.'),
             'link_rewrite' => Schema::translatable($creation
                 ? 'Friendly URL slug. Generated from the name when omitted.'
