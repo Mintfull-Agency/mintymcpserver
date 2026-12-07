@@ -14,6 +14,7 @@ use Mintfull\MintyMcpServer\Http\McpHttpHandler;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\PrettyBlocks\BlockCatalog;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\CartRuleRepository;
@@ -153,7 +154,7 @@ final class McpServerFactory
         $registry->addProvider(new CategoryTools(new CategoryService($catalog, $languages), $languages));
         $registry->addProvider(new CustomerTools(new CustomerService($customers), $languages));
         $registry->addProvider(new AddressTools(new AddressService($customers)));
-        $registry->addProvider(new OrderTools(new OrderService($orders), new OrderWriteService($orders, $customers)));
+        $registry->addProvider(new OrderTools(new OrderService($orders), new OrderWriteService($orders, $customers, new OrderEditRepository($db))));
         $registry->addProvider(new CartRuleTools(new CartRuleService(new CartRuleRepository($db), $catalog, $languages, $customers), $languages));
         $registry->addProvider(new StatsTools(new StatsService(new StatsRepository($db))));
         $logger = new ModuleLogger();

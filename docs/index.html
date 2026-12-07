@@ -1076,8 +1076,8 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_states_list"><th scope="row"><code>order_states_list</code></th><td>Order statuses with their flags (paid, shipped, delivered, counted as valid).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_create_options"><th scope="row"><code>order_create_options</code></th><td>What <code>order_create</code> needs: active payment methods, statuses and carriers.</td><td><code>orders.create</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_create"><th scope="row"><code>order_create</code></th><td>Creates an order for an existing customer like "Add new order" in the back office; the customer receives the usual confirmation e-mail.</td><td><code>orders.create</code></td><td>write</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_update"><th scope="row"><code>order_update</code></th><td>Changes the status of an order, the tracking number, the internal note, or sends a message to the customer.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order needs <code>confirm_paid</code>=true.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_update"><th scope="row"><code>order_update</code></th><td>Changes the status of an order (except Canceled: use <code>order_cancel</code>), the tracking number, the internal note, or sends a message to the customer.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs <code>confirm_paid</code>=true.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_edit_options"><th scope="row"><code>order_edit_options</code></th><td>What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_documents_list"><th scope="row"><code>order_documents_list</code></th><td>Invoices, delivery slips, credit slips and payments of an order, without the PDFs.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_set_carrier"><th scope="row"><code>order_set_carrier</code></th><td>Changes the carrier of a shipment; PrestaShop recalculates the shipping costs and the totals.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
@@ -2910,7 +2910,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_update",
    "title": "Update an order",
-   "description": "Changes the status of an order, the tracking number, the internal note, or sends a message to the customer.",
+   "description": "Changes the status of an order (except Canceled: use order_cancel), the tracking number, the internal note, or sends a message to the customer.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
@@ -2926,7 +2926,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_cancel",
    "title": "Cancel an order",
-   "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order needs confirm_paid=true.",
+   "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs confirm_paid=true.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
