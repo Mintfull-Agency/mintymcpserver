@@ -276,19 +276,7 @@ final class TokenServiceTest extends TestCase
     {
         $service = $this->service(true, false);
         $verifier = str_repeat('v', 43);
-        $this->codes->method('findByHash')->willReturn(new OAuthCode(
-            4,
-            1,
-            3,
-            1,
-            [Capability::PRODUCTS_READ],
-            'http://localhost:1/cb',
-            Pkce::challengeFor($verifier),
-            null,
-            new \DateTimeImmutable('+5 minutes'),
-            false,
-            null
-        ));
+        $this->codes->method('findByHash')->willReturn(self::codeFor($verifier));
         $this->codes->expects(self::never())->method('consume');
         $this->tokens->expects(self::never())->method('createOAuthConnection');
 
@@ -305,5 +293,46 @@ final class TokenServiceTest extends TestCase
             self::assertSame('invalid_grant', $e->error);
             self::assertSame(self::CLIENT_NOT_ALLOWED, $e->getMessage());
         }
+    }
+
+    public function testAuthorizationCode_ApplicationNoLongerAllowedAndWrongVerifier_FailsOnThePkceCheckFirst(): void
+    {
+        $service = $this->service(true, false);
+        $this->codes->method('findByHash')->willReturn(self::codeFor(str_repeat('v', 43)));
+        $this->codes->expects(self::never())->method('consume');
+
+        try {
+            // Whoever holds a code without its verifier must not learn that the application is no longer allowed.
+            self::exchangeWith($service, [
+                'grant_type' => 'authorization_code',
+                'client_id' => 'public',
+                'code' => 'mcpc_' . str_repeat('a', 64),
+                'code_verifier' => str_repeat('w', 43),
+            ]);
+            self::fail('Expected an OAuth error');
+        } catch (OAuthException $e) {
+            self::assertSame('invalid_grant', $e->error);
+            self::assertStringContainsString('PKCE', $e->getMessage());
+        }
+    }
+
+    /**
+     * An unused code of the client "public" (id 1) for employee 3 on shop 1, issued for its loopback redirect URI.
+     */
+    private static function codeFor(string $verifier): OAuthCode
+    {
+        return new OAuthCode(
+            4,
+            1,
+            3,
+            1,
+            [Capability::PRODUCTS_READ],
+            'http://localhost:1/cb',
+            Pkce::challengeFor($verifier),
+            null,
+            new \DateTimeImmutable('+5 minutes'),
+            false,
+            null
+        );
     }
 }

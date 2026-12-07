@@ -69,6 +69,8 @@ final class ClientRegistrarTest extends TestCase
         yield 'not an object' => [['https://claude.ai/api/mcp/auth_callback'], 'invalid_client_metadata'];
         yield 'no redirect uri' => [['client_name' => 'x'], 'invalid_redirect_uri'];
         yield 'foreign redirect host' => [['redirect_uris' => ['https://evil.example/cb']], 'invalid_redirect_uri'];
+        yield 'redirect uri not a string' => [['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback', ['nested']]], 'invalid_redirect_uri'];
+        yield 'one of two redirect uris not allowed' => [['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback', 'https://evil.example/cb']], 'invalid_redirect_uri'];
         yield 'nested grant types' => [['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'grant_types' => [['authorization_code']]], 'invalid_client_metadata'];
         yield 'implicit grant' => [['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'grant_types' => ['implicit']], 'invalid_client_metadata'];
         yield 'token response type' => [['redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'response_types' => ['token']], 'invalid_client_metadata'];

@@ -13,6 +13,10 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
  * redirects to their own server: only the applications the administrator allows are accepted,
  * Claude (claude.ai, claude.com) and loopback addresses of the employee's own computer by default,
  * ChatGPT (chatgpt.com) when the administrator ticks it.
+ *
+ * The rules apply to registered clients too, not only to new registrations (clientRejectionReason(), at authorization
+ * and at the token endpoint): tightening one refuses the clients registered under the old rules, and revokes each of
+ * their connections at its next refresh. Their employees then have to remove the connector and add it again.
  */
 final class RedirectUriPolicy
 {

@@ -166,16 +166,6 @@ class TokenService
         if ($code->expiresAt <= new \DateTimeImmutable()) {
             throw new OAuthException('invalid_grant', 'The authorization code has expired. Start the connection again.');
         }
-        $rejection = $this->clientRejection($client);
-        if (null !== $rejection) {
-            $this->logger->info('OAuth authorization code refused: application no longer allowed', [
-                'id_employee' => $code->idEmployee,
-                'client' => $client->name,
-                'reason' => $rejection,
-            ]);
-
-            throw new OAuthException('invalid_grant', self::CLIENT_NOT_ALLOWED);
-        }
         $redirectUri = self::string($post, 'redirect_uri');
         // A client with a single registered URI may omit it at /authorize, and then at /token too.
         if (null === $redirectUri && [$code->redirectUri] === $client->redirectUris) {
@@ -191,6 +181,17 @@ class TokenService
         $resource = self::string($post, 'resource');
         if (null !== $resource && !$urls->isThisResource($resource)) {
             throw new OAuthException('invalid_target', 'The resource parameter does not designate the MCP server of this shop.');
+        }
+        // After the redirect URI and PKCE checks: whoever holds a code without its verifier learns nothing more.
+        $rejection = $this->clientRejection($client);
+        if (null !== $rejection) {
+            $this->logger->info('OAuth authorization code refused: application no longer allowed', [
+                'id_employee' => $code->idEmployee,
+                'client' => $client->name,
+                'reason' => $rejection,
+            ]);
+
+            throw new OAuthException('invalid_grant', self::CLIENT_NOT_ALLOWED);
         }
 
         if (!$this->codes->consume($code->id)) {
@@ -271,6 +272,8 @@ class TokenService
         $rejection = $this->clientRejection($client);
         if (null !== $rejection) {
             // The administrator removed this application from the allowed ones since the connection was made.
+            // Revoked rather than only refused: on invalid_grant the client discards its tokens (the MCP SDK does)
+            // and never presents this refresh token again, so the connection would otherwise show as active for good.
             $this->tokens->revoke($token->id, 0);
             $this->audit(
                 $token,
