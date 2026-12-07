@@ -18,7 +18,8 @@ final class ProductTexts
         'name' => ['name', 128, '/[<>;=#{}]/', true],
         'summary' => ['description_short', 0, null, false],
         'description' => ['description', 0, null, false],
-        'meta_title' => ['meta_title', 255, '/[<>={}]/', false],
+        // 128 as the product_lang column and ProductSettings::MAX_META_TITLE_LENGTH, not the 255 of the legacy Product definition.
+        'meta_title' => ['meta_title', 128, '/[<>={}]/', false],
         'meta_description' => ['meta_description', 512, '/[<>={}]/', false],
         'link_rewrite' => ['link_rewrite', 128, null, true],
     ];

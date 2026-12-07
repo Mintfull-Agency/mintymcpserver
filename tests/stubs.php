@@ -29,6 +29,19 @@ if (!class_exists('Employee')) {
     }
 }
 
+if (!class_exists('FileLogger')) {
+    /**
+     * Levels only: without _PS_ROOT_DIR_, ModuleLogger falls back to the PHP error log.
+     */
+    class FileLogger
+    {
+        public const DEBUG = 0;
+        public const INFO = 1;
+        public const WARNING = 2;
+        public const ERROR = 3;
+    }
+}
+
 if (!class_exists('PrestaShopLogger')) {
     class PrestaShopLogger
     {
@@ -53,6 +66,18 @@ if (!class_exists('Configuration')) {
         public static function get(string $key, mixed ...$rest): mixed
         {
             return self::$values[$key] ?? false;
+        }
+
+        public static function getGlobalValue(string $key, ?int $idLang = null): mixed
+        {
+            return self::$values[$key] ?? false;
+        }
+
+        public static function updateGlobalValue(string $key, mixed $values, bool $html = false): bool
+        {
+            self::$values[$key] = $values;
+
+            return true;
         }
     }
 }
@@ -310,6 +335,13 @@ if (!class_exists('Db')) {
         public mixed $value = 0;
         /** @var list<array<string, mixed>> */
         public array $rows = [];
+        /** What getInstance() returns: set by the test (upgrade scripts). */
+        public static ?Db $instance = null;
+
+        public static function getInstance(bool $master = true): self
+        {
+            return self::$instance ??= new self();
+        }
 
         public function getValue(string $sql, bool $useCache = true): mixed
         {
@@ -375,5 +407,46 @@ if (!class_exists('Db')) {
 
             return true;
         }
+    }
+}
+
+// --- images ---
+
+if (!class_exists('ImageType')) {
+    class ImageType
+    {
+        public string $name = '';
+        public int $width = 0;
+        public int $height = 0;
+    }
+}
+
+if (!class_exists('ImageManager')) {
+    /**
+     * Records the thumbnails asked for; answers with $result.
+     */
+    class ImageManager
+    {
+        /** @var list<array{target: string, width: int, height: int, format: string, force: bool}> */
+        public static array $resized = [];
+        public static bool $result = true;
+
+        public static function resize(string $source, string $target, ?int $width = null, ?int $height = null, string $format = 'jpg', bool $force = false, mixed ...$rest): bool
+        {
+            self::$resized[] = ['target' => $target, 'width' => (int) $width, 'height' => (int) $height, 'format' => $format, 'force' => $force];
+
+            return self::$result;
+        }
+    }
+}
+
+// --- features ---
+
+if (!class_exists('FeatureValue')) {
+    /** As PrestaShop 8: no position on feature values. */
+    class FeatureValue
+    {
+        public int $id_feature = 0;
+        public bool $custom = false;
     }
 }

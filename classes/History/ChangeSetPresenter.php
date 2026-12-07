@@ -57,7 +57,8 @@ final class ChangeSetPresenter
     }
 
     /**
-     * Hides the values of the preview when the change touched personal data or secrets, and cuts long texts.
+     * Hides the values of the preview when the change touched personal data, secrets or a configuration
+     * key the module does not own (OwnSettings), and cuts long texts.
      *
      * @param array{change_id: int, can_revert: bool, blocker: string|null, later_change_ids: list<int>, objects: list<array<string, mixed>>} $preview
      *
@@ -69,8 +70,10 @@ final class ChangeSetPresenter
             $preview['objects'][$index]['label'] = self::label((string) ($object['type'] ?? ''), (string) ($object['label'] ?? ''), $showPersonal);
         }
         foreach ($preview['objects'] as $index => $object) {
+            $type = (string) ($object['type'] ?? '');
             // A customer or an address holds personal data in every field, whatever tool wrote it.
-            $shown = $showValues && ($showPersonal || !self::isPersonal((string) ($object['type'] ?? '')));
+            $shown = $showValues && ($showPersonal || !self::isPersonal($type))
+                && ('Configuration' !== $type || OwnSettings::contains((string) $object['label']));
             foreach (['fields', 'conflicts'] as $list) {
                 foreach (is_array($object[$list] ?? null) ? $object[$list] : [] as $position => $entry) {
                     foreach (['now', 'restored', 'expected', 'current'] as $key) {

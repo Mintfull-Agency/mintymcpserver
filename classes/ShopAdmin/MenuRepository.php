@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\ShopAdmin;
 
 use Db;
+use Mintfull\MintyMcpServer\History\OwnSettings;
 
 /**
  * Reads the main menu of ps_mainmenu where the module keeps it: the MOD_BLOCKTOPMENU_ITEMS
@@ -14,7 +15,7 @@ use Db;
 class MenuRepository
 {
     public const MODULE = 'ps_mainmenu';
-    public const ITEMS_KEY = 'MOD_BLOCKTOPMENU_ITEMS';
+    public const ITEMS_KEY = OwnSettings::MAIN_MENU_ITEMS;
 
     /**
      * Where the name of each type of item is, and the table that ties it to a shop.

@@ -122,8 +122,12 @@
             <label class="form-check-label" for="mintymcpserver-oauth-claude">{{ 'Claude: website, desktop and mobile apps (claude.ai)'|trans }}</label>
           </div>
           <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="oauth_allow_chatgpt" value="1" id="mintymcpserver-oauth-chatgpt" {{ oauthAllowChatGpt ? 'checked' : '' }}>
+            <label class="form-check-label" for="mintymcpserver-oauth-chatgpt">{{ 'ChatGPT: custom MCP connectors (chatgpt.com)'|trans }}</label>
+          </div>
+          <div class="form-check">
             <input class="form-check-input" type="checkbox" name="oauth_allow_local" value="1" id="mintymcpserver-oauth-local" {{ oauthAllowLocal ? 'checked' : '' }}>
-            <label class="form-check-label" for="mintymcpserver-oauth-local">{{ 'Claude Code and other apps installed on the employee\'s computer'|trans }}</label>
+            <label class="form-check-label" for="mintymcpserver-oauth-local">{{ 'Claude Code, Codex and other apps installed on the employee\'s computer'|trans }}</label>
           </div>
           <details class="mintymcpserver-details" {{ oauthExtraHosts ? 'open' : '' }}>
             <summary>{{ 'Another application'|trans }}</summary>

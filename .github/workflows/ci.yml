@@ -16,7 +16,10 @@ concurrency:
 # (tests/stubs.php covers the few core classes it touches).
 # phpstan needs the core: it runs in a PrestaShop Flashlight image and points
 # prestashop/php-dev-tools at it through _PS_ROOT_DIR_.
-# PrestaShop 9.0.0 + PHP 8.1 is the floor the module declares.
+# PrestaShop 8.1.0 + PHP 8.1 is the floor the module declares; 9.0.0 is the floor of the
+# PrestaShop 9 code paths. Each PrestaShop 8 run uses phpstan-ps8.neon.
+# The "phpstan" job sums up the matrix in one check, the one the branch ruleset requires:
+# adding or removing a PrestaShop version does not touch the ruleset.
 
 jobs:
   lint:
@@ -51,8 +54,19 @@ jobs:
       - run: composer install --no-interaction --no-progress
       - run: vendor/bin/phpunit --testsuite unit
 
-  phpstan:
+  phpstan-matrix:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: 9.0.0-8.1-nginx
+            config: phpstan.neon
+          - image: 8.2.9-8.1-nginx
+            config: phpstan-ps8.neon
+          - image: 8.1.0-8.1-nginx
+            config: phpstan-ps8.neon
+    name: phpstan (PrestaShop ${{ matrix.image }})
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -65,5 +79,13 @@ jobs:
       - name: PHPStan
         run: |
           docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
-            prestashop/prestashop-flashlight:9.0.0-8.1-nginx \
-            vendor/bin/phpstan analyse --memory-limit=-1 --no-progress
+            prestashop/prestashop-flashlight:${{ matrix.image }} \
+            vendor/bin/phpstan analyse -c ${{ matrix.config }} --memory-limit=-1 --no-progress
+
+  phpstan:
+    needs: phpstan-matrix
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every PrestaShop version passed
+        run: test "${{ needs.phpstan-matrix.result }}" = success

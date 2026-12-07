@@ -33,6 +33,40 @@ final class RedirectUriPolicyTest extends TestCase
         yield 'javascript scheme' => ['javascript:alert(1)', false];
         yield 'relative' => ['/callback', false];
         yield 'whitespace' => ['https://claude.ai/cb x', false];
+        yield 'ChatGPT callback, not allowed by default' => ['https://chatgpt.com/connector_platform_oauth_redirect', false];
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function chatGptProvider(): iterable
+    {
+        yield 'stable callback' => ['https://chatgpt.com/connector_platform_oauth_redirect', true];
+        yield 'callback per connection' => ['https://chatgpt.com/connector/oauth/abc_DEF-123', true];
+        yield 'other path on chatgpt.com' => ['https://chatgpt.com/c/abc', false];
+        yield 'callback id with a slash' => ['https://chatgpt.com/connector/oauth/abc/def', false];
+        yield 'empty callback id' => ['https://chatgpt.com/connector/oauth/', false];
+        yield 'callback with query' => ['https://chatgpt.com/connector_platform_oauth_redirect?x=1', false];
+        yield 'callback on another port' => ['https://chatgpt.com:8443/connector_platform_oauth_redirect', false];
+        yield 'plain http' => ['http://chatgpt.com/connector_platform_oauth_redirect', false];
+        yield 'subdomain of chatgpt.com' => ['https://evil.chatgpt.com/connector_platform_oauth_redirect', false];
+        yield 'look-alike domain' => ['https://chatgpt.com.evil.example/connector_platform_oauth_redirect', false];
+        yield 'legacy chat.openai.com' => ['https://chat.openai.com/connector_platform_oauth_redirect', false];
+    }
+
+    #[DataProvider('chatGptProvider')]
+    public function testRejectionReason_ChatGptAllowed_AcceptsOnlyItsCallbacks(string $uri, bool $accepted): void
+    {
+        $policy = new RedirectUriPolicy(false, false, [], true);
+
+        self::assertSame($accepted, null === $policy->rejectionReason($uri));
+    }
+
+    public function testRejectionReason_ChatGptNotAllowed_SaysHowToAllowIt(): void
+    {
+        $policy = new RedirectUriPolicy(true, true, []);
+
+        self::assertStringContainsString('ChatGPT (chatgpt.com) is not allowed', (string) $policy->rejectionReason('https://chatgpt.com/connector_platform_oauth_redirect'));
     }
 
     #[DataProvider('defaultPolicyProvider')]
@@ -56,6 +90,33 @@ final class RedirectUriPolicyTest extends TestCase
         $policy = new RedirectUriPolicy(true, false, []);
 
         self::assertNotNull($policy->rejectionReason('http://localhost:1234/callback'));
+    }
+
+    public function testRejectionReason_ChatGptTypedAsExtraHost_FollowsTheChatGptBoxOnly(): void
+    {
+        $policy = new RedirectUriPolicy(false, false, ['chatgpt.com']);
+
+        self::assertNotNull($policy->rejectionReason('https://chatgpt.com/connector_platform_oauth_redirect'));
+        self::assertNotNull($policy->rejectionReason('https://chatgpt.com/c/abc'));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function namedHostProvider(): iterable
+    {
+        yield 'claude.ai' => ['claude.ai', true];
+        yield 'claude.com' => ['claude.com', true];
+        yield 'chatgpt.com' => ['chatgpt.com', true];
+        yield 'upper case' => ['ChatGPT.com', true];
+        yield 'subdomain' => ['app.chatgpt.com', false];
+        yield 'other application' => ['app.example.com', false];
+    }
+
+    #[DataProvider('namedHostProvider')]
+    public function testIsNamedApplicationHost_Host_TellsWhetherItHasItsOwnBox(string $host, bool $named): void
+    {
+        self::assertSame($named, RedirectUriPolicy::isNamedApplicationHost($host));
     }
 
     public function testRejectionReason_ExtraHost_AcceptedOverHttpsOnly(): void
