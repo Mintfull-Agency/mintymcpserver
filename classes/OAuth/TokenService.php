@@ -410,7 +410,7 @@ class TokenService
 
     private static function invalidClient(): OAuthException
     {
-        return new OAuthException('invalid_client', 'Client authentication failed. In the MCP client, remove the connector and add it again.', 401);
+        return new OAuthException('invalid_client', 'Client authentication failed. In your AI assistant, remove the connector and add it again.', 401);
     }
 
     /**

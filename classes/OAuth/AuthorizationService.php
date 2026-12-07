@@ -60,7 +60,7 @@ class AuthorizationService
             $redirectUri = $client->redirectUris[0];
         }
         if (null === $redirectUri || !RedirectUriPolicy::matches($redirectUri, $client->redirectUris)) {
-            throw new OAuthException('invalid_request', 'The return address sent by the application was not registered. In the MCP client, remove the connector and add it again.');
+            throw new OAuthException('invalid_request', 'The return address sent by the application was not registered. In your AI assistant, remove the connector and add it again.');
         }
         // Every registered URI, not only the requested one: the token endpoint refuses a client as a whole,
         // so a client with one URI no longer allowed must not get through the login page first.
