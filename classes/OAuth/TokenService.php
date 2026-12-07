@@ -38,6 +38,9 @@ class TokenService
      */
     public const REPLAY_GRACE_SECONDS = 60;
 
+    private const CLIENT_NOT_ALLOWED = 'This application is no longer allowed to connect to the shop.'
+        . ' Ask the shop administrator.';
+
     public function __construct(
         private readonly OAuthClientRepository $clients,
         private readonly OAuthCodeRepository $codes,
@@ -179,6 +182,17 @@ class TokenService
         if (null !== $resource && !$urls->isThisResource($resource)) {
             throw new OAuthException('invalid_target', 'The resource parameter does not designate the MCP server of this shop.');
         }
+        // After the redirect URI and PKCE checks: whoever holds a code without its verifier learns nothing more.
+        $rejection = $this->clientRejection($client);
+        if (null !== $rejection) {
+            $this->logger->info('OAuth authorization code refused: application no longer allowed', [
+                'id_employee' => $code->idEmployee,
+                'client' => $client->name,
+                'reason' => $rejection,
+            ]);
+
+            throw new OAuthException('invalid_grant', self::CLIENT_NOT_ALLOWED);
+        }
 
         if (!$this->codes->consume($code->id)) {
             throw new OAuthException('invalid_grant', 'The authorization code has already been used.');
@@ -255,6 +269,29 @@ class TokenService
         if ($token->isRevoked() || $token->isExpired($now)) {
             throw new OAuthException('invalid_grant', 'This connection has been revoked or has expired. Connect Claude to the shop again.');
         }
+        $rejection = $this->clientRejection($client);
+        if (null !== $rejection) {
+            // The administrator removed this application from the allowed ones since the connection was made.
+            // Revoked rather than only refused: on invalid_grant the client discards its tokens (the MCP SDK does)
+            // and never presents this refresh token again, so the connection would otherwise show as active for good.
+            $this->tokens->revoke($token->id, 0);
+            $this->audit(
+                $token,
+                $idShop,
+                $ip,
+                'oauth.refresh',
+                AuditEntry::STATUS_DENIED,
+                'Application no longer allowed, connection revoked: ' . $rejection
+            );
+            $this->logger->info('OAuth connection revoked: application no longer allowed', [
+                'id_token' => $token->id,
+                'id_employee' => $token->idEmployee,
+                'client' => $client->name,
+                'reason' => $rejection,
+            ]);
+
+            throw new OAuthException('invalid_grant', self::CLIENT_NOT_ALLOWED);
+        }
         $maxDays = $this->settings->maxTokenLifetimeDays($idShop);
         if ($maxDays > 0 && $token->createdAt->modify(sprintf('+%d days', $maxDays)) <= $now) {
             throw new OAuthException('invalid_grant', 'This connection is older than the maximum lifetime set by the administrator. Connect Claude to the shop again.');
@@ -319,6 +356,17 @@ class TokenService
         $rotatedAt = $token->accessExpiresAt->getTimestamp() - self::ACCESS_TTL_SECONDS;
 
         return time() - $rotatedAt < $seconds;
+    }
+
+    /**
+     * Why the applications allowed in the settings refuse this client now, null when it is allowed.
+     *
+     * Checked again at the token endpoint so that unticking an application also stops the connections
+     * it already has: at their next refresh, within the lifetime of an access token.
+     */
+    private function clientRejection(OAuthClient $client): ?string
+    {
+        return RedirectUriPolicy::fromSettings($this->settings)->clientRejectionReason($client->redirectUris);
     }
 
     private function employeeAllowedToConnect(int $idEmployee, int $idShop): \Employee

@@ -454,6 +454,7 @@
 "Undoing this change would create or delete an object no right covers: only a super administrator can undo it.": "Annuler cette modification créerait ou supprimerait un objet qu'aucun droit ne couvre : seul un super administrateur peut l'annuler.",
 "Undone by change %id%": "Annulée par la modification %id%",
 "Unmask personal data (emails, addresses, phones)": "Démasquer les données personnelles (e-mails, adresses, téléphones)",
+"Unticking an application cuts its connections within an hour, and ticking it back does not restore the ones already cut: employees will have to connect it again.": "Décocher une application coupe ses connexions en moins d'une heure, et la recocher ne rétablit pas celles déjà coupées : les employés devront la reconnecter.",
 "Update CMS pages and categories": "Modifier les pages et catégories CMS",
 "Update SEO settings, robots.txt and llms.txt": "Modifier les réglages SEO, le robots.txt et le llms.txt",
 "Update attributes and their values": "Modifier les attributs et leurs valeurs",

@@ -61,7 +61,10 @@ class AuthorizationService
         if (null === $redirectUri || !RedirectUriPolicy::matches($redirectUri, $client->redirectUris)) {
             throw new OAuthException('invalid_request', 'The return address sent by the application was not registered. In Claude, remove the connector and add it again.');
         }
-        $reason = RedirectUriPolicy::fromSettings($this->settings)->rejectionReason($redirectUri);
+        // Every registered URI, not only the requested one: the token endpoint refuses a client as a whole,
+        // so a client with one URI no longer allowed must not get through the login page first.
+        $policy = RedirectUriPolicy::fromSettings($this->settings);
+        $reason = $policy->rejectionReason($redirectUri) ?? $policy->clientRejectionReason($client->redirectUris);
         if (null !== $reason) {
             throw new OAuthException('access_denied', $reason);
         }

@@ -13,6 +13,10 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
  * redirects to their own server: only the applications the administrator allows are accepted,
  * Claude (claude.ai, claude.com) and loopback addresses of the employee's own computer by default,
  * ChatGPT (chatgpt.com) when the administrator ticks it.
+ *
+ * The rules apply to registered clients too, not only to new registrations (clientRejectionReason(), at authorization
+ * and at the token endpoint): tightening one refuses the clients registered under the old rules, and revokes each of
+ * their connections at its next refresh. Their employees then have to remove the connector and add it again.
  */
 final class RedirectUriPolicy
 {
@@ -89,6 +93,31 @@ final class RedirectUriPolicy
         }
 
         return sprintf('The application at %s is not allowed on this shop. A super administrator can allow it in Advanced Parameters > MCP for Claude > Settings.', $parts['host']);
+    }
+
+    /**
+     * Why a registered client is refused as a whole, null when every one of its redirect URIs is allowed.
+     *
+     * The rule of the registration, applied again at authorization and at the token endpoint: once the
+     * administrator removes one of the client's applications, the client is refused until it registers
+     * again, and its existing connections stop at their next refresh.
+     *
+     * @param list<string> $redirectUris
+     */
+    public function clientRejectionReason(array $redirectUris): ?string
+    {
+        if ([] === $redirectUris) {
+            // Registration requires at least one URI: an empty list is a damaged record, never an allowed client.
+            return 'The application has no registered redirect URI.';
+        }
+        foreach ($redirectUris as $uri) {
+            $reason = $this->rejectionReason($uri);
+            if (null !== $reason) {
+                return $reason;
+            }
+        }
+
+        return null;
     }
 
     /**

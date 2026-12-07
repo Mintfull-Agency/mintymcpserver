@@ -1822,6 +1822,10 @@
         <source>Unmask personal data (emails, addresses, phones)</source>
         <target state="final">Démasquer les données personnelles (e-mails, adresses, téléphones)</target>
       </trans-unit>
+      <trans-unit id="519e3326d1a4300ed43f8a4a26c14c96" approved="yes">
+        <source>Unticking an application cuts its connections within an hour, and ticking it back does not restore the ones already cut: employees will have to connect it again.</source>
+        <target state="final">Décocher une application coupe ses connexions en moins d'une heure, et la recocher ne rétablit pas celles déjà coupées : les employés devront la reconnecter.</target>
+      </trans-unit>
       <trans-unit id="986feb57933c99a3bfe779f89253aa3b" approved="yes">
         <source>Update CMS pages and categories</source>
         <target state="final">Modifier les pages et catégories CMS</target>

@@ -17,6 +17,11 @@ if (!class_exists('Employee')) {
         public string $lastname = 'User';
         public bool $superAdmin = false;
 
+        public function __construct(int $id = 0)
+        {
+            $this->id = $id;
+        }
+
         public function isSuperAdmin(): bool
         {
             return $this->superAdmin;

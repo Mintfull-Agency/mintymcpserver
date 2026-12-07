@@ -128,6 +128,29 @@ final class RedirectUriPolicyTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{list<string>, bool}>
+     */
+    public static function clientProvider(): iterable
+    {
+        $loopback = 'http://127.0.0.1:33418/';
+
+        yield 'every URI allowed' => [[$loopback, 'https://claude.ai/api/mcp/auth_callback'], true];
+        yield 'one URI no longer allowed' => [[$loopback, 'https://vscode.dev/redirect'], false];
+        yield 'no URI (damaged record)' => [[], false];
+    }
+
+    /**
+     * @param list<string> $redirectUris
+     */
+    #[DataProvider('clientProvider')]
+    public function testClientRejectionReason_RegisteredUris_AllMustBeAllowed(array $redirectUris, bool $accepted): void
+    {
+        $policy = new RedirectUriPolicy(true, true, []);
+
+        self::assertSame($accepted, null === $policy->clientRejectionReason($redirectUris));
+    }
+
+    /**
      * @return iterable<string, array{string, list<string>, bool}>
      */
     public static function matchProvider(): iterable
