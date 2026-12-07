@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.3.0",
+   "softwareVersion": "1.4.0",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 8.1 to 9.2, PHP 8.1+",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.3.0"
+   "version": "1.4.0"
   }
  ]
 }
@@ -238,7 +238,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <h1>Minty MCP Server</h1>
   <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets an AI assistant (Claude, Claude Code, ChatGPT, Codex, or any other MCP client) read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.3.0</li>
+    <li>Version 1.4.0</li>
     <li>PrestaShop 8.1 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -506,7 +506,7 @@ codex mcp login my-shop</code></pre>
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.3.0.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.4.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
 <p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
@@ -524,6 +524,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.2.2.php</code></th><td>Adds the <code>former_owner_ref</code> column: the customer an object belonged to before the call, when the call gave it to another customer. The GDPR purge of either one erases the line.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.3.php</code></th><td>Grants <strong>edit</strong> on the MCP page to the profiles already allowed in Settings, the right the History page asks to undo a change. Settings grant it themselves from 1.2.3 on. It recreates the page's UPDATE role if it is missing, and grants it to the super admin profile as the core does when it creates a page. If a profile could not get the right, the error is in Advanced Parameters &gt; Logs and the upgrade still succeeds: saving the Settings grants it.</td></tr>
 <tr><th scope="row"><code>upgrade-1.2.4.php</code></th><td>Repairs a shop that ran an early 1.2.1 build (without <code>owner_ref</code>) and whose upgrade to 1.2.2 failed: replays the idempotent steps of 1.2.1 and 1.2.2 (<code>owner_ref</code>, <code>former_owner_ref</code>, hooks including <code>actionDeleteGDPRCustomer</code>, each added only when missing). On every shop, the history rows without an owner are given the current customer of their object: at worst, the GDPR purge of that customer removes a few more rows. If the repair fails, the upgrade stops with an error: the module stays on at its previous version, and running the upgrade again repeats the script. ChatGPT now has its own box, off by default: if <code>chatgpt.com</code> was typed in "Another application", the script ticks the ChatGPT box so these connections keep working, and removes from that list every domain that has its own box (<code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>), which the Settings now refuse. A failure of this ChatGPT step is logged in Advanced Parameters &gt; Logs and never blocks the upgrade.</td></tr>
+<tr><th scope="row"><code>upgrade-1.4.0.php</code></th><td>Renames the module tab "MCP for Claude" to "MCP server" ("MCP pour Claude" to "Serveur MCP"), only in the languages where it still has its old default name: a name changed in Advanced Parameters &gt; Menus is kept. Idempotent; a failure is logged and does not block the upgrade.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -1358,7 +1359,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.3.0",
+ "module_version": "1.4.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 188,

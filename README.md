@@ -58,7 +58,7 @@ It creates the module tables, registers its hooks (employee deletion, module rou
 
 ### Upgrade
 
-Upload the new zip (or pull the new code) and let PrestaShop run the scripts in `upgrade/`. Existing connections and rights are kept. A shop that upgrades keeps the full tool list (compact mode stays off until an administrator turns it on), and a shop upgraded from a version older than 1.1.0 keeps its login page always open; new installations start with the login page closed.
+Upload the new zip (or pull the new code) and let PrestaShop run the scripts in `upgrade/`. Existing connections and rights are kept. A shop that upgrades keeps the full tool list (compact mode stays off until an administrator turns it on), and a shop upgraded from a version older than 1.1.0 keeps its login page always open; new installations start with the login page closed. Upgrading to 1.4.0 renames the tab "MCP for Claude" to "MCP server" in the languages where it still has its default name.
 
 ## Getting started in the back office
 
