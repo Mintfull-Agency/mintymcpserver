@@ -183,6 +183,42 @@ final class HistorySecurityTest extends TestCase
         yield 'ftp password' => ['MYSYNC_FTP_PASS'];
         yield 'smtp password' => ['MYMAIL_SMTP_PWD'];
         yield 'hmac' => ['MYPAY_HMAC'];
+        yield 'passphrase' => ['MYSYNC_PASSPHRASE'];
+        yield 'access key' => ['MYSYNC_ACCESSKEY'];
+        yield 'auth key' => ['MYSYNC_AUTHKEY'];
+        yield 'client secret key' => ['MYPAY_CLIENT_SK'];
+        yield 'live secret key' => ['MYPAY_LIVE_SK'];
+        yield 'bearer' => ['MYSYNC_BEARER'];
+        yield 'jwt' => ['MYSYNC_JWT'];
+        yield 'webhook url' => ['MYSYNC_WEBHOOK_URL'];
+        yield 'licence' => ['MYMODULE_LICENSE'];
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideConfigurationKeys(): iterable
+    {
+        yield 'credential of another module, spelled outside the denylist' => ['MYSYNC_SESSIONCODE', false];
+        yield 'setting of PrestaShop' => ['PS_SHOP_NAME', false];
+        yield 'main menu written by menu_update' => ['MOD_BLOCKTOPMENU_ITEMS', true];
+        yield 'translation guideline written by translation_set_guidelines' => ['MINTYMCPSERVER_TRANSLATION_STYLE', true];
+    }
+
+    #[DataProvider('provideConfigurationKeys')]
+    public function testPreview_ConfigurationValues_AreShownOnlyForTheModulesOwnSettings(string $key, bool $shown): void
+    {
+        $preview = ['change_id' => 1, 'can_revert' => true, 'blocker' => null, 'later_change_ids' => [], 'objects' => [
+            ['type' => 'Configuration', 'id' => 0, 'label' => $key, 'fields' => [['field' => $key, 'id_lang' => null, 'now' => 'value-now', 'restored' => 'value-before']],
+                'conflicts' => [['reason' => 'value_changed_since', 'field' => $key, 'current' => 'value-now']]],
+        ]];
+
+        $object = ChangeSetPresenter::preview($preview, true, true)['objects'][0];
+
+        self::assertSame($shown ? 'value-now' : ChangeSetPresenter::HIDDEN, $object['fields'][0]['now']);
+        self::assertSame($shown ? 'value-before' : ChangeSetPresenter::HIDDEN, $object['fields'][0]['restored']);
+        self::assertSame($shown ? 'value-now' : ChangeSetPresenter::HIDDEN, $object['conflicts'][0]['current']);
+        self::assertSame($key, $object['label'], 'The key itself stays visible: the undo still puts it back.');
     }
 
     #[DataProvider('provideOtherModulesSecretKeys')]
@@ -193,6 +229,26 @@ final class HistorySecurityTest extends TestCase
         $this->shop->configuration[$key . ':1:1'] = new ConfigurationValue(true, 'secret');
 
         self::assertSame([], $recording->records());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideOtherModulesOrdinaryKeys(): iterable
+    {
+        yield 'per-country fee, Slovakia' => ['MYCARRIER_FEE_SK'];
+        yield 'Slovak label' => ['MYMODULE_SK_LABEL'];
+    }
+
+    #[DataProvider('provideOtherModulesOrdinaryKeys')]
+    public function testConfigurationWillChange_OtherModulesOrdinaryNames_AreRecorded(string $key): void
+    {
+        $recording = new ChangeRecording('product_update', 1, 1, $this->shop);
+        $recording->configurationWillChange($key, false, 1, 1);
+        $this->shop->configuration[$key . ':1:1'] = new ConfigurationValue(true, '4.90');
+
+        self::assertCount(1, $recording->records());
+        self::assertNotSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
     }
 
     public function testRead_CredentialFieldNamesOfModules_AreNeverKept(): void

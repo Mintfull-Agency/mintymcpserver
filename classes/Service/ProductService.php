@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Service;
 
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
+use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
@@ -27,6 +28,7 @@ use Mintfull\MintyMcpServer\Support\ObjectValidator;
 class ProductService
 {
     private const MAX_COMBINATIONS = 100;
+    private const MAX_SUPPLIER_ROWS = 500;
 
     public function __construct(
         private readonly CatalogRepository $catalog,
@@ -109,6 +111,30 @@ class ProductService
         }
 
         $hasCombinations = $product->hasCombinations();
+        $combinations = $hasCombinations
+            ? array_map(static fn (array $row): array => [
+                'id_product_attribute' => (int) $row['id_product_attribute'],
+                'attributes' => (string) $row['attributes'],
+                'reference' => (string) $row['reference'],
+                'ean13' => (string) $row['ean13'],
+                'mpn' => (string) ($row['mpn'] ?? ''),
+                'price_impact_tax_excl' => Money::round($row['price_impact']),
+                'quantity' => (int) $row['quantity'],
+                'default' => (bool) $row['default_on'],
+            ], $this->catalog->combinations($idProduct, $idShop, $idLang, self::MAX_COMBINATIONS))
+            : [];
+        // Supplier references only for the combinations listed above, so that every one points at a listed combination.
+        $suppliers = SupplierReferences::limited(
+            $this->catalog->productSuppliers(
+                $idProduct,
+                $idShop,
+                (int) $product->id_supplier,
+                array_column($combinations, 'id_product_attribute'),
+                self::MAX_SUPPLIER_ROWS + 1
+            ),
+            (int) $product->id_supplier,
+            self::MAX_SUPPLIER_ROWS
+        );
 
         return [
             'id_product' => (int) $product->id,
@@ -137,23 +163,16 @@ class ProductService
             'depth' => (float) $product->depth,
             'id_manufacturer' => (int) $product->id_manufacturer,
             'manufacturer' => $product->id_manufacturer ? (string) \Manufacturer::getNameById((int) $product->id_manufacturer) : null,
+            'id_supplier_default' => (int) $product->id_supplier,
+            'suppliers' => $suppliers['suppliers'],
+            'suppliers_truncated' => $suppliers['truncated'],
             'id_category_default' => (int) $product->id_category_default,
             'categories' => $this->catalog->productCategories($idProduct, $idShop, $idLang),
             'accessories' => $this->catalog->productAccessories($idProduct, $idShop, $idLang),
             'translations' => $translations,
             'images' => $images,
             'has_combinations' => $hasCombinations,
-            'combinations' => $hasCombinations
-                ? array_map(static fn (array $row): array => [
-                    'id_product_attribute' => (int) $row['id_product_attribute'],
-                    'attributes' => (string) $row['attributes'],
-                    'reference' => (string) $row['reference'],
-                    'ean13' => (string) $row['ean13'],
-                    'price_impact_tax_excl' => Money::round($row['price_impact']),
-                    'quantity' => (int) $row['quantity'],
-                    'default' => (bool) $row['default_on'],
-                ], $this->catalog->combinations($idProduct, $idShop, $idLang, self::MAX_COMBINATIONS))
-                : [],
+            'combinations' => $combinations,
             'url' => $context->link->getProductLink($product, null, null, null, $idLang, $idShop),
             'date_add' => (string) $product->date_add,
             'date_upd' => (string) $product->date_upd,
