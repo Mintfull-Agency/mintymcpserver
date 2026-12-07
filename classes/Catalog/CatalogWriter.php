@@ -343,16 +343,18 @@ class CatalogWriter
     /**
      * @return array{id: int, name: string}
      *
-     * @throws NotFoundException when the brand does not exist
+     * @throws NotFoundException when the brand does not exist or is not available on the shop
      */
-    public function manufacturer(int $idManufacturer): array
+    public function manufacturer(int $idShop, int $idManufacturer): array
     {
         $name = Db::getInstance(_PS_USE_SQL_SLAVE_)->getValue(
-            'SELECT name FROM `' . _DB_PREFIX_ . 'manufacturer` WHERE id_manufacturer = ' . $idManufacturer,
+            'SELECT m.name FROM `' . _DB_PREFIX_ . 'manufacturer` m'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'manufacturer_shop` ms ON ms.id_manufacturer = m.id_manufacturer AND ms.id_shop = ' . $idShop
+            . ' WHERE m.id_manufacturer = ' . $idManufacturer,
             false
         );
         if (false === $name || null === $name) {
-            throw new NotFoundException(sprintf('No brand %d.', $idManufacturer), 'Find its id with manufacturers_list.');
+            throw new NotFoundException(sprintf('No brand %d on this shop.', $idManufacturer), 'Find its id with manufacturers_list.');
         }
 
         return ['id' => $idManufacturer, 'name' => (string) $name];
@@ -361,16 +363,18 @@ class CatalogWriter
     /**
      * @return array{id: int, name: string}
      *
-     * @throws NotFoundException when the supplier does not exist
+     * @throws NotFoundException when the supplier does not exist or is not available on the shop
      */
-    public function supplier(int $idSupplier): array
+    public function supplier(int $idShop, int $idSupplier): array
     {
         $name = Db::getInstance(_PS_USE_SQL_SLAVE_)->getValue(
-            'SELECT name FROM `' . _DB_PREFIX_ . 'supplier` WHERE id_supplier = ' . $idSupplier,
+            'SELECT s.name FROM `' . _DB_PREFIX_ . 'supplier` s'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier_shop` ss ON ss.id_supplier = s.id_supplier AND ss.id_shop = ' . $idShop
+            . ' WHERE s.id_supplier = ' . $idSupplier,
             false
         );
         if (false === $name || null === $name) {
-            throw new NotFoundException(sprintf('No supplier %d.', $idSupplier), 'Find its id with suppliers_list.');
+            throw new NotFoundException(sprintf('No supplier %d on this shop.', $idSupplier), 'Find its id with suppliers_list.');
         }
 
         return ['id' => $idSupplier, 'name' => (string) $name];

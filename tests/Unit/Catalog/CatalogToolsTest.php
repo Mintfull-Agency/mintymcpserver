@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Catalog\ProductFinder;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
@@ -264,7 +265,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
     public function testUpdateProducts_SetBrand_ChangesOnlyOtherBrandsAndGivesThePreviousOnes(): void
     {
         $writer = $this->createMock(CatalogWriter::class);
-        $writer->method('manufacturer')->with(4)->willReturn(['id' => 4, 'name' => 'Acme']);
+        $writer->method('manufacturer')->with(1, 4)->willReturn(['id' => 4, 'name' => 'Acme']);
         $writer->method('manufacturers')->willReturnCallback(
             static fn (array $ids): array => array_intersect_key([10 => 4, 11 => 0, 12 => 9], array_flip($ids))
         );
@@ -344,7 +345,8 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         );
 
         self::assertSame([10, 13], $result['changed_product_ids']);
-        self::assertSame([13 => 'OLD-13'], $result['previous_mpns']);
+        // Product 10 had no MPN: kept, so that writing previous_mpns back undoes the call.
+        self::assertSame([10 => '', 13 => 'OLD-13'], $result['previous_mpns']);
         self::assertCount(2, $result['notes']);
     }
 
@@ -353,13 +355,85 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         $writer = $this->mpnWriter();
         $writer->method('productShops')->willReturn([1]);
         $writer->method('setMpns')->willThrowException(new PartialWrite('The MPN of 1 products was written before product 13 failed.', new \RuntimeException('SQL')));
+        $logger = $this->createMock(ModuleLogger::class);
+        $logger->expects(self::once())->method('error')->with(
+            self::stringContains('stopped half-way'),
+            self::callback(static fn (array $context): bool => 3 === $context['id_supplier'] && array_key_exists('id_manufacturer', $context)),
+            5
+        );
 
         $this->expectException(ToolException::class);
         $this->expectExceptionMessage('product 13 failed');
-        ($this->tool($this->provider($this->finder([10, 13]), $writer), 'catalog_update_products')->handler)(
+        ($this->tool(new CatalogTools($this->finder([10, 13]), $writer, $logger), 'catalog_update_products')->handler)(
             new Args(['filter' => ['product_ids' => [10, 13]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3, 'overwrite_mpn' => true, 'dry_run' => false]),
             $this->context()
         );
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceChangingNothing_GivesAnEmptyObjectOfPreviousMpns(): void
+    {
+        $writer = $this->mpnWriter();
+        $writer->method('productShops')->willReturn([]);
+
+        $result = ($this->tool($this->provider($this->finder([14]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [14]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(0, $result['changed']);
+        self::assertSame('{}', json_encode($result['previous_mpns']));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, int>}>
+     */
+    public static function recordedActions(): iterable
+    {
+        yield 'set_brand' => ['set_brand', ['manufacturer_id' => 4]];
+        yield 'copy_supplier_reference_to_mpn' => ['copy_supplier_reference_to_mpn', ['supplier_id' => 3]];
+    }
+
+    /**
+     * @dataProvider recordedActions
+     *
+     * @param array<string, int> $target
+     */
+    public function testUpdateProducts_RecordedActionOverHistoryLimit_IsRefused(string $action, array $target): void
+    {
+        $ids = range(1, ChangeRecording::MAX_OBJECTS + 1);
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('manufacturer')->willReturn(['id' => 4, 'name' => 'Acme']);
+        $writer->method('supplier')->willReturn(['id' => 3, 'name' => 'Parts Co']);
+        $writer->method('manufacturers')->willReturn(array_fill_keys($ids, 0));
+        $writer->method('mpns')->willReturn(array_fill_keys($ids, ''));
+        $writer->method('supplierReferences')->willReturn(array_combine($ids, array_map(static fn (int $id): string => 'REF-' . $id, $ids)));
+        $writer->expects(self::never())->method('setManufacturer');
+        $writer->expects(self::never())->method('setMpns');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage(sprintf('would change %d products: at most %d', ChangeRecording::MAX_OBJECTS + 1, ChangeRecording::MAX_OBJECTS));
+        ($this->tool($this->provider($this->finder($ids), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => $action, 'dry_run' => false] + $target),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_CopySupplierReferenceWithManySkipped_CountsTheIdsNotListed(): void
+    {
+        $ids = range(1, 60);
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('supplier')->willReturn(['id' => 3, 'name' => 'Parts Co']);
+        $writer->method('supplierReferences')->willReturn([]);
+        $writer->method('mpns')->willReturn([]);
+
+        $result = ($this->tool($this->provider($this->finder($ids), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'copy_supplier_reference_to_mpn', 'supplier_id' => 3]),
+            $this->context()
+        );
+
+        self::assertCount(1, $result['notes']);
+        self::assertStringContainsString('60 products have no reference', $result['notes'][0]);
+        self::assertStringContainsString(',50 and 10 more)', $result['notes'][0]);
     }
 
     /**
@@ -370,7 +444,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
     private function mpnWriter(): CatalogWriter
     {
         $writer = $this->createMock(CatalogWriter::class);
-        $writer->method('supplier')->with(3)->willReturn(['id' => 3, 'name' => 'Parts Co']);
+        $writer->method('supplier')->with(1, 3)->willReturn(['id' => 3, 'name' => 'Parts Co']);
         $writer->method('supplierReferences')->willReturn([10 => 'REF-10', 11 => '', 12 => str_repeat('X', 41), 13 => 'REF-13', 14 => 'REF-14']);
         $writer->method('mpns')->willReturnCallback(
             static fn (array $ids): array => array_intersect_key([10 => '', 11 => '', 12 => '', 13 => 'OLD-13', 14 => 'REF-14'], array_flip($ids))

@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Catalog\ProductFinder;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
@@ -64,8 +65,12 @@ final class CatalogTools implements ToolProviderInterface
     private const MAX_PRODUCTS = 1000;
     private const SAMPLE = 20;
     private const ACTIONS = ['add_to_category', 'remove_from_category', 'set_default_category', 'activate', 'deactivate', 'set_brand', 'copy_supplier_reference_to_mpn'];
-    /** ProductSettings::MAX_MPN_LENGTH in PrestaShop 9 (Validate::isMpn). */
+    /** Size of the product mpn column and ProductSettings::MAX_MPN_LENGTH (Validate::isMpn) on PrestaShop 8.1+. */
     private const MAX_MPN_LENGTH = 40;
+    /** Written by SQL and told to the history product by product: one call changes no more than a change set keeps. */
+    private const RECORDED_ACTIONS = ['set_brand', 'copy_supplier_reference_to_mpn'];
+    /** Ids listed in a note before the rest is only counted. */
+    private const NOTE_IDS = 50;
     private const CATEGORY_ACTIONS = ['add_to_category', 'remove_from_category', 'set_default_category'];
 
     public function __construct(
@@ -113,7 +118,8 @@ final class CatalogTools implements ToolProviderInterface
                 . 'previous_default_categories (set each group back with set_default_category) and added_to_category (then take those '
                 . 'out with remove_from_category); set_brand gives previous_brands (set each group back with set_brand); '
                 . 'copy_supplier_reference_to_mpn gives previous_mpns (undo with change_revert from the history). At most 1000 matching '
-                . 'products per call. Category membership, brand and MPN are shared by every shop of a product: the employee must manage all of them. '
+                . 'products per call, and set_brand and copy_supplier_reference_to_mpn change at most ' . ChangeRecording::MAX_OBJECTS
+                . ' of them, so that change_revert can undo the whole call. Category membership, brand and MPN are shared by every shop of a product: the employee must manage all of them. '
                 . 'To change one product\'s full data (prices, stock, the whole list of categories at once), use product_update instead.',
                 [
                     'filter' => self::FILTER_SCHEMA,
@@ -206,12 +212,12 @@ final class CatalogTools implements ToolProviderInterface
             if (null === $manufacturerId) {
                 throw new InvalidArgumentsException('set_brand needs a manufacturer_id (0 removes the brand).', 'Find the brand id with manufacturers_list.', ['manufacturer_id' => 'required']);
             }
-            $target = ['brand' => 0 === $manufacturerId ? null : $this->writer->manufacturer($manufacturerId)];
+            $target = ['brand' => 0 === $manufacturerId ? null : $this->writer->manufacturer($idShop, $manufacturerId)];
         } elseif ('copy_supplier_reference_to_mpn' === $action) {
             if (null === $supplierId) {
                 throw new InvalidArgumentsException('copy_supplier_reference_to_mpn needs a supplier_id.', 'Find the supplier id with suppliers_list.', ['supplier_id' => 'required']);
             }
-            $target = ['supplier' => $this->writer->supplier($supplierId), 'overwrite_mpn' => $overwriteMpn];
+            $target = ['supplier' => $this->writer->supplier($idShop, $supplierId), 'overwrite_mpn' => $overwriteMpn];
         }
 
         // At most MAX + 1 ids are loaded: enough to know the selection is too large, before any IN (...) query.
@@ -223,13 +229,21 @@ final class CatalogTools implements ToolProviderInterface
             );
         }
         [$changed, $unchanged, $notes, $mpns] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn);
+        // Beyond this the history marks the call too large to be undone: refused, the dry run included, as above.
+        if (in_array($action, self::RECORDED_ACTIONS, true) && count($changed) > ChangeRecording::MAX_OBJECTS) {
+            throw new InvalidArgumentsException(
+                sprintf('%s would change %d products: at most %d per call, so that change_revert can undo it.', $action, count($changed), ChangeRecording::MAX_OBJECTS),
+                'Narrow the selection (for example with category_ids, a price range or product_ids) or split it over several calls. Nothing was changed.'
+            );
+        }
 
         // Category membership (category_product) is shared by every shop of a product.
         $sharedWrite = $this->sharedWrite($action, (int) $categoryId, $changed);
         $refusal = self::shopRefusal($this->writer->productShops($sharedWrite), $ctx);
 
         $result = ['action' => $action, 'category' => $category] + ($target ?? []) + ['matched' => count($matched), 'unchanged' => $unchanged, 'notes' => $notes, 'dry_run' => $dryRun];
-        $previousMpns = [] === $mpns ? [] : $this->writer->mpns($changed);
+        $isMpnCopy = 'copy_supplier_reference_to_mpn' === $action;
+        $previousMpns = $isMpnCopy ? $this->writer->mpns($changed) : [];
         if ($dryRun) {
             if (null !== $refusal) {
                 $result['notes'][] = sprintf('Not allowed for your account: %s %s', $refusal->getMessage(), (string) $refusal->hint());
@@ -267,6 +281,8 @@ final class CatalogTools implements ToolProviderInterface
             $this->logger->error(sprintf('catalog_update_products: %s stopped half-way: %s', $action, $e->getMessage()), [
                 'id_shop' => $idShop,
                 'id_category' => $categoryId,
+                'id_manufacturer' => $manufacturerId,
+                'id_supplier' => $supplierId,
                 'done' => $e->done,
             ], (int) $ctx->employee->id);
             throw new ToolException(
@@ -289,7 +305,8 @@ final class CatalogTools implements ToolProviderInterface
         $result += ['changed' => count($changed), 'changed_product_ids' => $changed]
             + (null === $previous ? [] : ['previous_default_categories' => $previous, 'added_to_category' => $added ?? []])
             + (null === $previousBrands ? [] : ['previous_brands' => $previousBrands])
-            + ([] === $mpns ? [] : ['previous_mpns' => array_filter($previousMpns, static fn (string $mpn): bool => '' !== $mpn)]);
+            // Empty MPNs are kept (undoing writes them back) and an empty map stays a JSON object.
+            + ($isMpnCopy ? ['previous_mpns' => [] === $previousMpns ? new \stdClass() : $previousMpns] : []);
         // Last: everything is written and the result built, a failing module hook can only cost a note.
         if (!$this->notify($changed, $ctx)) {
             $result['notes'][] = 'Everything above was saved, but a module failed on the "product saved" signal: search index or caches may lag. Details are in Advanced Parameters > Logs.';
@@ -483,7 +500,8 @@ final class CatalogTools implements ToolProviderInterface
         $notes = [];
         foreach ($skipped as $reason => $ids) {
             if ([] !== $ids) {
-                $notes[] = sprintf($reasons[$reason], count($ids), implode(',', array_slice($ids, 0, 50)));
+                $more = count($ids) - self::NOTE_IDS;
+                $notes[] = sprintf($reasons[$reason], count($ids), implode(',', array_slice($ids, 0, self::NOTE_IDS)) . ($more > 0 ? sprintf(' and %d more', $more) : ''));
             }
         }
 
