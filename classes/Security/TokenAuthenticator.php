@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Security;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Exception\AuthenticationException;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
@@ -15,6 +16,8 @@ use Mintfull\MintyMcpServer\Service\TokenIssuer;
  */
 class TokenAuthenticator
 {
+    private const NEW_TOKEN_HINT = 'Create a token in ' . TabPath::ROOT . ', then update it in the MCP client configuration (claude mcp add ..., the Claude Desktop configuration, codex mcp add ...).';
+
     public function __construct(
         private readonly TokenRepository $tokens,
         private readonly AccessResolver $accessResolver,
@@ -32,7 +35,7 @@ class TokenAuthenticator
                 401,
                 null,
                 null,
-                'Connect Claude to the shop (it opens the shop login page), or send the header "Authorization: Bearer mcp_..." with a key created in Advanced Parameters > MCP for Claude. If it is set, your web server may strip the Authorization header: see the module README (Apache + PHP-FPM).',
+                'Connect the MCP client to the shop (it opens the shop login page), or send the header "Authorization: Bearer mcp_..." with a key created in ' . TabPath::ROOT . '. If it is set, your web server may strip the Authorization header: see the module README (Apache + PHP-FPM).',
                 true
             );
         }
@@ -40,13 +43,13 @@ class TokenAuthenticator
         // Secrets carry 192 bits of entropy: looking up their SHA-256 hash is safe against timing attacks.
         $token = $this->tokens->findByHash(TokenIssuer::hash($secret));
         if (null === $token) {
-            throw new AuthenticationException('This MCP token is unknown on this shop.', 401, null, null, 'Check the token was copied completely. Create a token in Advanced Parameters > MCP for Claude, then update it in Claude (claude mcp add ... or the Claude Desktop configuration).');
+            throw new AuthenticationException('This MCP token is unknown on this shop.', 401, null, null, 'Check the token was copied completely. ' . self::NEW_TOKEN_HINT);
         }
 
         $now = new \DateTimeImmutable();
         $renew = $token->isOAuth()
-            ? 'Connect Claude to the shop again (in Claude: the connector settings; in Claude Code: /mcp).'
-            : 'Create a token in Advanced Parameters > MCP for Claude, then update it in Claude (claude mcp add ... or the Claude Desktop configuration).';
+            ? 'Connect the MCP client to the shop again (Claude or ChatGPT: the connector settings; Claude Code: /mcp; Codex: codex mcp login).'
+            : self::NEW_TOKEN_HINT;
         if ($token->isRevoked()) {
             throw new AuthenticationException($token->isOAuth() ? 'This connection has been revoked.' : 'This MCP token has been revoked.', 401, $token->id, $token->idEmployee, $renew);
         }
@@ -55,7 +58,7 @@ class TokenAuthenticator
         }
         if ($token->isAccessExpired($now)) {
             // Expected every hour: the client refreshes its access token and retries.
-            throw new AuthenticationException('The access token has expired.', 401, null, null, 'Claude renews it automatically. If the message persists, connect Claude to the shop again.');
+            throw new AuthenticationException('The access token has expired.', 401, null, null, 'The MCP client renews it automatically. If the message persists, connect it to the shop again.');
         }
 
         // A maximum lifetime lowered by the administrator also applies to tokens issued before.
@@ -81,10 +84,10 @@ class TokenAuthenticator
         }
 
         if (!$this->settings->isEnabled($idShop)) {
-            throw new AuthenticationException('The MCP server is switched off on this shop.', 403, $token->id, $token->idEmployee, 'A super administrator can switch it on in Advanced Parameters > MCP for Claude > Settings.');
+            throw new AuthenticationException('The MCP server is switched off on this shop.', 403, $token->id, $token->idEmployee, 'A super administrator can switch it on in ' . TabPath::SETTINGS . '.');
         }
         if ($token->isOAuth() && !$this->settings->isOAuthEnabled($idShop)) {
-            throw new AuthenticationException('Connecting Claude with a back-office account is switched off on this shop.', 403, $token->id, $token->idEmployee, 'A super administrator can switch it on in Advanced Parameters > MCP for Claude > Settings, or use an access key.');
+            throw new AuthenticationException('Connecting an MCP client with a back-office account is switched off on this shop.', 403, $token->id, $token->idEmployee, 'A super administrator can switch it on in ' . TabPath::SETTINGS . ', or use an access key.');
         }
 
         if ([] !== $token->allowedIps && !IpMatcher::matchesAny($clientIp, $token->allowedIps)) {
@@ -110,11 +113,11 @@ class TokenAuthenticator
 
         if (!$this->permissionChecker->canUseMcp($employee)) {
             throw new AuthenticationException(
-                'The employee owning this MCP token no longer has access to the "MCP for Claude" page.',
+                'The employee owning this MCP token no longer has access to the "MCP server" page.',
                 403,
                 $token->id,
                 $token->idEmployee,
-                'Ask an administrator to allow your profile in Advanced Parameters > MCP for Claude > Settings (Who can use Claude).'
+                'Ask an administrator to allow your profile in ' . TabPath::SETTINGS . ' (Who can use an AI assistant?).'
             );
         }
 

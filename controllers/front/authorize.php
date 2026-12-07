@@ -26,8 +26,8 @@ if (!defined('_PS_VERSION_')) {
 /**
  * Authorization endpoint: {shop}/module/mintymcpserver/authorize.
  *
- * The page Claude opens in the browser: the employee logs in with their back-office account,
- * chooses what Claude may do (never more than their profile allows), and is sent back to Claude.
+ * The page the MCP client opens in the browser: the employee logs in with their back-office account,
+ * chooses what it may do (never more than their profile allows), and is sent back to the MCP client.
  * The back-office session itself is not used: its cookie is scoped to the secret admin folder,
  * which this public page must not reveal.
  *
@@ -325,17 +325,17 @@ class MintyMcpServerAuthorizeModuleFrontController extends OAuthFrontController
     private function expiryText(int $maxDays): string
     {
         return $maxDays > 0
-            ? $this->trans('The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters > MCP for Claude.', ['%days%' => $maxDays], self::DOMAIN)
-            : $this->trans('You can cut the connection at any time in Advanced Parameters > MCP for Claude.', [], self::DOMAIN);
+            ? $this->trans('The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters > MCP server.', ['%days%' => $maxDays], self::DOMAIN)
+            : $this->trans('You can cut the connection at any time in Advanced Parameters > MCP server.', [], self::DOMAIN);
     }
 
     private function translateError(OAuthException $e): string
     {
         return match ($e->error) {
-            'invalid_client' => $this->trans('This application is unknown on this shop. In Claude, remove the connector and add it again.', [], self::DOMAIN),
-            'invalid_request' => $this->trans('The connection request is incomplete. In Claude, remove the connector and add it again.', [], self::DOMAIN),
-            AuthorizationService::ERROR_SWITCHED_OFF => $this->trans('Connecting Claude is switched off on this shop. A super administrator can switch it on in Advanced Parameters > MCP for Claude > Settings.', [], self::DOMAIN),
-            default => $this->trans('This application is not allowed to connect to this shop. A super administrator can allow it in Advanced Parameters > MCP for Claude > Settings.', [], self::DOMAIN),
+            'invalid_client' => $this->trans('This application is unknown on this shop. In your AI assistant, remove the connector and add it again.', [], self::DOMAIN),
+            'invalid_request' => $this->trans('The connection request is incomplete. In your AI assistant, remove the connector and add it again.', [], self::DOMAIN),
+            AuthorizationService::ERROR_SWITCHED_OFF => $this->trans('Connecting an AI assistant is switched off on this shop. A super administrator can switch it on in Advanced Parameters > MCP server > Settings.', [], self::DOMAIN),
+            default => $this->trans('This application is not allowed to connect to this shop. A super administrator can allow it in Advanced Parameters > MCP server > Settings.', [], self::DOMAIN),
         };
     }
 

@@ -7,7 +7,7 @@ namespace Mintfull\MintyMcpServer\OAuth;
 /**
  * Whether the OAuth login page of a shop answers at all.
  *
- * The page is only needed for the few minutes an employee spends connecting Claude: closed, it
+ * The page is only needed for the few minutes an employee spends connecting an MCP client: closed, it
  * answers like any unknown address of the shop (its "page not found"), so a link sent by someone
  * else leads nowhere. Connections already made (access and refresh tokens) do not need the page.
  *

@@ -50,9 +50,9 @@
         <source>Connect %client% to %shop%</source>
         <target state="final">Connecter %client% à %shop%</target>
       </trans-unit>
-      <trans-unit id="4beef3b05a8c12b5d545c1acb63c43c9" approved="yes">
-        <source>Connecting Claude is switched off on this shop. A super administrator can switch it on in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
-        <target state="final">La connexion de Claude est désactivée sur cette boutique. Un super administrateur peut l'activer dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      <trans-unit id="abfb5ced20d8c560fa91ff4f44f62500" approved="yes">
+        <source>Connecting an AI assistant is switched off on this shop. A super administrator can switch it on in Advanced Parameters &gt; MCP server &gt; Settings.</source>
+        <target state="final">La connexion d'un assistant IA est désactivée sur cette boutique. Un super administrateur peut l'activer dans Paramètres avancés &gt; Serveur MCP &gt; Réglages.</target>
       </trans-unit>
       <trans-unit id="a0bfb8e59e6c13fc8d990781f77694fe" approved="yes">
         <source>Continue</source>
@@ -118,25 +118,25 @@
         <source>Start again</source>
         <target state="final">Recommencer</target>
       </trans-unit>
-      <trans-unit id="8a8d46e56e45ee3383e72a94c586e561" approved="yes">
-        <source>The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters &gt; MCP for Claude.</source>
-        <target state="final">La connexion dure %days% jours au maximum. Vous pouvez la couper à tout moment dans Paramètres avancés &gt; MCP pour Claude.</target>
+      <trans-unit id="5eac2b5e5a2a5074dfac1b07afe3cc9a" approved="yes">
+        <source>The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters &gt; MCP server.</source>
+        <target state="final">La connexion dure %days% jours au maximum. Vous pouvez la couper à tout moment dans Paramètres avancés &gt; Serveur MCP.</target>
       </trans-unit>
-      <trans-unit id="8f9d4cdfb4cc66e07e94f32e4fb7a709" approved="yes">
-        <source>The connection request is incomplete. In Claude, remove the connector and add it again.</source>
-        <target state="final">La demande de connexion est incomplète. Dans Claude, supprimez le connecteur puis ajoutez-le à nouveau.</target>
+      <trans-unit id="c44c8acd143f4646e1fcc2d6e67f6884" approved="yes">
+        <source>The connection request is incomplete. In your AI assistant, remove the connector and add it again.</source>
+        <target state="final">La demande de connexion est incomplète. Dans votre assistant IA, supprimez le connecteur puis ajoutez-le à nouveau.</target>
       </trans-unit>
       <trans-unit id="6ab14752aeaaf6ce8b0c0d7e569cfe15" approved="yes">
         <source>The verification code could not be sent by e-mail, so the connection cannot go on. Ask a super administrator to check the e-mail settings of the shop (Advanced Parameters &gt; E-mail), then try again.</source>
         <target state="final">Le code n'a pas pu être envoyé par e-mail : la connexion ne peut pas continuer. Demandez à un super administrateur de vérifier l'envoi des e-mails de la boutique (Paramètres avancés &gt; E-mail), puis réessayez.</target>
       </trans-unit>
-      <trans-unit id="4ec5cf9bf72f74cff36ecb3749f9a6c3" approved="yes">
-        <source>This application is not allowed to connect to this shop. A super administrator can allow it in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
-        <target state="final">Cette application n'est pas autorisée à se connecter à cette boutique. Un super administrateur peut l'autoriser dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      <trans-unit id="2f13d395bba91d39753e270d5800deda" approved="yes">
+        <source>This application is not allowed to connect to this shop. A super administrator can allow it in Advanced Parameters &gt; MCP server &gt; Settings.</source>
+        <target state="final">Cette application n'est pas autorisée à se connecter à cette boutique. Un super administrateur peut l'autoriser dans Paramètres avancés &gt; Serveur MCP &gt; Réglages.</target>
       </trans-unit>
-      <trans-unit id="15cd67407f6afdacdb8b197abf75c7c3" approved="yes">
-        <source>This application is unknown on this shop. In Claude, remove the connector and add it again.</source>
-        <target state="final">Cette application est inconnue de la boutique. Dans Claude, supprimez le connecteur puis ajoutez-le à nouveau.</target>
+      <trans-unit id="ecbb5efa9ac2fd2ca68fd259c59fae6b" approved="yes">
+        <source>This application is unknown on this shop. In your AI assistant, remove the connector and add it again.</source>
+        <target state="final">Cette application est inconnue de la boutique. Dans votre assistant IA, supprimez le connecteur puis ajoutez-le à nouveau.</target>
       </trans-unit>
       <trans-unit id="41d2ec2ceeb35ddaf7263dc5f2156943" approved="yes">
         <source>This code has expired. Ask for a new one.</source>
@@ -182,9 +182,9 @@
         <source>You can close this page.</source>
         <target state="final">Vous pouvez fermer cette page.</target>
       </trans-unit>
-      <trans-unit id="478394d39cb2e3f73f6cb5d804c83068" approved="yes">
-        <source>You can cut the connection at any time in Advanced Parameters &gt; MCP for Claude.</source>
-        <target state="final">Vous pouvez couper la connexion à tout moment dans Paramètres avancés &gt; MCP pour Claude.</target>
+      <trans-unit id="a9d213ca958eea4c732f80d7bdb0a465" approved="yes">
+        <source>You can cut the connection at any time in Advanced Parameters &gt; MCP server.</source>
+        <target state="final">Vous pouvez couper la connexion à tout moment dans Paramètres avancés &gt; Serveur MCP.</target>
       </trans-unit>
       <trans-unit id="6efe44535c5d93323fd570aa1135f5da" approved="yes">
         <source>Your account has no access to this shop.</source>
@@ -198,9 +198,9 @@
         <source>Your password stays on your shop: %client% never sees it.</source>
         <target state="final">Votre mot de passe reste sur votre boutique : %client% ne le voit jamais.</target>
       </trans-unit>
-      <trans-unit id="df2c798dcde0d0f9f635d7c75ec00235" approved="yes">
-        <source>Your profile is not allowed to use Claude on this shop. Ask a super administrator to tick it in Advanced Parameters &gt; MCP for Claude &gt; Settings.</source>
-        <target state="final">Votre profil n'est pas autorisé à utiliser Claude sur cette boutique. Demandez à un super administrateur de le cocher dans Paramètres avancés &gt; MCP pour Claude &gt; Réglages.</target>
+      <trans-unit id="a61a8024e6c7f709ba522b75d86522fc" approved="yes">
+        <source>Your profile is not allowed to use an AI assistant on this shop. Ask a super administrator to tick it in Advanced Parameters &gt; MCP server &gt; Settings.</source>
+        <target state="final">Votre profil n'est pas autorisé à utiliser un assistant IA sur cette boutique. Demandez à un super administrateur de le cocher dans Paramètres avancés &gt; Serveur MCP &gt; Réglages.</target>
       </trans-unit>
       <trans-unit id="c52a96d67f00273196a818c747912148" approved="yes">
         <source>Your session has expired. Please log in again.</source>

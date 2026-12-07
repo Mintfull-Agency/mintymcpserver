@@ -201,7 +201,7 @@ final class ModuleTools implements ToolProviderInterface, PromptProviderInterfac
 
         if (!$active && ModuleImpact::SELF === $name) {
             throw new ForbiddenException(
-                'This MCP module cannot disable itself: the answer would never come back and every connection to Claude would stop.',
+                'This MCP module cannot disable itself: the answer would never come back and every MCP connection would stop.',
                 'Disable it from the back office (Modules > Module Manager) if the user really wants to.'
             );
         }

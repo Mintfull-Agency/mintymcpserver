@@ -7,7 +7,7 @@ namespace Mintfull\MintyMcpServer\History;
 use Mintfull\MintyMcpServer\Security\RightInterface;
 
 /**
- * Undoes several change sets at once: everything one request to Claude changed.
+ * Undoes several change sets at once: everything one request made through MCP changed.
  *
  * The plan treats the batch as a whole: a value changed again by a newer set of the same batch is
  * fine, since that set is undone first. A change and its own undo, both in the batch, cancel out
@@ -159,7 +159,7 @@ class BatchRevert
 
     /**
      * Every conflict comes from a newer set of the batch that wrote the same field (or value, or
-     * links) of the same object. A conflict no set explains is work done outside Claude, a deleted
+     * links) of the same object. A conflict no set explains is work done outside MCP, a deleted
      * object or a rule of the object: undoing the batch would not lift it.
      *
      * @param array{objects: list<array<string, mixed>>} $preview

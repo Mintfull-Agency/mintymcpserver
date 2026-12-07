@@ -30,9 +30,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * "History" tab: the changes made through Claude, what each one changed, and the undo button.
+ * "History" tab: the changes made through MCP, what each one changed, and the undo button.
  *
- * Seeing the page follows the "MCP for Claude" tab permissions; an employee sees their own changes,
+ * Seeing the page follows the "MCP server" tab permissions; an employee sees their own changes,
  * a super administrator those of everyone. Undoing needs the update permission of the tab, and
  * every right of the tool that made the change, as in the employee's PrestaShop profile.
  */
@@ -115,7 +115,7 @@ final class HistoryAdminController extends AbstractAdminController
             'canRevert' => $preview['can_revert'] && null === $denial && $this->isGranted('update', self::ADMIN_TAB),
             'blocker' => null === $preview['blocker'] ? null : (
                 'changed_since' === $preview['blocker'] && [] === $preview['later_change_ids']
-                    ? $this->trans('Values were changed outside Claude since (back office): fix them by hand if needed', [], self::DOMAIN)
+                    ? $this->trans('Values were changed outside MCP since (back office): fix them by hand if needed', [], self::DOMAIN)
                     : $this->blockerText($preview['blocker'], $set)
             ),
             'denial' => null === $denial ? null : $this->denialLabel($denial),

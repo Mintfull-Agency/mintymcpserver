@@ -49,7 +49,7 @@ class MintyMcpServer extends Module
 
         $this->displayName = $this->trans('Minty MCP Server', [], 'Modules.Mintymcpserver.Admin');
         $this->description = $this->trans(
-            'Connect Claude to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.',
+            'Connect an AI assistant (Claude, ChatGPT, Codex...) to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.',
             [],
             'Modules.Mintymcpserver.Admin'
         );
@@ -65,11 +65,11 @@ class MintyMcpServer extends Module
                 'class_name' => self::ADMIN_TAB,
                 'visible' => true,
                 'name' => [
-                    'en' => 'MCP for Claude',
-                    'fr' => 'MCP pour Claude',
+                    'en' => 'MCP server',
+                    'fr' => 'Serveur MCP',
                 ],
                 'parent_class_name' => 'AdminAdvancedParameters',
-                'wording' => 'MCP for Claude',
+                'wording' => 'MCP server',
                 'wording_domain' => 'Modules.Mintymcpserver.Admin',
             ],
         ];

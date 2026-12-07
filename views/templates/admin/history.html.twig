@@ -6,7 +6,7 @@
     <h3 class="card-header"><i class="material-icons">restore</i> {{ 'History of the changes'|trans }} ({{ total }})</h3>
     <div class="card-body">
       <p class="mintymcpserver-muted">
-        {{ 'Each change made through Claude is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.'|trans({'%versions%': keepPerObject, '%days%': keepDays}) }}
+        {{ 'Each change made by an AI assistant is kept here with the values it replaced, so it can be undone if it did not turn out as wanted. Kept: the last %versions% versions of each object, %days% days at most. Orders, refunds, e-mails and the cache are not recorded.'|trans({'%versions%': keepPerObject, '%days%': keepDays}) }}
       </p>
 
       {% if rows is empty %}

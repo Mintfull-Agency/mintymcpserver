@@ -4,15 +4,15 @@
 {% block mintymcpserver_content %}
   {% if not moduleEnabled %}
     <div class="alert alert-warning" role="alert">
-      <p class="alert-text">{{ 'Claude is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
+      <p class="alert-text">{{ 'The MCP server is switched off on this shop: every connection is refused until it is switched on in the settings.'|trans }}</p>
     </div>
   {% endif %}
 
   {% if oauthEnabled %}
     <div class="card mintymcpserver-hero">
       <div class="card-body">
-        <h2>{{ 'Connect Claude in one minute'|trans }}</h2>
-        <p>{{ 'No key to copy: Claude opens the login page of this shop, you log in with your back-office account and choose what Claude may do. Claude never does more than your PrestaShop account allows.'|trans }}</p>
+        <h2>{{ 'Connect your AI assistant in one minute'|trans }}</h2>
+        <p>{{ 'No key to copy: your AI assistant opens the login page of this shop, you log in with your back-office account and choose what it may do. It never does more than your PrestaShop account allows.'|trans }}</p>
 
         <div class="mintymcpserver-login-state{{ loginPage.open ? '' : ' mintymcpserver-login-state-closed' }}" id="mintymcpserver-login-state">
           <p class="mb-1" role="status">
@@ -20,7 +20,7 @@
             {{ loginPage.status }}
           </p>
           {% if not loginPage.open %}
-            <p class="mintymcpserver-muted mb-2">{{ 'While it is closed, connecting Claude fails. Open it just before you click "Connect" in Claude.'|trans }}</p>
+            <p class="mintymcpserver-muted mb-2">{{ 'While it is closed, connecting an AI assistant fails. Open it just before you click "Connect" in your AI assistant.'|trans }}</p>
           {% endif %}
           {% if canManageLoginPage and not loginPage.always %}
             <form method="post" action="{{ path('mintymcpserver_settings') }}" class="mintymcpserver-inline-form">
@@ -38,7 +38,7 @@
           {% endif %}
         </div>
 
-        <p class="mb-1"><strong>{{ 'Address to paste in Claude or Codex'|trans }}</strong></p>
+        <p class="mb-1"><strong>{{ 'Address to paste in your AI assistant'|trans }}</strong></p>
         <div class="mintymcpserver-copyrow">
           <code class="mintymcpserver-code" id="mintymcpserver-url">{{ endpointUrl }}</code>
           <button type="button" class="btn btn-primary btn-sm mintymcpserver-copy" data-mintymcpserver-copy="mintymcpserver-url">{{ 'Copy'|trans }}</button>
@@ -99,11 +99,11 @@
   {% elseif showOnboarding %}
     <div class="card mintymcpserver-hero">
       <div class="card-body">
-        <h2>{{ 'Connect Claude to your shop in 3 steps'|trans }}</h2>
+        <h2>{{ 'Connect your AI assistant to your shop in 3 steps'|trans }}</h2>
         <ol class="mintymcpserver-steps">
-          <li><strong>{{ 'Choose what Claude may do'|trans }}</strong> : {{ 'look only, manage the catalog, or everything your account allows.'|trans }}</li>
+          <li><strong>{{ 'Choose what the AI assistant may do'|trans }}</strong> : {{ 'look only, manage the catalog, or everything your account allows.'|trans }}</li>
           <li><strong>{{ 'Create your access key'|trans }}</strong> : {{ 'one click, it is personal and can be revoked at any time.'|trans }}</li>
-          <li><strong>{{ 'Paste it in Claude'|trans }}</strong> : {{ 'the next page explains exactly where, and checks that it works.'|trans }}</li>
+          <li><strong>{{ 'Paste it in your AI assistant'|trans }}</strong> : {{ 'the next page explains exactly where, and checks that it works.'|trans }}</li>
         </ol>
         <a href="{{ path('mintymcpserver_token_create') }}" class="btn btn-primary btn-lg">{{ 'Start'|trans }}</a>
       </div>
@@ -128,7 +128,7 @@
   <div class="card">
     <h3 class="card-header">
       <i class="material-icons">vpn_key</i>
-      {{ isSuperAdmin ? 'All Claude connections of this shop'|trans : 'My Claude connections'|trans }}
+      {{ isSuperAdmin ? 'All connections of this shop'|trans : 'My connections'|trans }}
     </h3>
     <div class="card-body">
       <p class="mintymcpserver-muted">{{ 'Each connection acts on behalf of its owner and never goes beyond their PrestaShop profile, checked on every call.'|trans }}</p>
@@ -141,7 +141,7 @@
           <p class="alert-text">
             {{ 'No connection yet.'|trans }}
             {% if oauthEnabled %}
-              {{ 'Paste the address above in Claude or Codex, or'|trans }}
+              {{ 'Paste the address above in your AI assistant, or'|trans }}
               <a href="{{ path('mintymcpserver_token_create') }}">{{ 'create an access key for a script'|trans }}</a>.
             {% else %}
               <a href="{{ path('mintymcpserver_token_create') }}">{{ 'Create an access key'|trans }}</a>
@@ -166,9 +166,9 @@
       var texts = {
         copied: {{ 'Copied'|trans|json_encode|raw }},
         testing: {{ 'Testing...'|trans|json_encode|raw }},
-        ok: {{ 'Ready: Claude will find the login page of this shop.'|trans|json_encode|raw }},
+        ok: {{ 'Ready: your AI assistant will find the login page of this shop.'|trans|json_encode|raw }},
         ko: {{ 'The shop does not publish its connection information correctly:'|trans|json_encode|raw }},
-        network: {{ 'The check could not reach the shop from this page (different domain or network). Try directly in Claude.'|trans|json_encode|raw }}
+        network: {{ 'The check could not reach the shop from this page (different domain or network). Try directly in your AI assistant.'|trans|json_encode|raw }}
       };
       document.querySelectorAll('[data-mintymcpserver-copy]').forEach(function (button) {
         button.addEventListener('click', function () {

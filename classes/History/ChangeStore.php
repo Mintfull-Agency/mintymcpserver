@@ -270,7 +270,7 @@ class ChangeStore
         if (null !== $idEmployee) {
             $where .= ' AND s.`id_employee` = ' . $idEmployee;
         }
-        // One conversation with Claude: the changes of one connection over the last minutes.
+        // One conversation with the MCP client: the changes of one connection over the last minutes.
         if (null !== $idToken) {
             $where .= ' AND s.`id_mintymcpserver_token` = ' . $idToken;
         }

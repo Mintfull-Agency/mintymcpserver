@@ -1,7 +1,7 @@
 {test_notice}
 Bonjour,
 
-Voici votre code pour connecter une application (Claude, par exemple) à {shop_name} avec votre compte du back-office :
+Voici votre code pour connecter un assistant IA (Claude, ChatGPT, Codex...) à {shop_name} avec votre compte du back-office :
 
 {code}
 

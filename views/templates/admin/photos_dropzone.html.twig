@@ -39,9 +39,9 @@
         <input id="mintymcpserver-dropped-images-folder" class="sr-only" type="file" webkitdirectory multiple>
         <ul class="mintymcpserver-dropped-images__progress list-unstyled mt-3 mb-0"></ul>
         <ul class="mintymcpserver-dropped-images__help mt-3 mb-0">
-          <li>{{ 'Then, in Claude, ask: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” Claude shows you the result before adding anything.'|trans }}</li>
-          <li>{{ 'Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, Claude then finds every product without a doubt.'|trans }}</li>
-          <li>{{ 'Without folder nor reference in the names, Claude has to recognise each product on the photo: slower, and risky between shades.'|trans }}</li>
+          <li>{{ 'Then ask your AI assistant: “Put the dropped photos on their products. Each folder is named after the product reference or EAN, the sub-folders after the combination. Keep the order of the numbers, 01 as cover.” It shows you the result before adding anything.'|trans }}</li>
+          <li>{{ 'Best: one folder per product, named after its reference or EAN as in the back office, one sub-folder per combination (shade, size), and photos numbered 01, 02… in their order. Whatever the file names, the AI assistant then finds every product without a doubt.'|trans }}</li>
+          <li>{{ 'Without folder nor reference in the names, the AI assistant has to recognise each product on the photo: slower, and risky between shades.'|trans }}</li>
           <li>{{ 'The photos are resized to %side% px on their longest side before they are sent, then compressed like the other product images.'|trans({'%side%': droppedImages.maxSide}) }}</li>
           <li>{{ 'A photo dropped twice, or already on the product, is not added again.'|trans }}</li>
           <li>{{ 'Photos not attached are deleted after %days% days.'|trans({'%days%': droppedImages.keepDays}) }}</li>

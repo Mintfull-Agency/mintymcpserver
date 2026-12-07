@@ -69,7 +69,7 @@
           <td class="text-right">
             {% if token.status != 'revoked' %}
               <form method="post" action="{{ path('mintymcpserver_token_revoke', {'tokenId': token.id}) }}"
-                    onsubmit="return confirm('{{ 'Revoke this access? Claude will lose it immediately.'|trans|e('js') }}');">
+                    onsubmit="return confirm('{{ 'Revoke this access? The AI assistant will lose it immediately.'|trans|e('js') }}');">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
                 <button type="submit" class="btn btn-sm btn-outline-danger">{{ 'Revoke'|trans }}</button>
               </form>

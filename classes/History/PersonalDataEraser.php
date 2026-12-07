@@ -11,7 +11,7 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
  * what holds their data (addresses, cart rules, carts...), whatever recorded it, and the records
  * of the running tool call.
  *
- * Runs once the deletion is done, for every deletion of a customer, through Claude or not: a
+ * Runs once the deletion is done, for every deletion of a customer, through MCP or not: a
  * deletion refused by PrestaShop leaves the history untouched.
  */
 final class PersonalDataEraser

@@ -61,9 +61,9 @@ Rules enforced by the server:
 
 - The identifier starts with **your module's** technical name followed by a dot, in lower case (letters, digits, `_`), 100 characters at most. It is stored on tokens: do not change it once published.
 - A module cannot redefine a built-in right (`products.read`...), declare a right in another module's name, declare the same right twice, or declare more than 50 rights.
-- The label and the group are plain text (no `<` or `>`), 128 characters at most. They are displayed as is: pass them already translated if needed. The label also appears in error messages sent to Claude.
+- The label and the group are plain text (no `<` or `>`), 128 characters at most. They are displayed as is: pass them already translated if needed. The label also appears in error messages sent to the MCP client.
 - The employee must hold the requested permission on the tab in their profile (Advanced Parameters > Team > Permissions). If the tab does not exist, only super administrators pass.
-- A right declared by a module is **disabled by default**: a super administrator enables it in Advanced Parameters > MCP for Claude > Settings, in the "Rights added by other modules" block (one group per module). The "Look only" and "Manage the catalog, content and promotions" presets never include it; "Everything I am allowed to do" includes it on the login and access creation pages once it is enabled.
+- A right declared by a module is **disabled by default**: a super administrator enables it in Advanced Parameters > MCP server > Settings, in the "Rights added by other modules" block (one group per module). The "Look only" and "Manage the catalog, content and promotions" presets never include it; "Everything I am allowed to do" includes it on the login and access creation pages once it is enabled.
 - Once enabled, it appears on the access creation page and on the OAuth consent screen. `scopes_supported` in the OAuth metadata lists every known right, enabled or not.
 - If the module is uninstalled, its rights disappear from the catalog: tokens that carried them keep working with their other rights, and get them back if the module returns.
 
@@ -116,14 +116,14 @@ Good practices:
 - **Dry run**: on a bulk, destructive or hard-to-undo write, add `dry_run` (true by default) and describe precisely what would be done.
 - **Personal data**: set `logArguments: false` as soon as an argument may contain some (the log then only keeps the argument names). Mask it in the response when `$context->canReadPersonalData()` is false.
 - **Multistore**: work on `$context->idShop`, the token's shop.
-- **Errors**: throw `InvalidArgumentsException`, `NotFoundException`, `ForbiddenException` or `ConflictException` with a hint that tells Claude what to do. Any other exception becomes an internal error with a reference, without technical details.
-- **Images**: return a `ToolOutput` (`ToolOutput::data([...])->withImage('Photo', $bytes, 'image/jpeg')`) so that Claude sees the image.
+- **Errors**: throw `InvalidArgumentsException`, `NotFoundException`, `ForbiddenException` or `ConflictException` with a hint that tells the MCP client what to do. Any other exception becomes an internal error with a reference, without technical details.
+- **Images**: return a `ToolOutput` (`ToolOutput::data([...])->withImage('Photo', $bytes, 'image/jpeg')`) so that the MCP client sees the image.
 - **Writes**: go through PrestaShop ObjectModels and core methods so that the `actionObject*` hooks fire. This is also what makes your writes undoable: the history (`changes_list`, `change_revert`) captures every ObjectModel write made during the call, and writes through `Configuration::updateValue()` from PrestaShop 9.1.0 (the `actionConfigurationUpdateValueBefore` hook does not exist before). A direct SQL write does not show up there. The undo previews (`change_revert`, `changes_revert_batch`, the back-office **History**) hide the value of any configuration key the Minty MCP Server module does not own, including the ones your tool writes on purpose: the key is listed and an undo puts its previous value back, but its value reads `(hidden)`.
 - **History**: a writing tool is recorded by default, unless it requires a right of the orders group (`orders.*`, `order_statuses.*`, `carriers.read`, `carts.read`) or `cache.clear` (rule in `History\UndoPolicy`); `undoable: true` forces recording. Pass `undoable: false` to `ToolDefinition` when rolling back would make no sense or would be dangerous (e-mail sent, call to an external service, money movement); the call stays in the audit log.
 
 ## Step 4: add a prompt
 
-A prompt is a ready-made instruction the user picks in Claude. The provider also implements `PromptProviderInterface`:
+A prompt is a ready-made instruction the user picks in the MCP client. The provider also implements `PromptProviderInterface`:
 
 ```php
 use Mintfull\MintyMcpServer\Mcp\PromptDefinition;
@@ -157,7 +157,7 @@ Refer to your tools by their exact name: in compact mode, the server spots these
 
 ## Compact mode
 
-With the "Compact list of tools" setting (on by default for a new installation, off for a shop that upgrades the module), Claude only receives `shop_get_context`, `shop_search_tools`, `shop_run_read_tool` and `shop_run_write_tool`. Your tools are found by the search, which matches the words of the query (English or French, with a few synonyms) against the name, the title and the description. A title and a description that clearly state the action and the object are enough to rank well.
+With the "Compact list of tools" setting (on by default for a new installation, off for a shop that upgrades the module), the MCP client only receives `shop_get_context`, `shop_search_tools`, `shop_run_read_tool` and `shop_run_write_tool`. Your tools are found by the search, which matches the words of the query (English or French, with a few synonyms) against the name, the title and the description. A title and a description that clearly state the action and the object are enough to rank well.
 
 ## Public API (`@api`)
 
@@ -170,12 +170,12 @@ With the "Compact list of tools" setting (on by default for a new installation, 
 | `Mcp\ToolProviderInterface`, `Mcp\PromptProviderInterface` | Providers |
 | `Mcp\ToolDefinition`, `Mcp\PromptDefinition`, `Mcp\ToolOutput` | Definitions and responses with images |
 | `Support\Args`, `Security\AuthContext` | Validated arguments, caller (employee, shop, language, `can()`) |
-| `Exception\InvalidArgumentsException`, `NotFoundException`, `ForbiddenException`, `ConflictException`, `ToolException` | Errors returned to Claude |
+| `Exception\InvalidArgumentsException`, `NotFoundException`, `ForbiddenException`, `ConflictException`, `ToolException` | Errors returned to the MCP client |
 
 ## Testing
 
 1. Install your module on a test shop where mintymcpserver is installed.
-2. Enable your rights in Settings, then create an access key (or connect Claude) with these rights.
+2. Enable your rights in Settings, then create an access key (or connect an MCP client) with these rights.
 3. Call `shop_get_context`: your rights appear in `effective_capabilities` or, when blocked, in `denied_capabilities` with the reason.
-4. Check `tools/list` (or `shop_search_tools` in compact mode) and the audit log of the MCP for Claude tab.
+4. Check `tools/list` (or `shop_search_tools` in compact mode) and the audit log of the MCP server tab.
 5. If your tools are missing, search for your module name in Advanced Parameters > Logs.

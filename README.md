@@ -1,8 +1,8 @@
 # Minty MCP Server
 
-> A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile), Claude Code and Codex read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
+> A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: AI assistants (Claude, ChatGPT, Codex, or any other MCP client) read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
-Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
+Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect their AI assistant with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
 
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
@@ -13,7 +13,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 ## Features
 
 - **No other module required**: the MCP endpoint, the OAuth 2.1 authorization server and the back-office screens all ship in this module.
-- **Connect without copying keys**: add the shop as a custom connector in Claude, log in with your back-office account, receive a code by e-mail, choose what Claude may do.
+- **Connect without copying keys**: add the shop as a custom connector in your AI assistant, log in with your back-office account, receive a code by e-mail, choose what it may do.
 - **Rights you control**: effective right = shop settings ∩ rights granted to the connection ∩ the employee's PrestaShop profile, recomputed on every call. Tools the caller may not use are not even listed.
 - **Broad coverage**: products, categories, bulk catalog edits and texts per language, product photos, attributes, features, brands, suppliers, taxes, attachments, cart rules and catalog price rules, stock, customers, addresses and groups, orders, refunds, order statuses and carriers, statistics and sales, CMS pages, PrettyBlocks content (when the `prettyblocks` module is active), SEO and AI visibility, public page checks, modules, main menu, theme and cache.
 - **Prompts**: `seo_audit`, `seo_aeo_audit`, `shop_modules_review`, `shop_storefront_menu`, `shop_cache_maintenance`, `translate_prettyblocks`, `catalog_import_features`.
@@ -30,7 +30,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 - MySQL 8 or MariaDB 10.4+
 - HTTPS in production (tokens travel in the `Authorization` header)
 - Friendly URLs enabled (needed by the OAuth routes)
-- On the client side: Claude (custom connector, nothing to install), Claude Code or Codex (app or CLI). The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
+- On the client side: an MCP client that speaks Streamable HTTP, for example Claude (custom connector, nothing to install), Claude Code, ChatGPT (custom MCP connector) or Codex (app or CLI). The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
 
 ## Installation
 
@@ -54,7 +54,7 @@ php ../bin/console prestashop:module install mintymcpserver
 
 ### What the installation does
 
-It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the two extension hooks, and adds the **Advanced Parameters > MCP for Claude** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines and the photos waiting to be attached.
+It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the two extension hooks, and adds the **Advanced Parameters > MCP server** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines and the photos waiting to be attached.
 
 ### Upgrade
 
@@ -62,26 +62,28 @@ Upload the new zip (or pull the new code) and let PrestaShop run the scripts in 
 
 ## Getting started in the back office
 
-Everything happens in **Advanced Parameters > MCP for Claude**:
+Everything happens in **Advanced Parameters > MCP server**:
 
-1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (by default Claude, plus Claude Code, Codex and the other apps installed on the employee's computer; ChatGPT when ticked). Unticking an application cuts its connections within an hour, when their access token expires, and revokes each one at its next refresh attempt: ticking it back does not restore them. This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
-2. **Connections**: the server URL to paste into Claude, a **Check the setup** button, and the list of connections and access keys (revocable).
-3. **Photos**: drop photos that Claude can then attach to products.
-4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which Claude reads before translating.
+1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use an AI assistant and the applications allowed to connect (by default Claude, plus Claude Code, Codex and the other apps installed on the employee's computer; ChatGPT when ticked). Unticking an application cuts its connections within an hour, when their access token expires, and revokes each one at its next refresh attempt: ticking it back does not restore them. This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
+2. **Connections**: the server URL to paste into the AI assistant, a **Check the setup** button, and the list of connections and access keys (revocable).
+3. **Photos**: drop photos that the AI assistant can then attach to products.
+4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which the AI assistant reads before translating.
 5. **Audit log**: every call, filterable by result and by tool.
-6. **History**: the changes made through Claude, with **See and undo**.
+6. **History**: the changes made through MCP, with **See and undo**.
 
 A **Checks** block lists what prevents connecting (server off, no HTTPS, friendly URLs disabled, no right available) and how to fix it.
 
-## Connecting Claude
+## Connecting an AI assistant
 
-The server URL is `https://your-shop.example/module/mintymcpserver/mcp`. Open the login page in **Settings** before the first connection.
+The module speaks the standard MCP protocol (Streamable HTTP, OAuth 2.1 with dynamic client registration): any MCP client can connect, within the applications allowed in **Settings**. The server URL is `https://your-shop.example/module/mintymcpserver/mcp`. Open the login page in **Settings** before the first connection. The login is the same for every client: back-office e-mail and password, code received by e-mail, choice of rights, **Allow**.
+
+To give an existing connection more rights, revoke it in **Connections** and connect again: rights are chosen on the login page, and a token refresh can only keep or reduce them.
+
+The sections below give the steps for the main clients.
 
 ### Claude (web, desktop, mobile)
 
-**Settings > Connectors > Add custom connector**, paste the server URL, click **Connect**. The shop's login page opens: back-office e-mail and password, code received by e-mail, choice of rights, **Allow**. Nothing to install, no key to copy. On Claude Team or Enterprise plans, an organization owner adds the connector first.
-
-To give an existing connection more rights, revoke it in **Connections** and connect again: rights are chosen on the login page, and a token refresh can only keep or reduce them.
+In Claude: **Settings > Connectors > Add custom connector**, paste the server URL, click **Connect**: the shop's login page opens. Nothing to install, no key to copy. On Claude Team or Enterprise plans, an organization owner adds the connector first.
 
 ### Claude Code
 
@@ -124,7 +126,7 @@ The effective right of a call is the intersection of:
 2. **Connection rights**: what the employee granted when connecting (or when creating the key);
 3. **The employee's PrestaShop profile**: each right is bound to a back-office tab and permission (for example `products.update` to `AdminProducts` edit, `orders.refund` to `AdminOrders` edit plus `orders.delete`, as in the back office).
 
-It is recomputed on every request: removing a permission from a profile, unchecking a right in Settings, disabling or deleting the employee, or revoking the token takes effect on the next call. Removing a profile's read access to the **MCP for Claude** tab turns off all its employees' tokens. `shop_get_context` returns the effective rights and, for every other right, which layer blocks it.
+It is recomputed on every request: removing a permission from a profile, unchecking a right in Settings, disabling or deleting the employee, or revoking the token takes effect on the next call. Removing a profile's read access to the **MCP server** tab turns off all its employees' tokens. `shop_get_context` returns the effective rights and, for every other right, which layer blocks it.
 
 Other rules worth knowing:
 
@@ -149,7 +151,7 @@ Each call of a writing tool is recorded with the values it replaced:
 - **What is never recorded or undoable**: orders, refunds, payments, order and return statuses, e-mails, cache clearing, and settings that look like credentials. Deletions of heavy objects (product, combination, category, customer, attribute, feature, catalog price rule) are listed but cannot be undone; deletions of light objects (brand, supplier, unused address, cart rule, CMS page, SEO page) are restored with the same id.
 - **Retention**: the last 3 versions of each object, 30 days at most, cleaned up on each write (no cron job). Passwords and keys are never stored: neither is any configuration key whose name looks like a credential, a webhook or a licence (`WEBHOOK`, `LICENSE`, `LICENCE`...), so an undo cannot put such a value back. Undo previews (`change_revert`, `changes_revert_batch`, the **History** screen) hide the values of configuration keys written during the call by PrestaShop or another module; only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.
 - **Undo**: `change_revert` (preview first, `dry_run` defaults to true), `changes_revert_batch` for a whole request (up to 50 changes), or the **History** screen. An undo is refused when a value has changed since; nothing is overwritten. Undoing requires the rights of the original tool; an employee sees and undoes their own changes, a super administrator everyone's.
-- **GDPR**: when a customer is deleted (by Claude, in the back office, or through the official `psgdpr` module), every stored version holding their data is erased from the history.
+- **GDPR**: when a customer is deleted (through MCP, in the back office, or through the official `psgdpr` module), every stored version holding their data is erased from the history.
 
 ## Architecture
 

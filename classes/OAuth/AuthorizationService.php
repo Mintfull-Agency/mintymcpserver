@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\OAuth;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Dto\AuthorizationRequest;
@@ -51,7 +52,7 @@ class AuthorizationService
         $clientId = self::string($query, 'client_id');
         $client = null === $clientId ? null : $this->clients->findByClientId($clientId);
         if (null === $client) {
-            throw new OAuthException('invalid_client', 'This application is unknown on this shop. In Claude, remove the connector and add it again.');
+            throw new OAuthException('invalid_client', 'This application is unknown on this shop. In your AI assistant, remove the connector and add it again.');
         }
 
         $redirectUri = self::string($query, 'redirect_uri');
@@ -59,7 +60,7 @@ class AuthorizationService
             $redirectUri = $client->redirectUris[0];
         }
         if (null === $redirectUri || !RedirectUriPolicy::matches($redirectUri, $client->redirectUris)) {
-            throw new OAuthException('invalid_request', 'The return address sent by the application was not registered. In Claude, remove the connector and add it again.');
+            throw new OAuthException('invalid_request', 'The return address sent by the application was not registered. In the MCP client, remove the connector and add it again.');
         }
         // Every registered URI, not only the requested one: the token endpoint refuses a client as a whole,
         // so a client with one URI no longer allowed must not get through the login page first.
@@ -70,7 +71,7 @@ class AuthorizationService
         }
 
         if (!$this->settings->isEnabled($idShop) || !$this->settings->isOAuthEnabled($idShop)) {
-            throw new OAuthException(self::ERROR_SWITCHED_OFF, 'Connecting Claude with a back-office account is switched off on this shop. A super administrator can switch it on in Advanced Parameters > MCP for Claude > Settings.');
+            throw new OAuthException(self::ERROR_SWITCHED_OFF, 'Connecting an MCP client with a back-office account is switched off on this shop. A super administrator can switch it on in ' . TabPath::SETTINGS . '.');
         }
 
         // From here on the redirect URI is trusted: errors go back to the application.
@@ -134,9 +135,9 @@ class AuthorizationService
         }
 
         if (!$this->permissionChecker->canUseMcp($employee)) {
-            $this->auditLogin($idShop, $ip, (int) $employee->id, AuditEntry::STATUS_DENIED, 'Profile not allowed to use Claude', $accountKey);
+            $this->auditLogin($idShop, $ip, (int) $employee->id, AuditEntry::STATUS_DENIED, 'Profile not allowed to use MCP', $accountKey);
 
-            throw new LoginFailedException('Your profile is not allowed to use Claude on this shop. Ask a super administrator to tick it in Advanced Parameters > MCP for Claude > Settings.');
+            throw new LoginFailedException('Your profile is not allowed to use an AI assistant on this shop. Ask a super administrator to tick it in Advanced Parameters > MCP server > Settings.');
         }
         if (!$this->permissionChecker->canAccessShop($employee, $idShop)) {
             $this->auditLogin($idShop, $ip, (int) $employee->id, AuditEntry::STATUS_DENIED, 'No access to this shop', $accountKey);

@@ -4,13 +4,13 @@
 {% block mintymcpserver_content %}
   <div class="alert alert-warning" role="alert">
     <p class="alert-text">
-      <strong>{{ 'Keep this page open until Claude is connected: the access key is shown only once.'|trans }}</strong>
+      <strong>{{ 'Keep this page open until your AI assistant is connected: the access key is shown only once.'|trans }}</strong>
       {{ 'Treat it like a password: anyone holding it acts on the shop with your permissions.'|trans }}
     </p>
   </div>
 
   <div class="card">
-    <h3 class="card-header"><i class="material-icons">check_circle</i> {{ 'Step 3: connect Claude'|trans }}</h3>
+    <h3 class="card-header"><i class="material-icons">check_circle</i> {{ 'Step 3: connect your AI assistant'|trans }}</h3>
     <div class="card-body">
       <details class="mintymcpserver-details">
         <summary>{{ 'Access "%name%" created with %count% rights (show them)'|trans({'%name%': token.name, '%count%': scopes|length}) }}</summary>
@@ -78,12 +78,12 @@
 
       <hr>
       <h4>{{ 'Check the connection'|trans }}</h4>
-      <p class="mintymcpserver-muted">{{ 'Asks the shop, with this key, exactly what Claude will ask.'|trans }}</p>
+      <p class="mintymcpserver-muted">{{ 'Asks the shop, with this key, exactly what your AI assistant will ask.'|trans }}</p>
       <button type="button" class="btn btn-outline-primary" id="mintymcpserver-test">{{ 'Test now'|trans }}</button>
       <div id="mintymcpserver-test-result" class="mt-2" role="status" aria-live="polite"></div>
     </div>
     <div class="card-footer">
-      <a href="{{ path('mintymcpserver_tokens') }}" class="btn btn-primary">{{ 'Done, Claude is connected'|trans }}</a>
+      <a href="{{ path('mintymcpserver_tokens') }}" class="btn btn-primary">{{ 'Done, the AI assistant is connected'|trans }}</a>
     </div>
   </div>
 
@@ -92,9 +92,9 @@
       var texts = {
         copied: {{ 'Copied'|trans|json_encode|raw }},
         testing: {{ 'Testing...'|trans|json_encode|raw }},
-        ok: {{ 'It works: the shop answers and Claude will see %count% tools.'|trans|json_encode|raw }},
+        ok: {{ 'It works: the shop answers and your AI assistant will see %count% tools.'|trans|json_encode|raw }},
         ko: {{ 'The shop refused the test:'|trans|json_encode|raw }},
-        network: {{ 'The test could not reach the shop from this page (different domain or network). Try directly in Claude.'|trans|json_encode|raw }}
+        network: {{ 'The test could not reach the shop from this page (different domain or network). Try directly in your AI assistant.'|trans|json_encode|raw }}
       };
       var secret = {{ secret|json_encode|raw }};
       var endpoint = {{ endpointUrl|json_encode|raw }};

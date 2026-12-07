@@ -6,9 +6,9 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token(csrfId) }}">
 
     <div class="card">
-      <h3 class="card-header"><i class="material-icons">translate</i> {{ 'How Claude translates this shop'|trans }}</h3>
+      <h3 class="card-header"><i class="material-icons">translate</i> {{ 'How the AI assistant translates this shop'|trans }}</h3>
       <div class="card-body">
-        <p>{{ 'Claude reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.'|trans }}</p>
+        <p>{{ 'The AI assistant reads these guidelines before it translates or writes product sheets, categories, CMS pages or PrettyBlocks content, and follows them strictly.'|trans }}</p>
         {% if allShopsContext %}
           <div class="alert alert-info" role="alert">
             <p class="alert-text">{{ 'These guidelines apply to every shop that has no text of its own. Select a shop in the multistore menu to give it its own guidelines.'|trans }}</p>

@@ -59,7 +59,7 @@ final class BatchRevertTest extends TestCase
         self::assertSame('15', $this->shop->objects['HistoryTestProduct'][7]->price);
     }
 
-    public function testPlan_ProductChangedOutsideClaudeSince_IsBlocked(): void
+    public function testPlan_ProductChangedOutsideMcpSince_IsBlocked(): void
     {
         $this->twoPriceChanges('18');
 
@@ -71,7 +71,7 @@ final class BatchRevertTest extends TestCase
 
     public function testApply_SecondChangeBlocked_StopsThereAndListsWhatIsLeft(): void
     {
-        // Change 1 on product 8, edited outside Claude since; change 2 on product 7, fine.
+        // Change 1 on product 8, edited outside MCP since; change 2 on product 7, fine.
         $this->shop->put(FakeShopObjects::product(8, 'Sac', '30'));
         $this->store->add(1, [self::price(8, '25', '29')]);
         $this->shop->put(FakeShopObjects::product(7, 'Pull', '20'));
@@ -149,7 +149,7 @@ final class BatchRevertTest extends TestCase
         self::assertArrayNotHasKey(7, $this->shop->objects['Address'] ?? []);
     }
 
-    public function testPlan_OtherFieldChangedOutsideClaude_IsNotLiftedByANewerChangeOfAnotherField(): void
+    public function testPlan_OtherFieldChangedOutsideMcp_IsNotLiftedByANewerChangeOfAnotherField(): void
     {
         $this->shop->put(FakeShopObjects::product(7, 'Pull', '18', '0'));
         $this->store->add(1, [self::price(7, '15', '16')]);

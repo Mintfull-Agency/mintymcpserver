@@ -1,6 +1,6 @@
 {
     "name": "mintfull/mintymcpserver",
-    "description": "PrestaShop 8.1+ and 9 module: standalone MCP server for Claude Desktop and Claude Code, with personal tokens bounded by the employee's PrestaShop permissions.",
+    "description": "PrestaShop 8.1+ and 9 module: standalone MCP server for AI assistants (Claude, ChatGPT, Codex...), with OAuth connections and personal tokens bounded by the employee's PrestaShop permissions.",
     "type": "prestashop-module",
     "license": "AFL-3.0",
     "authors": [

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use MintyMcpExample\BannerSettings;
 
 /**
- * "Advanced Parameters > Shop banner": the page employees use without Claude, and the tab whose
+ * "Advanced Parameters > Shop banner": the page employees use without MCP, and the tab whose
  * "update" permission the right mintymcpexample.banner.update is bound to.
  */
 class AdminMintyMcpExampleController extends ModuleAdminController

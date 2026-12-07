@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp;
 
+use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Exception\JsonRpcException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -368,7 +369,7 @@ final class McpServer
         return self::toolError(
             'Too many calls: this token reached its limit of calls per minute.',
             'rate_limited',
-            'Wait one minute and try again. A super administrator can raise the limit in Advanced Parameters > MCP for Claude > Settings.'
+            'Wait one minute and try again. A super administrator can raise the limit in ' . TabPath::SETTINGS . '.'
         );
     }
 
