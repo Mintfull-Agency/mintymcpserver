@@ -38,6 +38,10 @@ use Mintfull\MintyMcpServer\Service\OrderWriteService;
 use Mintfull\MintyMcpServer\Service\ProductService;
 use Mintfull\MintyMcpServer\Service\StatsService;
 use Mintfull\MintyMcpServer\Service\TaxRateResolver;
+use Mintfull\MintyMcpServer\Stock\StockGateway;
+use Mintfull\MintyMcpServer\Stock\StockRepository;
+use Mintfull\MintyMcpServer\Stock\StockService;
+use Mintfull\MintyMcpServer\Stock\StockWriter;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Tool\AddressTools;
 use Mintfull\MintyMcpServer\Tool\CartRuleTools;
@@ -147,7 +151,17 @@ final class McpServerFactory
         // Rights declared by other modules come first: their tools may require them.
         $registry = new ToolRegistry(RightCatalog::shared());
         $registry->addProvider(new ShopTools($languages, new TranslationGuidelines()));
-        $registry->addProvider(new ProductTools(new ProductService($catalog, $languages, new TaxRateResolver(), new ProductTypeSwitch($catalog)), $languages));
+        $logger = new ModuleLogger();
+        $stockRepository = new StockRepository($db);
+        $stockService = new StockService($stockRepository);
+        $registry->addProvider(new ProductTools(new ProductService(
+            $catalog,
+            $languages,
+            new TaxRateResolver(),
+            new ProductTypeSwitch($catalog),
+            new StockWriter($stockRepository, $stockService, new StockGateway($logger), $logger),
+            $stockService,
+        ), $languages));
         $customers = new CustomerRepository($db);
         $orders = new OrderRepository($db);
         $registry->addProvider(new CategoryTools(new CategoryService($catalog, $languages), $languages));
@@ -156,7 +170,6 @@ final class McpServerFactory
         $registry->addProvider(new OrderTools(new OrderService($orders), new OrderWriteService($orders, $customers)));
         $registry->addProvider(new CartRuleTools(new CartRuleService(new CartRuleRepository($db), $catalog, $languages, $customers), $languages));
         $registry->addProvider(new StatsTools(new StatsService(new StatsRepository($db))));
-        $logger = new ModuleLogger();
         $registry->addProvider(CatalogTools::create($db, $logger));
         $registry->addProvider(CatalogFeatureTools::create($db, $logger));
         $registry->addProvider(CatalogTextTools::create($db, $logger));
