@@ -1,13 +1,13 @@
 # Minty MCP Server
 
-> A PrestaShop 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile) and Claude Code read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
+> A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: Claude (web, desktop, mobile), Claude Code and Codex read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
-Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 9.0 to 9.2 (PHP 8.1+), published by Mintfull Agency under the MIT license. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
+Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect Claude with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
 
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-188 MCP tools declared (167 always offered, 18 with PrettyBlocks, 3 on PrestaShop 9.0 and 9.1 only, so 185 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 86 read, 102 write, 36 accept `dry_run`, 77 record their writes in the history.
+188 MCP tools declared (167 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 185 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 86 read, 102 write, 36 accept `dry_run`, 77 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -25,12 +25,12 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 9.0 to
 
 ## Requirements
 
-- PrestaShop 9.0 or later (`ps_versions_compliancy` min `9.0.0`, tested up to 9.2)
-- PHP 8.1+
+- PrestaShop 8.1 or later (`ps_versions_compliancy` min `8.1.0`), tested on 8.2.9, 9.0.0 and up to 9.2
+- PHP 8.1+ (on PrestaShop 8, the 8.1 and 8.2 releases run on PHP 8.1)
 - MySQL 8 or MariaDB 10.4+
 - HTTPS in production (tokens travel in the `Authorization` header)
 - Friendly URLs enabled (needed by the OAuth routes)
-- On the client side: Claude (custom connector, nothing to install) or Claude Code. The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
+- On the client side: Claude (custom connector, nothing to install), Claude Code or Codex (app or CLI). The `mcp-remote` bridge (Node.js) is only needed to use a manual access key in Claude Desktop.
 
 ## Installation
 
@@ -64,7 +64,7 @@ Upload the new zip (or pull the new code) and let PrestaShop run the scripts in 
 
 Everything happens in **Advanced Parameters > MCP for Claude**:
 
-1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (Claude and Claude Code by default; unticking one cuts its connections within an hour, when their access token expires, and marks them revoked at their next refresh attempt). This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
+1. **Settings** (super administrators only): pick a preset ("Look only", "Manage the catalog, content and promotions", "Everything I am allowed to do") or choose rights one by one, select the employee profiles allowed to use Claude and the applications allowed to connect (by default Claude, plus Claude Code, Codex and the other apps installed on the employee's computer; ChatGPT when ticked). Unticking an application cuts its connections within an hour, when their access token expires, and revokes each one at its next refresh attempt: ticking it back does not restore them. This is also where you open the **login page** (for 15 minutes, 1 hour, 24 hours or always), send yourself a test login code, declare trusted reverse proxies and switch the compact tool list.
 2. **Connections**: the server URL to paste into Claude, a **Check the setup** button, and the list of connections and access keys (revocable).
 3. **Photos**: drop photos that Claude can then attach to products.
 4. **Translation**: translation guidelines per shop (style, glossary, terms never to translate), which Claude reads before translating.
@@ -91,9 +91,30 @@ claude mcp add --transport http --scope user my-shop https://your-shop.example/m
 
 Then type `/mcp` in Claude Code, pick the shop and choose **Authenticate**: the login page opens in your browser.
 
+### ChatGPT
+
+Tick **ChatGPT: custom MCP connectors (chatgpt.com)** in **Settings > Applications allowed to connect** first: it is off by default. Then add the server URL as a custom MCP server in ChatGPT (on the web) and connect: the same login page opens. Only ChatGPT's connector callbacks are accepted (`https://chatgpt.com/connector_platform_oauth_redirect`, used because the module returns `iss` as RFC 9207 asks, and `https://chatgpt.com/connector/oauth/<callback id>`). Do not type `chatgpt.com` in "Another application": the Settings refuse it, and upgrading to 1.2.4 ticks the ChatGPT box for shops that did. Which ChatGPT plans may add custom MCP servers is up to OpenAI.
+
+### Codex
+
+Use the shop from Codex: in the ChatGPT desktop app, select **Codex** in the menu (or use the Codex CLI). A server added in Codex stays in Codex: ChatGPT conversations do not see it (to use the shop there, see [ChatGPT](#chatgpt) above).
+
+Codex logs in like Claude Code, through a loopback redirect: keep **Claude Code, Codex and other apps installed on the employee's computer** ticked in **Settings**.
+
+In the Codex app: **Settings > Plugins > Add > Add MCP server**, any name, type **Streamable HTTP**, paste the server URL, **Save**. Back in **Plugins**, open the **MCPs** tab and click **Authenticate** on the shop's line: the login page opens.
+
+With the CLI (same configuration as the app and the IDE extension: `~/.codex/config.toml`, `%USERPROFILE%\.codex\config.toml` on Windows, or `$CODEX_HOME/config.toml` when `CODEX_HOME` is set):
+
+```bash
+codex mcp add my-shop --url https://your-shop.example/module/mintymcpserver/mcp
+codex mcp login my-shop   # if the login page did not open by itself
+```
+
+Type `/mcp` in a new Codex conversation to check: the shop must show **Enabled** and **Authenticated (OAuth)**.
+
 ### Manual access key
 
-For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), or with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge).
+For scripts and clients without OAuth, and always available whether OAuth is on or not: **Create an access key** in **Connections** (expiry date, optional allowed IPs). The `mcp_...` key is shown once. Use it as `Authorization: Bearer mcp_...` (for Claude Code: `--header "Authorization: Bearer mcp_..."`), with the `claude_desktop_config.json` snippet the screen provides (`npx mcp-remote` bridge), or with its `~/.codex/config.toml` block for Codex (`http_headers = { "Authorization" = "Bearer mcp_..." }`). That block replaces any `[mcp_servers.<name>]` block of the same name already in the file: Codex refuses the whole file when a name appears twice. The key then sits in clear in that file, as in `claude_desktop_config.json`: keep it out of shared or versioned dotfiles.
 
 ## Rights model
 
@@ -124,16 +145,16 @@ A long tool list weighs on every request, and some clients cap it. With **Settin
 
 Each call of a writing tool is recorded with the values it replaced:
 
-- **What is recorded**: writes made through ObjectModels during the call (captured by the `actionObject*` hooks), configuration values (from PrestaShop 9.2.1, which adds `actionConfigurationUpdateValueBefore`), product links (categories, tags, accessories, features), stock movements and module activation. Tools added by extension modules are covered as long as they write through ObjectModels.
+- **What is recorded**: writes made through ObjectModels during the call (captured by the `actionObject*` hooks), configuration values (from PrestaShop 9.1.0, which adds `actionConfigurationUpdateValueBefore`), product links (categories, tags, accessories, features), stock movements and module activation. Tools added by extension modules are covered as long as they write through ObjectModels.
 - **What is never recorded or undoable**: orders, refunds, payments, order and return statuses, e-mails, cache clearing, and settings that look like credentials. Deletions of heavy objects (product, combination, category, customer, attribute, feature, catalog price rule) are listed but cannot be undone; deletions of light objects (brand, supplier, unused address, cart rule, CMS page, SEO page) are restored with the same id.
-- **Retention**: the last 3 versions of each object, 30 days at most, cleaned up on each write (no cron job). Passwords and keys are never stored.
+- **Retention**: the last 3 versions of each object, 30 days at most, cleaned up on each write (no cron job). Passwords and keys are never stored: neither is any configuration key whose name looks like a credential, a webhook or a licence (`WEBHOOK`, `LICENSE`, `LICENCE`...), so an undo cannot put such a value back. Undo previews (`change_revert`, `changes_revert_batch`, the **History** screen) hide the values of configuration keys written during the call by PrestaShop or another module; only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.
 - **Undo**: `change_revert` (preview first, `dry_run` defaults to true), `changes_revert_batch` for a whole request (up to 50 changes), or the **History** screen. An undo is refused when a value has changed since; nothing is overwritten. Undoing requires the rights of the original tool; an employee sees and undoes their own changes, a super administrator everyone's.
 - **GDPR**: when a customer is deleted (by Claude, in the back office, or through the official `psgdpr` module), every stored version holding their data is erased from the history.
 
 ## Architecture
 
 - **MCP endpoint**: front controller `controllers/front/mcp.php` (`/module/mintymcpserver/mcp`), stateless Streamable HTTP transport (JSON-RPC over POST, JSON responses, no SSE, no session). Protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Body limited to 1 MB, batches to 50 messages, foreign `Origin` refused. Works in maintenance mode too.
-- **OAuth 2.1**: the module is its own authorization server, following the MCP authorization specification: discovery (RFC 9728 and RFC 8414), dynamic client registration (RFC 7591), authorization code with mandatory PKCE S256, resource indicators (RFC 8707), `iss` in responses (RFC 9207), rotating refresh tokens, revocation (RFC 7009). Redirect URIs are limited to Claude's callback, the employee's own machine (`localhost`) and domains added by a super administrator. Controllers in `controllers/front/`, logic in `classes/OAuth/`, login page in `views/templates/front/authorize.tpl` (overridable by the theme).
+- **OAuth 2.1**: the module is its own authorization server, following the MCP authorization specification: discovery (RFC 9728 and RFC 8414), dynamic client registration (RFC 7591), authorization code with mandatory PKCE S256, resource indicators (RFC 8707), `iss` in responses (RFC 9207), rotating refresh tokens, revocation (RFC 7009). Redirect URIs are limited to Claude's callback, ChatGPT's connector callbacks when allowed, the employee's own machine (`localhost`) and domains added by a super administrator. Controllers in `controllers/front/`, logic in `classes/OAuth/`, login page in `views/templates/front/authorize.tpl` (overridable by the theme).
 - **Composition**: `classes/McpServerFactory.php` wires the front side (the Symfony admin container is not available there); the back office uses Symfony DI (`config/admin/services.yml`) and routes (`config/routes.yml`).
 - **Code layout** (`classes/`): `Mcp/` (server, registry, definitions, compact mode), `Tool/` (tool providers by domain), `Http/`, `Security/` (rights, tokens, rate limiting, IPs), `OAuth/`, `History/`, `Extension/`, domain folders (`Catalog/`, `Order/`, `Stock/`, `Seo/`...), `Controller/` and `Admin/` (back office), `Entity/`, `Repository/`, `Exception/`, `Log/`, `Support/`.
 - **Errors**: every refusal carries a code (`invalid_argument`, `permission_denied`, `not_found`, `conflict`, `rate_limited`, `internal_error`), a clear message and a hint on how to fix it. Unexpected errors get a reference, found in the module's daily log `var/logs/mintymcpserver-YYYY-MM-DD.log` and, for warnings and errors, in **Advanced Parameters > Logs**.
@@ -170,23 +191,35 @@ cp .env.example .env          # fill in the passwords and admin e-mail
 docker compose up -d          # then open http://localhost:8395/admin-dev
 ```
 
+To try the module on PrestaShop 8, set `PS_IMAGE_TAG` (for example `PS_IMAGE_TAG=8.2.1-apache` in `.env`) on a fresh database volume.
+
 Tooling:
 
 ```bash
 composer install       # dev dependencies
 composer test          # PHPUnit
 composer lint          # PHP CS Fixer (dry run); composer lint:fix to apply
-composer phpstan       # PHPStan level 5, needs _PS_ROOT_DIR_ pointing to a PrestaShop 9 install
+composer phpstan       # PHPStan level 5, needs _PS_ROOT_DIR_ pointing to a PrestaShop 9 install (PrestaShop 8: composer phpstan -- -c phpstan-ps8.neon)
 composer build-vendor  # before committing: rebuild the production-only vendor/
 composer build         # distributable zip of HEAD
 ```
 
-PHPStan needs a PrestaShop installation. Running it against the lowest supported version catches use of newer core APIs:
+PHPStan needs a PrestaShop installation. Running it against the lowest supported versions catches use of newer core APIs (the CI runs 8.1.0, 8.2.9 and 9.0.0):
 
 ```bash
 docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
   prestashop/prestashop-flashlight:9.0.0-8.1-nginx vendor/bin/phpstan analyse --memory-limit=-1
+docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
+  prestashop/prestashop-flashlight:8.1.0-8.1-nginx vendor/bin/phpstan analyse -c phpstan-ps8.neon --memory-limit=-1
 ```
+
+### PrestaShop 8 and 9
+
+The module runs on both from one code base. What differs is kept in a few places:
+
+- `classes/Controller/Admin/AbstractAdminController.php` and `Compat/`: the back-office controllers extend `PrestaShopAdminController` (9) or `FrameworkBundleAdminController` (8). Access checks are declared twice on every action: `#[AdminSecurity]` / `#[DemoRestricted]` attributes (read by PrestaShop 9) and `@LegacyAdminSecurity` / `@LegacyDemoRestricted` annotations (read by PrestaShop 8, no-op on 9). Use `$this->trans($id, $parameters, $domain)`, `adminShopContext()`, `contextEmployeeId()` and `arrayInput()` rather than the PrestaShop 9 context services or `ParameterBag::all($key)` (Symfony 4.4 on PrestaShop 8).
+- `classes/Support/CoreFeatures.php`: checks for core features that depend on the version (feature value positions).
+- Core services built by hand (`Catalog/Images/ThumbnailGenerator.php`, `Order/CoreOrderCommands.php`) follow the constructors of both versions; `Order/PsrLoggerBridge.php` fits `psr/log` 1 (8) and 3 (9).
 
 The `vendor/` autoloader is an optimized classmap: after adding, renaming or removing a class, run `composer build-vendor` again.
 
@@ -208,8 +241,10 @@ Continuous integration (GitHub Actions) runs the syntax check, the `vendor/` fre
 - The product type only switches between standard and virtual; switching to or from combinations or packs is done in the back office.
 - Main menu items cannot be removed through MCP yet.
 - Invoice and credit slip PDFs are not returned.
-- Order line tools (`order_add_product`, `order_update_product`, `order_delete_product`) are only offered on PrestaShop 9.0 and 9.1.
-- Configuration changes made by extension modules are only recorded in the history from PrestaShop 9.2.1.
+- Order line tools (`order_add_product`, `order_update_product`, `order_delete_product`) are only offered on PrestaShop 8.1 to 9.1.
+- On PrestaShop 8, predefined feature values have no position: they are listed in the order they were created, and `feature_value_create` / `feature_value_update` refuse a `position`.
+- On PrestaShop 8, enabling a module that overrides core classes is left to the back office (`module_set_active` refuses it).
+- Configuration changes made by extension modules are only recorded in the history from PrestaShop 9.1.0.
 - A call touching more than 500 objects, or a write affecting several shops at once, is listed in the history but cannot be undone automatically.
 
 ## Security
@@ -231,6 +266,12 @@ The extension hooks are not a sandbox: an installed module runs PHP on the shop,
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Acknowledgements
+
+Part of the tools (orders, refunds, statuses and carriers, catalog structure, stock, sales, SEO, modules, menu, theme and cache) were inspired by [novalo-dev/Prestashop-MCP-Server](https://github.com/novalo-dev/Prestashop-MCP-Server) (AFL-3.0), then rewritten for this module's rights model, multistore rules and change history. Thanks to its authors.
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Copyright (c) 2026 Mintfull Agency.
+
+Licensed under the Academic Free License version 3.0 (AFL-3.0), see [LICENSE](LICENSE).

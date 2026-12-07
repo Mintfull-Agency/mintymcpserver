@@ -6,6 +6,8 @@ namespace Mintfull\MintyMcpServer\Controller\Admin;
 
 use Mintfull\MintyMcpServer\Admin\AdminDate;
 use Mintfull\MintyMcpServer\Admin\AssetVersions;
+use Mintfull\MintyMcpServer\Controller\Admin\Compat\LegacyAdminSecurity;
+use Mintfull\MintyMcpServer\Controller\Admin\Compat\LegacyDemoRestricted;
 use Mintfull\MintyMcpServer\History\ChangeOperation;
 use Mintfull\MintyMcpServer\History\ChangeReverter;
 use Mintfull\MintyMcpServer\History\ChangeSet;
@@ -21,7 +23,6 @@ use Mintfull\MintyMcpServer\McpServerFactory;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\EmployeePermissionChecker;
 use Mintfull\MintyMcpServer\Security\RightInterface;
-use PrestaShopBundle\Controller\Admin\PrestaShopAdminController;
 use PrestaShopBundle\Security\Attribute\AdminSecurity;
 use PrestaShopBundle\Security\Attribute\DemoRestricted;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -35,12 +36,14 @@ use Symfony\Component\HttpFoundation\Response;
  * a super administrator those of everyone. Undoing needs the update permission of the tab, and
  * every right of the tool that made the change, as in the employee's PrestaShop profile.
  */
-final class HistoryAdminController extends PrestaShopAdminController
+final class HistoryAdminController extends AbstractAdminController
 {
     private const DOMAIN = 'Modules.Mintymcpserver.Admin';
     private const CSRF_ID = 'mintymcpserver_history';
     // Each set decodes its payloads: pages stay short.
     private const PER_PAGE = 10;
+    /** Tab whose update right revertAction() requires. */
+    private const ADMIN_TAB = 'AdminMintyMcpServer';
 
     private ?\Employee $employee = null;
     private ?HistoryAccess $access = null;
@@ -52,6 +55,11 @@ final class HistoryAdminController extends PrestaShopAdminController
     ) {
     }
 
+    /**
+     * PrestaShop 8 access checks (PrestaShop 9 reads the attributes below).
+     *
+     * @LegacyAdminSecurity("is_granted('read', request.get('_legacy_controller'))")
+     */
     #[AdminSecurity("is_granted('read', request.get('_legacy_controller'))")]
     public function indexAction(Request $request): Response
     {
@@ -75,11 +83,17 @@ final class HistoryAdminController extends PrestaShopAdminController
             'page' => $page,
             'pages' => max(1, (int) ceil($result['total'] / self::PER_PAGE)),
             'isSuperAdmin' => $employee->isSuperAdmin(),
+            'mayUndo' => $this->isGranted('update', self::ADMIN_TAB),
             'keepPerObject' => ChangeStore::KEEP_PER_OBJECT,
             'keepDays' => ChangeStore::KEEP_DAYS,
         ]));
     }
 
+    /**
+     * PrestaShop 8 access checks (PrestaShop 9 reads the attributes below).
+     *
+     * @LegacyAdminSecurity("is_granted('read', request.get('_legacy_controller'))")
+     */
     #[AdminSecurity("is_granted('read', request.get('_legacy_controller'))")]
     public function showAction(int $changeId): Response
     {
@@ -98,7 +112,7 @@ final class HistoryAdminController extends PrestaShopAdminController
             'layoutTitle' => $this->trans('Change %id%', ['%id%' => $set->id], self::DOMAIN),
             'row' => $this->presentSet($set),
             'objects' => array_map(fn (array $object): array => $this->presentStep($object), $preview['objects']),
-            'canRevert' => $preview['can_revert'] && null === $denial,
+            'canRevert' => $preview['can_revert'] && null === $denial && $this->isGranted('update', self::ADMIN_TAB),
             'blocker' => null === $preview['blocker'] ? null : (
                 'changed_since' === $preview['blocker'] && [] === $preview['later_change_ids']
                     ? $this->trans('Values were changed outside Claude since (back office): fix them by hand if needed', [], self::DOMAIN)
@@ -110,6 +124,12 @@ final class HistoryAdminController extends PrestaShopAdminController
         ]));
     }
 
+    /**
+     * PrestaShop 8 access checks (PrestaShop 9 reads the attributes below).
+     *
+     * @LegacyAdminSecurity("is_granted('update', request.get('_legacy_controller'))", redirectRoute="mintymcpserver_history")
+     * @LegacyDemoRestricted(redirectRoute="mintymcpserver_history")
+     */
     #[AdminSecurity("is_granted('update', request.get('_legacy_controller'))", redirectRoute: 'mintymcpserver_history')]
     #[DemoRestricted(redirectRoute: 'mintymcpserver_history')]
     public function revertAction(Request $request, int $changeId): RedirectResponse
@@ -574,7 +594,7 @@ final class HistoryAdminController extends PrestaShopAdminController
 
     private function currentShopId(): ?int
     {
-        $shopContext = $this->getShopContext();
+        $shopContext = $this->adminShopContext();
         if ($shopContext->isSingleShopContext()) {
             $idShop = $shopContext->getId();
         } elseif (!\Shop::isFeatureActive()) {
@@ -592,8 +612,7 @@ final class HistoryAdminController extends PrestaShopAdminController
             return $this->employee;
         }
 
-        $contextEmployee = $this->getEmployeeContext()->getEmployee();
-        $employee = new \Employee(null === $contextEmployee ? 0 : $contextEmployee->getId());
+        $employee = new \Employee($this->contextEmployeeId());
         if (!\Validate::isLoadedObject($employee)) {
             throw $this->createAccessDeniedException();
         }

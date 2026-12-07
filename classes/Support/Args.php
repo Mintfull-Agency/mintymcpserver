@@ -199,7 +199,8 @@ final class Args
     }
 
     /**
-     * A date or date-time (YYYY-MM-DD, YYYY-MM-DD HH:MM:SS or ISO 8601), returned as Y-m-d H:i:s.
+     * A date or date-time (YYYY-MM-DD, YYYY-MM-DD HH:MM:SS or ISO 8601), returned as Y-m-d H:i:s in
+     * the shop time zone: a value with an offset ("Z", "+02:00") is converted to it.
      */
     public function dateTime(string $key, bool $endOfDay = false): ?string
     {
@@ -213,15 +214,22 @@ final class Args
             $value .= $endOfDay ? ' 23:59:59' : ' 00:00:00';
         }
 
-        $formats = ['Y-m-d H:i:s', 'Y-m-d\TH:i:s', 'Y-m-d\TH:i:sP', 'Y-m-d H:i'];
+        $formats = ['Y-m-d H:i:s', 'Y-m-d\TH:i:s', 'Y-m-d\TH:i:sP', 'Y-m-d\TH:i:s.uP', 'Y-m-d H:i'];
         foreach ($formats as $format) {
             $date = \DateTimeImmutable::createFromFormat('!' . $format, $value);
             if (false !== $date) {
-                return $date->format('Y-m-d H:i:s');
+                // An impossible date (2026-02-30, 24:00:00) is rolled over by the parser with a warning:
+                // refuse it. getLastErrors() is always an array on PHP 8.1, false without errors from 8.2.
+                $errors = \DateTimeImmutable::getLastErrors();
+                if (false !== $errors && $errors['warning_count'] > 0) {
+                    throw new InvalidArgumentsException(sprintf('Argument "%s" is not a valid date.', $key));
+                }
+                // PrestaShop stores dates in the shop time zone, the PHP default one.
+                return $date->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
             }
         }
 
-        throw new InvalidArgumentsException(sprintf('Argument "%s" must be a date (YYYY-MM-DD) or a date-time (YYYY-MM-DD HH:MM:SS).', $key));
+        throw new InvalidArgumentsException(sprintf('Argument "%s" must be a date (YYYY-MM-DD), a date-time (YYYY-MM-DD HH:MM:SS) or ISO 8601 with an offset.', $key));
     }
 
     /**

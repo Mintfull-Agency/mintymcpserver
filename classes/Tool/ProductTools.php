@@ -45,12 +45,14 @@ final class ProductTools implements ToolProviderInterface
 
     /**
      * Multilingual arguments => [Product property, max length (0 = unlimited)].
+     * meta_title follows the column and the back-office form (ProductSettings::MAX_META_TITLE_LENGTH = 128),
+     * not the 255 of the legacy Product definition, which MySQL would refuse.
      */
     private const LANG_FIELDS = [
         'name' => ['name', 128],
         'description_short' => ['description_short', 0],
         'description' => ['description', 0],
-        'meta_title' => ['meta_title', 255],
+        'meta_title' => ['meta_title', 128],
         'meta_description' => ['meta_description', 512],
         'link_rewrite' => ['link_rewrite', 128],
     ];
@@ -234,7 +236,7 @@ final class ProductTools implements ToolProviderInterface
             'name' => Schema::translatable('Product name (128 characters maximum).'),
             'description_short' => Schema::translatable('Short description (HTML allowed).'),
             'description' => Schema::translatable('Full description (HTML allowed).'),
-            'meta_title' => Schema::translatable('SEO title.'),
+            'meta_title' => Schema::translatable('SEO title (128 characters maximum).'),
             'meta_description' => Schema::translatable('SEO meta description.'),
             'link_rewrite' => Schema::translatable($creation
                 ? 'Friendly URL slug. Generated from the name when omitted.'

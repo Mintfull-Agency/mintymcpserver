@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Config;
 
 use Mintfull\MintyMcpServer\OAuth\LoginPageState;
+use Mintfull\MintyMcpServer\OAuth\RedirectUriPolicy;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\IpMatcher;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
@@ -24,6 +25,7 @@ class ModuleSettings
     public const KEY_TRUSTED_PROXIES = 'MINTYMCPSERVER_TRUSTED_PROXIES';
     public const KEY_OAUTH_ENABLED = 'MINTYMCPSERVER_OAUTH_ENABLED';
     public const KEY_OAUTH_ALLOW_CLAUDE = 'MINTYMCPSERVER_OAUTH_ALLOW_CLAUDE';
+    public const KEY_OAUTH_ALLOW_CHATGPT = 'MINTYMCPSERVER_OAUTH_ALLOW_CHATGPT';
     public const KEY_OAUTH_ALLOW_LOCAL = 'MINTYMCPSERVER_OAUTH_ALLOW_LOCAL';
     public const KEY_OAUTH_EXTRA_HOSTS = 'MINTYMCPSERVER_OAUTH_EXTRA_HOSTS';
     public const KEY_COMPACT_TOOLS = 'MINTYMCPSERVER_COMPACT_TOOLS';
@@ -43,6 +45,7 @@ class ModuleSettings
         self::KEY_TRUSTED_PROXIES,
         self::KEY_OAUTH_ENABLED,
         self::KEY_OAUTH_ALLOW_CLAUDE,
+        self::KEY_OAUTH_ALLOW_CHATGPT,
         self::KEY_OAUTH_ALLOW_LOCAL,
         self::KEY_OAUTH_EXTRA_HOSTS,
         self::KEY_COMPACT_TOOLS,
@@ -156,6 +159,15 @@ class ModuleSettings
     }
 
     /**
+     * ChatGPT custom MCP connectors (redirects to chatgpt.com). Global. Off unless an administrator ticks it,
+     * on new installations as on upgraded ones.
+     */
+    public function oauthAllowsChatGpt(): bool
+    {
+        return (bool) \Configuration::getGlobalValue(self::KEY_OAUTH_ALLOW_CHATGPT);
+    }
+
+    /**
      * Apps running on the employee's own computer (Claude Code, MCP bridges): loopback redirects. Global.
      */
     public function oauthAllowsLocalApps(): bool
@@ -176,12 +188,41 @@ class ModuleSettings
     }
 
     /**
+     * Before 1.2.4, allowing ChatGPT meant typing chatgpt.com in "Another application", which no longer has any effect:
+     * ticks the ChatGPT box instead, so these connections keep working, and removes from the list every host that
+     * has its own box (Settings refuse them now). Global.
+     *
+     * @return list<string> the hosts removed from "Another application"
+     */
+    public function moveNamedApplicationsOutOfExtraHosts(): array
+    {
+        $hosts = $this->oauthExtraRedirectHosts();
+        $named = array_values(array_filter($hosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
+        if ([] === $named) {
+            return [];
+        }
+
+        if ([] !== array_intersect($named, RedirectUriPolicy::CHATGPT_HOSTS)
+            && !\Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_CHATGPT, 1)
+        ) {
+            throw new \RuntimeException('The ChatGPT box could not be ticked.');
+        }
+        $others = array_values(array_diff($hosts, $named));
+        if (!\Configuration::updateGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS, implode(',', $others))) {
+            throw new \RuntimeException('The list of other applications could not be saved.');
+        }
+
+        return $named;
+    }
+
+    /**
      * @param list<string> $extraHosts already validated
      */
-    public function saveOAuth(bool $enabled, bool $allowClaude, bool $allowLocal, array $extraHosts, ?int $idShopGroup, ?int $idShop): bool
+    public function saveOAuth(bool $enabled, bool $allowClaude, bool $allowChatGpt, bool $allowLocal, array $extraHosts, ?int $idShopGroup, ?int $idShop): bool
     {
         $result = \Configuration::updateValue(self::KEY_OAUTH_ENABLED, $enabled ? 1 : 0, false, $idShopGroup, $idShop);
         $result = \Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_CLAUDE, $allowClaude ? 1 : 0) && $result;
+        $result = \Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_CHATGPT, $allowChatGpt ? 1 : 0) && $result;
         $result = \Configuration::updateGlobalValue(self::KEY_OAUTH_ALLOW_LOCAL, $allowLocal ? 1 : 0) && $result;
 
         return \Configuration::updateGlobalValue(self::KEY_OAUTH_EXTRA_HOSTS, implode(',', $extraHosts)) && $result;
@@ -273,7 +314,7 @@ class ModuleSettings
             self::DEFAULT_MAX_TOKEN_DAYS,
             null,
             null
-        ) && $this->saveOAuth(true, true, true, [], null, null)
+        ) && $this->saveOAuth(true, true, false, true, [], null, null)
             && $this->saveCompactToolList(true, null, null)
             // A new installation starts with the login page closed and the e-mail code asked.
             && $this->saveLoginPage(LoginPageState::closed(), null, null)

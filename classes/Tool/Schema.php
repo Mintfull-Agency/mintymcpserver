@@ -110,7 +110,7 @@ final class Schema
      */
     public static function dateTime(string $description): array
     {
-        return ['type' => 'string', 'description' => $description . ' Format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (shop time zone).'];
+        return ['type' => 'string', 'description' => $description . ' Format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS (shop time zone); ISO 8601 with an offset is converted to the shop time zone.'];
     }
 
     /**

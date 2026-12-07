@@ -42,6 +42,10 @@
         <source>%group%: %permissions%</source>
         <target state="final">%group% : %permissions%</target>
       </trans-unit>
+      <trans-unit id="97be7c72610395cdf9f9701084454122" approved="yes">
+        <source>%host% has its own box under "Applications allowed to connect": tick it there instead of adding the domain.</source>
+        <target state="final">%host% a sa propre case sous « Applications autorisées à se connecter » : cochez-la plutôt que d'ajouter le domaine.</target>
+      </trans-unit>
       <trans-unit id="660b21665b80739d7cd17caed05aa53b" approved="yes">
         <source>%hours% h</source>
         <target state="final">%hours% h</target>
@@ -114,6 +118,10 @@
         <source>Add it</source>
         <target state="final">L'ajouter</target>
       </trans-unit>
+      <trans-unit id="8d657cfcf2af962fbca6791749809963" approved="yes">
+        <source>Add the block below at the end of the file and save it. If the file already has a [mcp_servers.%name%] block, replace that block with this one: Codex refuses the whole file when a name appears twice.</source>
+        <target state="final">Ajoutez le bloc ci-dessous à la fin du fichier et enregistrez-le. Si le fichier contient déjà un bloc [mcp_servers.%name%], remplacez-le par celui-ci : Codex refuse tout le fichier quand un nom y figure deux fois.</target>
+      </trans-unit>
       <trans-unit id="67e0b5b9a29badf455d41ac5c09bea2a" approved="yes">
         <source>Added to other shops since it was created</source>
         <target state="final">Ajouté à d'autres boutiques depuis sa création</target>
@@ -126,9 +134,9 @@
         <source>Address</source>
         <target state="final">Adresse</target>
       </trans-unit>
-      <trans-unit id="43abd98b6dfbe591fd9d02764b1f7ba0" approved="yes">
-        <source>Address to paste in Claude</source>
-        <target state="final">Adresse à coller dans Claude</target>
+      <trans-unit id="2679200d4f199e9c23c09f1bb4a4df8e" approved="yes">
+        <source>Address to paste in Claude or Codex</source>
+        <target state="final">Adresse à coller dans Claude ou Codex</target>
       </trans-unit>
       <trans-unit id="ee2d3754b6e7f57898d9d8670f78ae71" approved="yes">
         <source>Advanced options</source>
@@ -217,6 +225,10 @@
       <trans-unit id="0733dcde7fd8beda69724e9beb2d5c51" approved="yes">
         <source>Audit log retention (days, all shops)</source>
         <target state="final">Conservation du journal (jours, toutes boutiques)</target>
+      </trans-unit>
+      <trans-unit id="709261ba318b7fbea56657ae51646b70" approved="yes">
+        <source>Back in Plugins, open the "MCPs" tab and click "Authenticate" on the line of the shop: the login page of this shop opens. Log in, choose what Codex may do, then click "Allow".</source>
+        <target state="final">De retour dans Plugins, ouvrez l'onglet « MCP » et cliquez sur « S'authentifier » sur la ligne de la boutique : la page de connexion de cette boutique s'ouvre. Connectez-vous, choisissez ce que Codex peut faire, puis cliquez sur « Autoriser ».</target>
       </trans-unit>
       <trans-unit id="b28aaa7d2f8c959ac0a42ec3859a39b4" approved="yes">
         <source>Back office</source>
@@ -314,6 +326,10 @@
         <source>Changing the translation guidelines needs the permission to edit translations (International &gt; Translations) in your employee profile.</source>
         <target state="final">Modifier les consignes de traduction demande le droit de modifier les traductions (International &gt; Traductions) dans votre profil employé.</target>
       </trans-unit>
+      <trans-unit id="edcd77e609979cdb4b982858421bb85e" approved="yes">
+        <source>ChatGPT: custom MCP connectors (chatgpt.com)</source>
+        <target state="final">ChatGPT : connecteurs MCP personnalisés (chatgpt.com)</target>
+      </trans-unit>
       <trans-unit id="e191d4654f59144beae48dddd631d0c8" approved="yes">
         <source>Check the connection</source>
         <target state="final">Vérifier la connexion</target>
@@ -346,9 +362,9 @@
         <source>Claude (web, desktop, mobile)</source>
         <target state="final">Claude (web, ordinateur, mobile)</target>
       </trans-unit>
-      <trans-unit id="935e6410e6f85be14f297c8829b9b008" approved="yes">
-        <source>Claude Code and other apps installed on the employee's computer</source>
-        <target state="final">Claude Code et les autres applications installées sur l'ordinateur de l'employé</target>
+      <trans-unit id="47ec0d50a718e3ccd8599679041fc0ac" approved="yes">
+        <source>Claude Code, Codex and other apps installed on the employee's computer</source>
+        <target state="final">Claude Code, Codex et les autres applications installées sur l'ordinateur de l'employé</target>
       </trans-unit>
       <trans-unit id="5af10e8f5b16179d87bfabb0ff025d7d" approved="yes">
         <source>Claude can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.</source>
@@ -850,6 +866,10 @@
         <source>IP restricted:</source>
         <target state="final">IP limitées :</target>
       </trans-unit>
+      <trans-unit id="3363a049bd3ffde92ded2b3f975ae43c" approved="yes">
+        <source>If the login page of the shop does not open by itself, run:</source>
+        <target state="final">Si la page de connexion de la boutique ne s'ouvre pas d'elle-même, lancez :</target>
+      </trans-unit>
       <trans-unit id="a74ad7017b6e4ce5c8c57bb81f74dd1b" approved="yes">
         <source>Imposed translations, one per line.</source>
         <target state="final">Traductions imposées, une par ligne.</target>
@@ -861,6 +881,10 @@
       <trans-unit id="6ff7b0ba0e71a324ad40e4c9e717f2dc" approved="yes">
         <source>In Claude, open Settings, then Connectors, and click "Add custom connector".</source>
         <target state="final">Dans Claude, ouvrez Paramètres, puis Connecteurs, et cliquez sur « Ajouter un connecteur personnalisé ».</target>
+      </trans-unit>
+      <trans-unit id="bdbc53382281fb7fae312dbd5ef4576d" approved="yes">
+        <source>In Codex, open Settings, then Plugins, click "Add" and choose "Add MCP server".</source>
+        <target state="final">Dans Codex, ouvrez Paramètres, puis Plugins, cliquez sur « Ajouter » et choisissez « Ajouter un serveur MCP ».</target>
       </trans-unit>
       <trans-unit id="a84a519d6a77140f0423e610993faf81" approved="yes">
         <source>Install Node.js (free) from nodejs.org if it is not already on this computer: Claude Desktop needs it to reach the shop.</source>
@@ -986,6 +1010,10 @@
         <source>Name it (for example after your shop) and paste the address above.</source>
         <target state="final">Donnez-lui un nom (par exemple celui de votre boutique) et collez l'adresse ci-dessus.</target>
       </trans-unit>
+      <trans-unit id="211bd58cf3a68da51558ef6456965aad" approved="yes">
+        <source>Name it (for example after your shop), choose "Streamable HTTP", paste the address above and click "Save".</source>
+        <target state="final">Donnez-lui un nom (par exemple celui de votre boutique), choisissez « Diffusion HTTP en continu », collez l'adresse ci-dessus et cliquez sur « Enregistrer ».</target>
+      </trans-unit>
       <trans-unit id="6e7b34fa59e1bd229b207892956dc41c" approved="yes">
         <source>Never</source>
         <target state="final">Jamais</target>
@@ -1086,6 +1114,10 @@
         <source>Open or close it</source>
         <target state="final">L'ouvrir ou la fermer</target>
       </trans-unit>
+      <trans-unit id="41edbd2d7fa574318382a4745c352f88" approved="yes">
+        <source>Open the Codex configuration file, shared by the Codex app, its command line and its editor extension (create it if it does not exist):</source>
+        <target state="final">Ouvrez le fichier de configuration de Codex, commun à l'application Codex, à sa ligne de commande et à son extension pour éditeur (créez-le s'il n'existe pas) :</target>
+      </trans-unit>
       <trans-unit id="7daddf4e5a7c60e883e82684e410f46b" approved="yes">
         <source>Open the login page</source>
         <target state="final">Ouvrir la page de connexion</target>
@@ -1118,9 +1150,9 @@
         <source>Paste it in Claude</source>
         <target state="final">Collez-la dans Claude</target>
       </trans-unit>
-      <trans-unit id="9be82ef31d9cb12aad60d568c6203520" approved="yes">
-        <source>Paste the address above in Claude, or</source>
-        <target state="final">Collez l'adresse ci-dessus dans Claude, ou</target>
+      <trans-unit id="9d7642610a6dbfd9f7ffb903b4a7dee2" approved="yes">
+        <source>Paste the address above in Claude or Codex, or</source>
+        <target state="final">Collez l'adresse ci-dessus dans Claude ou Codex, ou</target>
       </trans-unit>
       <trans-unit id="c03d53b70feba4ea842510abecd6c45e" approved="yes">
         <source>Photo</source>
@@ -1161,6 +1193,10 @@
       <trans-unit id="e02cc9fbfbe509787f4da4cf8ed18e89" approved="yes">
         <source>Quit Claude Desktop completely and open it again: the shop tools appear in the tools menu of a new conversation.</source>
         <target state="final">Quittez complètement Claude Desktop puis rouvrez-le : les outils de la boutique apparaissent dans le menu des outils d'une nouvelle conversation.</target>
+      </trans-unit>
+      <trans-unit id="3b3cc62dcb4d985c2a1869a0b7671a57" approved="yes">
+        <source>Quit Codex completely and open it again, then type /mcp in a new conversation: the shop must show "Enabled".</source>
+        <target state="final">Quittez complètement Codex puis rouvrez-le, et tapez /mcp dans une nouvelle conversation : la boutique doit apparaître « Activé ».</target>
       </trans-unit>
       <trans-unit id="b76af138130de40285132546fdcee409" approved="yes">
         <source>Read CMS pages</source>
@@ -1389,6 +1425,10 @@
       <trans-unit id="77659491ac504b5cb63fc3ec3b9e64d2" approved="yes">
         <source>Show the configuration</source>
         <target state="final">Afficher la configuration</target>
+      </trans-unit>
+      <trans-unit id="737423ed15aaaeefa64f5806f05b3195" approved="yes">
+        <source>Simpler, with no key in a file: connect Codex with your back-office account instead, from the Codex tab of the Connections page.</source>
+        <target state="final">Plus simple, sans clé dans un fichier : connectez plutôt Codex avec votre compte du back-office, depuis l'onglet Codex de la page Connexions.</target>
       </trans-unit>
       <trans-unit id="6e4078d4ef11feb2f01734156f7c9ad8" approved="yes">
         <source>Site content</source>
@@ -1666,6 +1706,10 @@
         <source>This connection does not exist or is not yours.</source>
         <target state="final">Cette connexion n'existe pas ou ne vous appartient pas.</target>
       </trans-unit>
+      <trans-unit id="15c51276eb4f291fbaa1f6310d807eec" approved="yes">
+        <source>This file now holds your access key: do not share it, and keep it out of a Git repository (dotfiles).</source>
+        <target state="final">Ce fichier contient désormais votre clé d'accès : ne le partagez pas et ne le mettez pas dans un dépôt Git (dotfiles).</target>
+      </trans-unit>
       <trans-unit id="265f8144a226daaf22b7fd28bea5eb7a" approved="yes">
         <source>This is the maximum for everybody. Each employee then gives Claude at most what their own PrestaShop account allows.</source>
         <target state="final">C'est le maximum pour tout le monde. Chaque employé donne ensuite à Claude au plus ce que son propre compte PrestaShop permet.</target>
@@ -1689,6 +1733,10 @@
       <trans-unit id="8097fef514e53c0af8612de696607163" approved="yes">
         <source>Tick the rights one by one.</source>
         <target state="final">Cochez les droits un par un.</target>
+      </trans-unit>
+      <trans-unit id="d04fb8c82393614f97826b85a36a3bcc" approved="yes">
+        <source>To check, type /mcp in a new Codex conversation: the shop must show "Enabled" and "Authenticated (OAuth)".</source>
+        <target state="final">Pour vérifier, tapez /mcp dans une nouvelle conversation Codex : la boutique doit apparaître « Activé » et « Authentifié (OAuth) ».</target>
       </trans-unit>
       <trans-unit id="459a6f79ad9b13cbcb5f692d2cc7a94d" approved="yes">
         <source>Token</source>
@@ -1834,6 +1882,10 @@
         <source>Update suppliers</source>
         <target state="final">Modifier les fournisseurs</target>
       </trans-unit>
+      <trans-unit id="9386083914f1ae34bba3c345e8bfebe4" approved="yes">
+        <source>Use the shop from Codex: in the ChatGPT desktop app, select "Codex" in the menu. A server added in Codex stays in Codex: ChatGPT conversations do not see it.</source>
+        <target state="final">Utilisez la boutique depuis Codex : dans l'application ChatGPT pour ordinateur, sélectionnez « Codex » dans le menu. Un serveur ajouté dans Codex reste dans Codex : les conversations ChatGPT ne le voient pas.</target>
+      </trans-unit>
       <trans-unit id="82069f69b5506aa985370dd0616479cd" approved="yes">
         <source>Use the text of "All shops"</source>
         <target state="final">Reprendre le texte de « Toutes les boutiques »</target>
@@ -1881,6 +1933,10 @@
       <trans-unit id="794c13c44d8948ba44ab9bb018ff3605" approved="yes">
         <source>Whole group: %group%</source>
         <target state="final">Tout le groupe : %group%</target>
+      </trans-unit>
+      <trans-unit id="2bf9301d2a4c1ad7a62a3d4a29f648a1" approved="yes">
+        <source>With Codex in a terminal, run this command once instead:</source>
+        <target state="final">Avec Codex dans un terminal, lancez plutôt une fois cette commande :</target>
       </trans-unit>
       <trans-unit id="831380d02c0ada73fe64979fc7329015" approved="yes">
         <source>Without folder nor reference in the names, Claude has to recognise each product on the photo: slower, and risky between shades.</source>
