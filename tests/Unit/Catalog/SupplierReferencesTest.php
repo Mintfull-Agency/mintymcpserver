@@ -59,4 +59,33 @@ final class SupplierReferencesTest extends TestCase
         self::assertFalse($result[0]['default']);
         self::assertSame([['id_product_attribute' => 9, 'reference' => 'C-9']], $result[0]['combinations']);
     }
+
+    public function testLimited_MoreRowsThanTheLimit_KeepsTheFirstRowsAndFlagsTruncation(): void
+    {
+        $rows = [
+            ['id_supplier' => 7, 'name' => 'Main', 'id_product_attribute' => 0, 'product_supplier_reference' => 'MA-1'],
+            ['id_supplier' => 7, 'name' => 'Main', 'id_product_attribute' => 12, 'product_supplier_reference' => 'MA-1-RED'],
+            ['id_supplier' => 3, 'name' => 'Other', 'id_product_attribute' => 0, 'product_supplier_reference' => 'OT-1'],
+        ];
+
+        $result = SupplierReferences::limited($rows, 7, 2);
+
+        self::assertTrue($result['truncated']);
+        self::assertCount(1, $result['suppliers']);
+        self::assertSame(7, $result['suppliers'][0]['id_supplier']);
+        self::assertSame([['id_product_attribute' => 12, 'reference' => 'MA-1-RED']], $result['suppliers'][0]['combinations']);
+    }
+
+    public function testLimited_RowsWithinTheLimit_IsNotTruncated(): void
+    {
+        $rows = [
+            ['id_supplier' => 7, 'name' => 'Main', 'id_product_attribute' => 0, 'product_supplier_reference' => 'MA-1'],
+            ['id_supplier' => 3, 'name' => 'Other', 'id_product_attribute' => 0, 'product_supplier_reference' => 'OT-1'],
+        ];
+
+        $result = SupplierReferences::limited($rows, 7, 2);
+
+        self::assertFalse($result['truncated']);
+        self::assertCount(2, $result['suppliers']);
+    }
 }

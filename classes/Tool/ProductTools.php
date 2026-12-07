@@ -113,8 +113,10 @@ final class ProductTools implements ToolProviderInterface
                 'Get a product',
                 'Returns every detail of a product: type (standard, virtual, combinations, pack), prices (tax excluded and included '
                 . 'for the shop default country), stock, categories, accessories (related products), texts and tags in every language, '
-                . 'images, combinations (with their MPN) and public URL, and its suppliers with the reference each one gives the product '
-                . 'and its combinations (the default supplier first). To copy a supplier reference into the MPN, use product_update.',
+                . 'images, combinations (with their MPN, 100 at most) and public URL, and the suppliers of this shop with the reference each '
+                . 'one gives the product and the listed combinations (the default supplier first, 500 references at most: suppliers_truncated '
+                . 'is true when some were left out). product_update sets the MPN of the product itself; no tool writes the MPN of a '
+                . 'combination.',
                 ['id_product' => Schema::id('Product id.')] + $languageArg,
                 ['id_product'],
                 Capability::PRODUCTS_READ,

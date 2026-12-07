@@ -63,8 +63,9 @@ class ProductFinder
             ->innerJoin('product_shop', 'ps', 'ps.id_product = p.id_product AND ps.id_shop = ' . $idShop)
             ->leftJoin('product_lang', 'pl', 'pl.id_product = p.id_product AND pl.id_shop = ' . $idShop . ' AND pl.id_lang = ' . $idLang)
             ->leftJoin('manufacturer', 'm', 'm.id_manufacturer = p.id_manufacturer')
-            // The reference the default supplier gives the product itself (not one of its combinations).
-            ->leftJoin('product_supplier', 'psu', 'psu.id_product = p.id_product AND psu.id_supplier = p.id_supplier AND psu.id_product_attribute = 0')
+            // The reference the default supplier gives the product itself (not one of its combinations), when that supplier is in this shop.
+            ->leftJoin('supplier_shop', 'ss', 'ss.id_supplier = p.id_supplier AND ss.id_shop = ' . $idShop)
+            ->leftJoin('product_supplier', 'psu', 'psu.id_product = p.id_product AND psu.id_supplier = ss.id_supplier AND psu.id_product_attribute = 0')
             ->leftJoin('category_lang', 'cl', 'cl.id_category = ps.id_category_default AND cl.id_shop = ' . $idShop . ' AND cl.id_lang = ' . $idLang)
             ->leftJoin('stock_available', 'sa', 'sa.id_product = p.id_product AND sa.id_product_attribute = 0' . StockAvailable::addSqlShopRestriction(null, $idShop, 'sa'))
             ->where('p.id_product IN (' . implode(',', $productIds) . ')')
@@ -76,7 +77,7 @@ class ProductFinder
             'name' => (string) $row['name'],
             'reference' => (string) $row['reference'],
             'mpn' => (string) $row['mpn'],
-            'supplier_reference' => (string) $row['product_supplier_reference'],
+            'supplier_reference' => trim((string) $row['product_supplier_reference']),
             'brand' => (string) $row['brand'],
             'default_category' => (string) $row['category'],
             'price_tax_excl' => round((float) $row['price'], 2),

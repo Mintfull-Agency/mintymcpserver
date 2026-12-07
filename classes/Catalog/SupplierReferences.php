@@ -11,6 +11,24 @@ namespace Mintfull\MintyMcpServer\Catalog;
 final class SupplierReferences
 {
     /**
+     * Groups at most $maxRows rows, read with a limit of $maxRows + 1 so that a cut list is told apart from a full one.
+     *
+     * @param list<array<string, mixed>> $rows product_supplier rows, default supplier first (see group())
+     * @param int $defaultSupplierId the product's default supplier (product.id_supplier), 0 for none
+     *
+     * @return array{suppliers: list<array{id_supplier: int, name: string, default: bool, reference: string, combinations: list<array{id_product_attribute: int, reference: string}>}>, truncated: bool}
+     */
+    public static function limited(array $rows, int $defaultSupplierId, int $maxRows): array
+    {
+        $truncated = count($rows) > $maxRows;
+
+        return [
+            'suppliers' => self::group($truncated ? array_slice($rows, 0, $maxRows) : $rows, $defaultSupplierId),
+            'truncated' => $truncated,
+        ];
+    }
+
+    /**
      * @param list<array<string, mixed>> $rows product_supplier rows: id_supplier, name, id_product_attribute, product_supplier_reference
      * @param int $defaultSupplierId the product's default supplier (product.id_supplier), 0 for none
      *
