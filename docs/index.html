@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "204 MCP tools, plus 3 compact mode tools",
+    "209 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -459,6 +459,7 @@ codex mcp login my-shop</code></pre>
 <ul>
   <li><strong>Orders</strong>: creation, status, tracking, messages, carrier, address, payments, discounts, invoices, product lines. Invoices and their numbering must stay complete, and a sent e-mail cannot be taken back.</li>
   <li><strong>Refunds, returns and cancellations of products.</strong></li>
+  <li><strong>Merchandise returns</strong>: status changes (the customer may have been e-mailed) and product lines removed from a return.</li>
   <li><strong>Order and return statuses</strong> (tools in the same rights group as orders).</li>
   <li><strong>Customer service</strong>: replies (a sent e-mail cannot be taken back), private notes and thread statuses. <code>customer_thread_update</code> returns the previous status, to set it back by hand.</li>
   <li><strong>Cache clearing</strong> (<code>cache_clear</code>).</li>
@@ -600,7 +601,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <p>A right is also an OAuth scope. Presets column: L = Look only, M = Manage the catalog, content and promotions, E = Everything I am allowed to do.</p>
 <!-- rights-reference:start -->
 <div class="table-wrap"><table class="rights">
-<caption>The 77 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
+<caption>The 80 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
 <thead><tr><th scope="col">Right</th><th scope="col">Back-office label</th><th scope="col">Group</th><th scope="col">Required PrestaShop tab</th><th scope="col">Permission</th><th scope="col">Sensitive</th><th scope="col">Presets</th></tr></thead><tbody>
 <tr id="right-products-read"><th scope="row"><code>products.read</code></th><td>Read products and catalog</td><td>Products</td><td><code>AdminProducts</code></td><td>read</td><td>no</td><td>L M E</td></tr>
 <tr id="right-products-create"><th scope="row"><code>products.create</code></th><td>Create products</td><td>Products</td><td><code>AdminProducts</code></td><td>create</td><td>no</td><td>M E</td></tr>
@@ -679,6 +680,9 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr id="right-customer_service-read"><th scope="row"><code>customer_service.read</code></th><td>Read customer service threads (messages need personal data)</td><td>Customer service</td><td><code>AdminCustomerThreads</code></td><td>read</td><td>no</td><td>E</td></tr>
 <tr id="right-customer_service-update"><th scope="row"><code>customer_service.update</code></th><td>Change customer service threads (status, read, private notes)</td><td>Customer service</td><td><code>AdminCustomerThreads</code></td><td>update</td><td>no</td><td>E</td></tr>
 <tr id="right-customer_service-reply"><th scope="row"><code>customer_service.reply</code></th><td>Reply to customers by e-mail (customer service)</td><td>Customer service</td><td><code>AdminCustomerThreads</code></td><td>create</td><td>yes</td><td>E</td></tr>
+<tr id="right-merchandise_returns-read"><th scope="row"><code>merchandise_returns.read</code></th><td>Read merchandise returns (customer explanations need personal data)</td><td>Orders</td><td><code>AdminReturn</code></td><td>read</td><td>no</td><td>E</td></tr>
+<tr id="right-merchandise_returns-update"><th scope="row"><code>merchandise_returns.update</code></th><td>Change the status of merchandise returns (e-mails the customer)</td><td>Orders</td><td><code>AdminReturn</code></td><td>update</td><td>no</td><td>E</td></tr>
+<tr id="right-merchandise_returns-delete"><th scope="row"><code>merchandise_returns.delete</code></th><td>Remove products from merchandise returns</td><td>Orders</td><td><code>AdminReturn</code></td><td>delete</td><td>yes</td><td>E</td></tr>
 </tbody></table></div>
 <!-- rights-reference:end -->
 <p>An extension module can add its own rights, in the form <code>&lt;module&gt;.&lt;right&gt;</code> (see <a href="#extension">Extension contract</a>).</p>
@@ -906,7 +910,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>204 tools</strong>: 183 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 91 tools read, 113 write; 44 accept <code>dry_run</code>; the writes of 85 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>209 tools</strong>: 188 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 94 tools read, 115 write; 46 accept <code>dry_run</code>; the writes of 85 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -1137,6 +1141,19 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_refund_standard"><th scope="row"><code>order_refund_standard</code></th><td>Standard refund of whole lines of a paid order not delivered yet; the quantities go back to stock.</td><td><code>orders.refund</code>, <code>orders.delete</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_return_products"><th scope="row"><code>order_return_products</code></th><td>Records and refunds products sent back by the customer on a delivered order.</td><td><code>orders.refund</code>, <code>orders.delete</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_cancel_products"><th scope="row"><code>order_cancel_products</code></th><td>Removes quantities from an order not paid yet; with no product left, the order moves to the Canceled status.</td><td><code>orders.refund</code>, <code>orders.delete</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
+</tbody></table></div>
+</section>
+<section id="tools-returns" aria-labelledby="tools-returns-title">
+<h3 id="tools-returns-title">Merchandise returns (5)</h3>
+<p>The return requests customers file from their account (Customer Service &gt; Merchandise Returns). Their rights are those of that back-office page (<code>merchandise_returns</code>.*, Orders group): the writes are not recorded in the history. Refunding the returned products is <code>order_return_products</code>.</p>
+<div class="table-wrap"><table class="tools">
+<caption>Tools of the "Merchandise returns" domain</caption>
+<thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
+<tr id="tool-merchandise_returns_list"><th scope="row"><code>merchandise_returns_list</code></th><td>Return requests of the shop, newest first, with counts per status; filters on status, filing dates, order and customer. Names masked and no customer explanation without <code>personal_data.read</code>.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-merchandise_return_get"><th scope="row"><code>merchandise_return_get</code></th><td>One return: status, order and customer, returned lines with what is left to refund, return form availability and the next refund step (<code>order_return_products</code> or <code>order_refund_partial</code>). The customer explanation needs <code>personal_data.read</code>.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-merchandise_return_set_status"><th scope="row"><code>merchandise_return_set_status</code></th><td>Changes the status of a return as the back office does, with the <code>order_return_state</code> e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first.</td><td><code>merchandise_returns.update</code>, <code>merchandise_returns.read</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-merchandise_return_remove_product"><th scope="row"><code>merchandise_return_remove_product</code></th><td>Removes one product line from a return; the return keeps at least one product. Preview first, cannot be undone.</td><td><code>merchandise_returns.delete</code>, <code>merchandise_returns.read</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
+<tr id="tool-merchandise_return_settings"><th scope="row"><code>merchandise_return_settings</code></th><td>Return settings (enabled, validity days, prefix, return address, statuses, e-mail on status change) and, for an order, why its customer can or cannot file a return.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-statuses" aria-labelledby="tools-statuses-title">
@@ -1395,14 +1412,14 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "1.5.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 204,
-  "always": 183,
+  "total_regular": 209,
+  "always": 188,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
-  "read_only": 91,
-  "write": 113,
-  "dry_run": 44,
+  "read_only": 94,
+  "write": 115,
+  "dry_run": 46,
   "recorded_in_history": 85
  },
  "fields": {
@@ -3511,6 +3528,88 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "destructive": true,
    "idempotent": false,
    "dry_run": true,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "merchandise_returns_list",
+   "title": "List merchandise returns",
+   "description": "Return requests of the shop, newest first, with counts per status; filters on status, filing dates, order and customer. Names masked and no customer explanation without personal_data.read.",
+   "group": "returns",
+   "group_label": "Merchandise returns",
+   "rights": [
+    "merchandise_returns.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "merchandise_return_get",
+   "title": "Read a merchandise return",
+   "description": "One return: status, order and customer, returned lines with what is left to refund, return form availability and the next refund step (order_return_products or order_refund_partial). The customer explanation needs personal_data.read.",
+   "group": "returns",
+   "group_label": "Merchandise returns",
+   "rights": [
+    "merchandise_returns.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "merchandise_return_set_status",
+   "title": "Change the status of a merchandise return",
+   "description": "Changes the status of a return as the back office does, with the order_return_state e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first.",
+   "group": "returns",
+   "group_label": "Merchandise returns",
+   "rights": [
+    "merchandise_returns.update",
+    "merchandise_returns.read"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": false,
+   "dry_run": true,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "merchandise_return_remove_product",
+   "title": "Remove a product from a merchandise return",
+   "description": "Removes one product line from a return; the return keeps at least one product. Preview first, cannot be undone.",
+   "group": "returns",
+   "group_label": "Merchandise returns",
+   "rights": [
+    "merchandise_returns.delete",
+    "merchandise_returns.read"
+   ],
+   "read_only": false,
+   "destructive": true,
+   "idempotent": false,
+   "dry_run": true,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "merchandise_return_settings",
+   "title": "Merchandise return settings",
+   "description": "Return settings (enabled, validity days, prefix, return address, statuses, e-mail on status change) and, for an order, why its customer can or cannot file a return.",
+   "group": "returns",
+   "group_label": "Merchandise returns",
+   "rights": [
+    "merchandise_returns.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
    "recorded_in_history": false,
    "availability": "always"
   },
