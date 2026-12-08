@@ -372,6 +372,47 @@ final class ProductLinksHistoryTest extends TestCase
         self::assertTrue(ProductLinks::equals(ProductLinks::FEATURES, $links, $decoded['before']));
     }
 
+    public function testRecords_OutOfStockBehaviourChanged_ShowsItByName(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['value' => 2]];
+        $this->recording->productLinksWillChange(7, ProductLinks::OUT_OF_STOCK);
+        $this->shop->links[7][ProductLinks::OUT_OF_STOCK] = ['value' => 1];
+        $record = $this->recording->records()[0];
+
+        $preview = $this->reverter->preview($this->store->add(1, [$record]));
+
+        self::assertSame(['out_of_stock'], $record->changedFields());
+        self::assertTrue($preview['can_revert']);
+        self::assertSame([['field' => 'out_of_stock', 'id_lang' => null, 'now' => ['allow'], 'restored' => ['default']]], $preview['objects'][0]['fields']);
+    }
+
+    public function testRevert_OutOfStockBehaviour_PutsTheFormerOneBack(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['value' => 0]];
+        $set = $this->store->add(1, [self::links(ProductLinks::OUT_OF_STOCK, ['value' => 1], ['value' => 0])]);
+
+        $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertSame(['value' => 1], $this->shop->productLinks(7, ProductLinks::OUT_OF_STOCK, 1));
+    }
+
+    public function testRecords_OutOfStockSetToTheSameValue_IsDropped(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['value' => '1']];
+        $this->recording->productLinksWillChange(7, ProductLinks::OUT_OF_STOCK);
+        $this->shop->links[7][ProductLinks::OUT_OF_STOCK] = ['value' => 1];
+
+        self::assertSame([], $this->recording->records());
+    }
+
+    public function testNormalize_OutOfStockMissingOrUnknown_IsTheShopDefault(): void
+    {
+        self::assertSame(['value' => 2], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, []));
+        self::assertSame(['value' => 2], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['value' => 7]));
+        self::assertSame(['value' => 0], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['value' => '0']));
+        self::assertSame([], ProductLinks::targets(ProductLinks::OUT_OF_STOCK, ['value' => 1]));
+    }
+
     /**
      * @param array<string, mixed> $before
      * @param array<string, mixed> $after

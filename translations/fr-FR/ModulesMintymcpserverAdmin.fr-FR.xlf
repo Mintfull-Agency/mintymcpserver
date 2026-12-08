@@ -1134,6 +1134,10 @@
         <source>Other tools</source>
         <target state="final">Autres outils</target>
       </trans-unit>
+      <trans-unit id="f67d0c058b510cda304ebdd792b0faad" approved="yes">
+        <source>Out-of-stock behaviour</source>
+        <target state="final">Comportement en cas de rupture de stock</target>
+      </trans-unit>
       <trans-unit id="888f6d39dac0d1fc61c26c2447484e8c" approved="yes">
         <source>Packs lowered with this product are not raised back: adjust their stock by hand</source>
         <target state="final">Les packs baissés avec ce produit ne remontent pas : ajustez leur stock à la main</target>

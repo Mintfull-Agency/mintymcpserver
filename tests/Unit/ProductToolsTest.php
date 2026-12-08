@@ -150,6 +150,20 @@ final class ProductToolsTest extends TestCase
         yield 'UPC over 12 characters' => [['upc' => str_repeat('1', 13)], '"upc" cannot exceed 12'];
         yield 'EAN-13 over 13 characters' => [['ean13' => str_repeat('1', 14)], '"ean13" cannot exceed 13'];
         yield 'reference over 64 characters' => [['reference' => str_repeat('R', 65)], '"reference" cannot exceed 64'];
+        yield 'ISBN over 32 characters' => [['isbn' => str_repeat('1', 33)], '"isbn" cannot exceed 32'];
+        yield 'unit label over 255 characters' => [['unity' => str_repeat('k', 256)], '"unity" cannot exceed 255'];
+        yield 'price tax excluded and included' => [['price_tax_excl' => 10, 'price_tax_incl' => 12], 'not both'];
+        yield 'negative price tax included' => [['price_tax_incl' => -1], 'price_tax_incl'];
+        yield 'negative ecotax' => [['ecotax_tax_excl' => -0.5], 'ecotax_tax_excl'];
+        yield 'negative unit price' => [['unit_price_tax_excl' => -2], 'unit_price_tax_excl'];
+        yield 'unknown out-of-stock behaviour' => [['out_of_stock' => 'backorder'], 'out_of_stock'];
+        yield 'available date not a date' => [['available_date' => '12/01/2027'], 'YYYY-MM-DD'];
+        yield 'available date that does not exist' => [['available_date' => '2027-02-30'], 'YYYY-MM-DD'];
+        yield 'negative low stock threshold' => [['low_stock_threshold' => -1], 'low_stock_threshold'];
+        yield 'unknown redirect type' => [['redirect_type' => '307-product', 'redirect_target_id' => 3], 'redirect_type'];
+        yield 'redirect target without type' => [['redirect_target_id' => 3], 'needs redirect_type'];
+        yield 'product redirect without target' => [['redirect_type' => '301-product'], 'needs redirect_target_id'];
+        yield 'target with an error page' => [['redirect_type' => '410', 'redirect_target_id' => 3], 'sends nobody anywhere'];
     }
 
     /**
@@ -194,6 +208,162 @@ final class ProductToolsTest extends TestCase
         $changes = $this->capture('product_update', ['id_product' => 47, $argument => $value]);
 
         self::assertSame($expected, $changes->scalarFields[$argument]);
+    }
+
+    public function testProductUpdate_StockAndPriceFields_ReachTheServiceAsProductProperties(): void
+    {
+        $changes = $this->capture('product_update', [
+            'id_product' => 47,
+            'on_sale' => true,
+            'ecotax_tax_excl' => 0.5,
+            'unit_price_tax_excl' => 12.5,
+            'unity' => ' per kg ',
+            'low_stock_threshold' => 3,
+            'low_stock_alert' => true,
+            'isbn' => '978-2-07-036822-8',
+            'available_date' => '2027-01-15',
+        ]);
+
+        self::assertSame([
+            'isbn' => '978-2-07-036822-8',
+            'ecotax' => 0.5,
+            'unit_price' => 12.5,
+            'unity' => 'per kg',
+            'on_sale' => true,
+            'low_stock_alert' => true,
+            'available_date' => '2027-01-15',
+            'low_stock_threshold' => 3,
+        ], $changes->scalarFields);
+        self::assertNull($changes->priceTaxIncl);
+        self::assertNull($changes->outOfStock);
+        self::assertNull($changes->redirect);
+    }
+
+    public function testProductUpdate_EmptyAvailableDateAndNullThreshold_ClearThem(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'available_date' => '', 'low_stock_threshold' => null]);
+
+        // PrestaShop's empty date, and NULL in the nullable column.
+        self::assertSame(['available_date' => '0000-00-00', 'low_stock_threshold' => null], $changes->scalarFields);
+        self::assertFalse($changes->isEmpty());
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function outOfStockProvider(): iterable
+    {
+        yield 'deny' => ['deny', 0];
+        yield 'allow' => ['allow', 1];
+        yield 'shop default' => ['default', 2];
+    }
+
+    #[DataProvider('outOfStockProvider')]
+    public function testProductUpdate_OutOfStock_IsTheStoredValue(string $argument, int $stored): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'out_of_stock' => $argument]);
+
+        self::assertSame($stored, $changes->outOfStock);
+        self::assertSame([], $changes->scalarFields);
+    }
+
+    public function testProductUpdate_PriceTaxIncluded_IsLeftToTheServiceToConvert(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'price_tax_incl' => 19.99, 'id_tax_rules_group' => 2]);
+
+        self::assertSame(19.99, $changes->priceTaxIncl);
+        self::assertArrayNotHasKey('price', $changes->scalarFields);
+        self::assertSame(2, $changes->idTaxRulesGroup);
+    }
+
+    public function testProductCreate_PriceTaxIncludedInsteadOfExcluded_IsEnough(): void
+    {
+        $changes = $this->capture('product_create', ['name' => 'Box', 'price_tax_incl' => 24]);
+
+        self::assertSame(24.0, $changes->priceTaxIncl);
+    }
+
+    public function testProductCreate_NoPriceAtAll_IsRefused(): void
+    {
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::never())->method('create');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('price_tax_incl');
+
+        ($this->tool($service, 'product_create')->handler)(new Args(['name' => 'Box']), $this->context(self::FULL));
+    }
+
+    public function testProductUpdate_RedirectToTheMainCategory_HasNoTarget(): void
+    {
+        $changes = $this->capture('product_update', ['id_product' => 47, 'active' => false, 'redirect_type' => '301-category']);
+
+        self::assertNotNull($changes->redirect);
+        self::assertSame('301-category', $changes->redirect->type);
+        self::assertSame(0, $changes->redirect->targetId);
+        self::assertFalse($changes->scalarFields['active']);
+    }
+
+    public function testProductUpdate_LabelsInStockAndOutOfStock_AreTranslatableFieldsOf255Characters(): void
+    {
+        $languages = $this->createMock(LanguageResolver::class);
+        $languages->expects(self::exactly(2))
+            ->method('toLangValues')
+            ->willReturnCallback(static function (mixed $value, string $argument, int $idShop, int $defaultIdLang, bool $creation, int $maxLength): array {
+                self::assertSame(255, $maxLength, $argument);
+
+                return [1 => (string) $value];
+            });
+        $captured = null;
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())->method('update')->willReturnCallback(
+            static function (int $id, ProductChanges $changes) use (&$captured): array {
+                $captured = $changes;
+
+                return ['id_product' => $id];
+            }
+        );
+
+        foreach ((new ProductTools($service, $languages))->getTools() as $tool) {
+            if ('product_update' === $tool->name) {
+                ($tool->handler)(new Args(['id_product' => 47, 'available_now' => 'Ships in 24 h', 'available_later' => 'Ships in 3 weeks']), $this->context(self::FULL));
+            }
+        }
+
+        self::assertInstanceOf(ProductChanges::class, $captured);
+        self::assertSame(['available_now' => [1 => 'Ships in 24 h'], 'available_later' => [1 => 'Ships in 3 weeks']], $captured->langFields);
+    }
+
+    /**
+     * @return iterable<string, array{string, int|null, string, int}>
+     */
+    public static function versionLimitProvider(): iterable
+    {
+        // PrestaShop 9 declares the size of unity; 8.1 does not: the column (255) is the limit then.
+        yield 'unity, PrestaShop 8.1 (no size)' => ['unity', null, 'unity', 255];
+        yield 'unity, PrestaShop 9 (size 255)' => ['unity', 255, 'unity', 255];
+        yield 'isbn, size given by the shop' => ['isbn', 32, 'isbn', 32];
+        yield 'isbn, no size in the definition' => ['isbn', null, 'isbn', 32];
+    }
+
+    #[DataProvider('versionLimitProvider')]
+    public function testProductUpdate_StringLimits_FollowTheRunningShop(string $argument, ?int $size, string $property, int $limit): void
+    {
+        $definition = \Product::$definition;
+        \Product::$definition['fields'][$property] = null === $size ? ['type' => 3] : ['type' => 3, 'size' => $size];
+
+        try {
+            $changes = $this->capture('product_update', ['id_product' => 47, $argument => str_repeat('9', $limit)]);
+            self::assertSame(str_repeat('9', $limit), $changes->scalarFields[$property]);
+
+            $this->expectException(InvalidArgumentsException::class);
+            $this->expectExceptionMessage(sprintf('"%s" cannot exceed %d', $argument, $limit));
+            $service = $this->createMock(ProductService::class);
+            $service->expects(self::never())->method('update');
+            ($this->tool($service, 'product_update')->handler)(new Args(['id_product' => 47, $argument => str_repeat('9', $limit + 1)]), $this->context(self::FULL));
+        } finally {
+            \Product::$definition = $definition;
+        }
     }
 
     public function testProductCreate_GtinOfFourteenDigitsWhereTheShopAllowsIt_ReachesTheService(): void
@@ -268,6 +438,10 @@ final class ProductToolsTest extends TestCase
         foreach (['product_create', 'product_update'] as $name) {
             $properties = $this->tool($service, $name)->properties;
             self::assertSame(['standard', 'virtual'], $properties['product_type']['enum'], $name);
+            self::assertSame(['deny', 'allow', 'default'], $properties['out_of_stock']['enum'], $name);
+            self::assertContains('301-category', $properties['redirect_type']['enum'], $name);
+            self::assertArrayHasKey('price_tax_incl', $properties, $name);
+            self::assertArrayHasKey('anyOf', $properties['low_stock_threshold'], $name);
             self::assertSame('array', $properties['accessory_ids']['type'], $name);
             self::assertArrayHasKey('anyOf', $properties['tags'], $name);
         }

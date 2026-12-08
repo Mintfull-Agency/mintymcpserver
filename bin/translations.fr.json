@@ -334,6 +334,7 @@
 "Refused: %reason%": "Refusée : %reason%",
 "Related products": "Produits associés",
 "Remove products from merchandise returns": "Retirer des produits des retours produits",
+"Out-of-stock behaviour": "Comportement en cas de rupture de stock",
 "Replace that file with the downloaded one. If it already lists other servers, copy only the block below into its \"mcpServers\" section instead.": "Remplacez ce fichier par celui téléchargé. S'il contient déjà d'autres serveurs, copiez plutôt le bloc ci-dessous dans sa section « mcpServers ».",
 "Reply to customers by e-mail (customer service)": "Répondre aux clients par e-mail (service client)",
 "Result": "Résultat",

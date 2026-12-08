@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\History;
 
+use Mintfull\MintyMcpServer\Catalog\OutOfStock;
+
 /**
  * The links of a product that live in their own tables, written by SQL or static core helpers
- * (so no ObjectModel hook sees them): categories, tags, related products, features, carriers.
+ * (so no ObjectModel hook sees them): categories, tags, related products, features, carriers,
+ * and the out-of-stock behaviour of its stock line.
  *
  * Pure helpers on a link set, so that every rule is unit tested. A link set, as ShopObjects reads it:
  * - categories: ['ids' => list<id_category>, 'positions' => [id_category => position]];
@@ -19,7 +22,9 @@ namespace Mintfull\MintyMcpServer\History;
  *   (product_carrier is per shop), only the references that still have a carrier (deleted = 0): the
  *   core ignores the others. [] = none ticked, the product accepts every carrier;
  * - combination_images: ['images' => [id_product_attribute => list<id_image>]], the images each
- *   combination of the product shows (product_attribute_image, global), combinations without any left out.
+ *   combination of the product shows (product_attribute_image, global), combinations without any left out;
+ * - out_of_stock: ['value' => 0 deny, 1 allow or 2 shop default] (StockAvailable::$out_of_stock of the shop's
+ *   stock line, the one of its group when the group shares its stock).
  */
 final class ProductLinks
 {
@@ -29,8 +34,9 @@ final class ProductLinks
     public const FEATURES = 'features';
     public const CARRIERS = 'carriers';
     public const COMBINATION_IMAGES = 'combination_images';
+    public const OUT_OF_STOCK = 'out_of_stock';
 
-    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS, self::COMBINATION_IMAGES];
+    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS, self::COMBINATION_IMAGES, self::OUT_OF_STOCK];
 
     /** Class of the object the links belong to, as in the history records. */
     public const PRODUCT_CLASS = 'Product';
@@ -125,6 +131,11 @@ final class ProductLinks
                 ksort($images);
 
                 return ['images' => $images];
+
+            case self::OUT_OF_STOCK:
+                $value = $links['value'] ?? null;
+
+                return ['value' => is_numeric($value) && in_array((int) $value, OutOfStock::VALUES, true) ? (int) $value : OutOfStock::SHOP_DEFAULT];
         }
 
         return [];
@@ -179,6 +190,12 @@ final class ProductLinks
                     if ($old !== $new) {
                         $changes[] = ['field' => $kind, 'id_lang' => (int) $id, 'now' => $new, 'restored' => $old];
                     }
+                }
+                break;
+
+            case self::OUT_OF_STOCK:
+                if ($before['value'] !== $after['value']) {
+                    $changes[] = ['field' => $kind, 'id_lang' => null, 'now' => [OutOfStock::name($after['value'])], 'restored' => [OutOfStock::name($before['value'])]];
                 }
                 break;
 

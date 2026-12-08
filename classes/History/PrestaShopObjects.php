@@ -329,7 +329,7 @@ final class PrestaShopObjects implements ShopObjects
         return $saved;
     }
 
-    // ---- Product links (categories, tags, related products, features, carriers, combination images) ----
+    // ---- Product links (categories, tags, related products, features, carriers, combination images, out-of-stock behaviour) ----
 
     public function productLinks(int $idProduct, string $kind, int $idShop): ?array
     {
@@ -388,6 +388,17 @@ final class PrestaShopObjects implements ShopObjects
 
                 return ProductLinks::normalize($kind, ['images' => $images]);
 
+            case ProductLinks::OUT_OF_STOCK:
+                // The line StockAvailable::outOfStock() reads, on the master: the shop's, or its group's when shared.
+                $value = $db->getValue(
+                    'SELECT `out_of_stock` FROM `' . _DB_PREFIX_ . 'stock_available`'
+                    . ' WHERE `id_product` = ' . $idProduct . ' AND `id_product_attribute` = 0'
+                    . (string) \StockAvailable::addSqlShopRestriction(null, $idShop),
+                    false
+                );
+
+                return ProductLinks::normalize($kind, ['value' => false === $value ? null : $value]);
+
             default:
                 $values = [];
                 $customIds = [];
@@ -435,6 +446,8 @@ final class PrestaShopObjects implements ShopObjects
             ProductLinks::TAGS => $this->restoreTags($idProduct, $current, $links),
             ProductLinks::CARRIERS => $this->restoreCarriers($idProduct, $links, $idShop),
             ProductLinks::COMBINATION_IMAGES => $this->restoreCombinationImages($idProduct, $current, $links),
+            // As product_update writes it: every stock line of the product on the shop (or its group).
+            ProductLinks::OUT_OF_STOCK => $this->restoreOutOfStock($idProduct, (int) $links['value'], $idShop),
             ProductLinks::FEATURES => $this->restoreFeatures($idProduct, $current, $links),
             default => false,
         };
@@ -527,6 +540,13 @@ final class PrestaShopObjects implements ShopObjects
         \Cache::clean('Product::getProductCategories_' . $idProduct);
 
         return true;
+    }
+
+    private function restoreOutOfStock(int $idProduct, int $value, int $idShop): bool
+    {
+        \StockAvailable::setProductOutOfStock($idProduct, $value, $idShop);
+
+        return $value === ($this->productLinks($idProduct, ProductLinks::OUT_OF_STOCK, $idShop)['value'] ?? null);
     }
 
     /**
