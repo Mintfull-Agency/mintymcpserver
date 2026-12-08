@@ -168,7 +168,7 @@ class OrderWriteService
                 $problem = $idCartRule > 0 ? $cartRule->checkValidity($context, false, true) : 'unknown code';
                 if ($idCartRule <= 0 || is_string($problem)) {
                     throw new InvalidArgumentsException(
-                        sprintf('The voucher "%s" cannot be applied: %s.', $code, is_string($problem) ? strip_tags($problem) : 'unknown code'),
+                        sprintf('The voucher "%s" cannot be applied: %s.', $code, strip_tags((string) $problem)),
                         'Remove it or check its conditions with cart_rule_get.',
                         ['cart_rule_codes' => $code]
                     );
