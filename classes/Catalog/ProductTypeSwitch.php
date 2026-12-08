@@ -48,8 +48,11 @@ class ProductTypeSwitch
                     $idProduct,
                     in_array($current, self::TYPES, true) ? ($hasCombinations ? 'combinations' : 'pack') : $current
                 ),
-                'Change the type in the back office (Catalog > Products > the product, type selector): '
-                . 'it removes the combinations or the pack content first. Nothing was changed.'
+                $hasCombinations
+                    ? 'A product with combinations becomes standard when all its combinations are deleted (combinations_delete with all true, '
+                    . 'which cannot be undone: ask the user first). Nothing was changed.'
+                    : 'Change the type in the back office (Catalog > Products > the product, type selector): '
+                    . 'it removes the combinations or the pack content first. Nothing was changed.'
             );
         }
 

@@ -10,7 +10,7 @@ namespace Mintfull\MintyMcpServer\CatalogStructure;
 class ShopLinks
 {
     /** Tables with a "_shop" association, by object table: the primary key is "id_" + table. */
-    public const TABLES = ['attribute_group', 'attribute', 'feature', 'manufacturer', 'supplier', 'tax_rules_group', 'group'];
+    public const TABLES = ['attribute_group', 'attribute', 'feature', 'manufacturer', 'supplier', 'tax_rules_group', 'group', 'product_attribute'];
 
     /** @var array<int, string>|null */
     private ?array $names = null;

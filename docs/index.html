@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "194 MCP tools, plus 3 compact mode tools",
+    "199 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -906,7 +906,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>194 tools</strong>: 173 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 89 tools read, 105 write; 37 accept <code>dry_run</code>; the writes of 77 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>199 tools</strong>: 178 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 90 tools read, 109 write; 40 accept <code>dry_run</code>; the writes of 81 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -940,7 +940,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </tbody></table></div>
 </section>
 <section id="tools-products" aria-labelledby="tools-products-title">
-<h3 id="tools-products-title">Products and categories (12)</h3>
+<h3 id="tools-products-title">Products and categories (17)</h3>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Products and categories" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
@@ -952,6 +952,11 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price, stock, status, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>.</td><td><code>products.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-combinations_list"><th scope="row"><code>combinations_list</code></th><td>Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, cost price, minimal quantity, low stock, availability date, default, stock and images.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-combinations_generate"><th scope="row"><code>combinations_generate</code></th><td>Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-combination_update"><th scope="row"><code>combination_update</code></th><td>Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, cost price, minimal quantity, low stock, availability date, default combination, images.</td><td><code>products.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
+<tr id="tool-combinations_bulk_update"><th scope="row"><code>combinations_bulk_update</code></th><td>Sets the same impacts, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-combinations_delete"><th scope="row"><code>combinations_delete</code></th><td>Deletes combinations of a product with their stock; the product becomes standard when none is left. Cannot be undone with <code>change_revert</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-category_get"><th scope="row"><code>category_get</code></th><td>A category with its texts in every language and its public URL.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-category_create"><th scope="row"><code>category_create</code></th><td>Creates a category, active by default, under the chosen parent category (Home by default).</td><td><code>categories.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-category_update"><th scope="row"><code>category_update</code></th><td>Changes the given fields of a category; <code>id_parent</code> moves it with its subcategories.</td><td><code>categories.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
@@ -1385,15 +1390,15 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "1.5.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 194,
-  "always": 173,
+  "total_regular": 199,
+  "always": 178,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
-  "read_only": 89,
-  "write": 105,
-  "dry_run": 37,
-  "recorded_in_history": 77
+  "read_only": 90,
+  "write": 109,
+  "dry_run": 40,
+  "recorded_in_history": 81
  },
  "fields": {
   "rights": "Every right the caller needs (all of them). An empty list: no right of its own.",
@@ -1627,6 +1632,86 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "destructive": true,
    "idempotent": false,
    "dry_run": false,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "combinations_list",
+   "title": "Combinations: list",
+   "description": "Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, cost price, minimal quantity, low stock, availability date, default, stock and images.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "combinations_generate",
+   "title": "Combinations: generate",
+   "description": "Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "combination_update",
+   "title": "Combinations: edit one",
+   "description": "Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, cost price, minimal quantity, low stock, availability date, default combination, images.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "combinations_bulk_update",
+   "title": "Combinations: edit several",
+   "description": "Sets the same impacts, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "combinations_delete",
+   "title": "Combinations: delete",
+   "description": "Deletes combinations of a product with their stock; the product becomes standard when none is left. Cannot be undone with change_revert.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.update"
+   ],
+   "read_only": false,
+   "destructive": true,
+   "idempotent": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },

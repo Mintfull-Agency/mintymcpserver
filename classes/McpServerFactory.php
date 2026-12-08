@@ -208,6 +208,7 @@ final class McpServerFactory
 
         // [providers:catalog-structure] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\AttributeTools::create($db, $logger));
+        $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CombinationTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\FeatureTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CompanyTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\TaxTools::create($db, $logger));

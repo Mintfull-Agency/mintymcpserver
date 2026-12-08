@@ -1,0 +1,862 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tool;
+
+use Mintfull\MintyMcpServer\CatalogStructure\ShopLinks;
+use Mintfull\MintyMcpServer\CatalogStructure\ShopScope;
+use Mintfull\MintyMcpServer\Combination\CombinationGateway;
+use Mintfull\MintyMcpServer\Combination\CombinationPlanner;
+use Mintfull\MintyMcpServer\Combination\CombinationRepository;
+use Mintfull\MintyMcpServer\Combination\GenerationFailed;
+use Mintfull\MintyMcpServer\Exception\ConflictException;
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\LanguageResolver;
+use Mintfull\MintyMcpServer\Support\Money;
+
+/**
+ * Combinations of a product (the variants made of attribute values: size, colour...), as the
+ * Combinations tab of the product page: list, generate from attribute values, edit one or
+ * several, delete.
+ *
+ * Multistore, as the back office in a single shop context: the values of a combination (impacts,
+ * minimal quantity, default...) are those of the shop of the token; its reference, barcodes and
+ * images are shared by every shop it is on (all_shops), and so is the product type.
+ */
+final class CombinationTools implements ToolProviderInterface
+{
+    /** Combinations a bulk edit or a delete takes at most (each one is a recorded object of the history). */
+    public const MAX_BATCH = 200;
+
+    private const TYPE_COMBINATIONS = 'combinations';
+    private const TYPE_STANDARD = 'standard';
+    private const SAMPLE = 20;
+    private const LABEL = 'combination';
+    private const LIST_HINT = 'List the combinations of the product with combinations_list.';
+
+    /**
+     * Arguments shared by every shop of a combination => [Combination property, max length].
+     * The lengths are those of Combination::$definition on PrestaShop 8.1 to 9.2.
+     */
+    private const SHARED_FIELDS = [
+        'reference' => ['reference', 64],
+        'ean13' => ['ean13', 13],
+        'upc' => ['upc', 12],
+        'mpn' => ['mpn', 40],
+        'isbn' => ['isbn', 32],
+    ];
+
+    /**
+     * Arguments of the shop of the token => [Combination property, type, min, max].
+     */
+    private const SHOP_FIELDS = [
+        'price_impact_tax_excl' => ['price', 'float', -1e9, 1e9],
+        'weight_impact' => ['weight', 'float', -1e6, 1e6],
+        'wholesale_price' => ['wholesale_price', 'float', 0, 1e9],
+        'unit_price_impact' => ['unit_price_impact', 'float', -1e9, 1e9],
+        'minimal_quantity' => ['minimal_quantity', 'int', 1, 1000000],
+        'low_stock_threshold' => ['low_stock_threshold', 'int', 0, 1000000],
+        'low_stock_alert' => ['low_stock_alert', 'bool', 0, 0],
+        'available_date' => ['available_date', 'date', 0, 0],
+    ];
+
+    public function __construct(
+        private readonly CombinationRepository $combinations,
+        private readonly CombinationGateway $gateway,
+        private readonly ShopScope $scope,
+        private readonly LanguageResolver $languages,
+        private readonly ModuleLogger $logger,
+    ) {
+    }
+
+    public static function create(\Db $db, ModuleLogger $logger): self
+    {
+        return new self(new CombinationRepository($db), new CombinationGateway(), new ShopScope(new ShopLinks($db)), new LanguageResolver(), $logger);
+    }
+
+    public function getTools(): array
+    {
+        $productId = Schema::id('Product id (see products_search).');
+        $dryRun = Schema::boolean('true (default): report what would change, write nothing.');
+
+        return [
+            new ToolDefinition(
+                'combinations_list',
+                'Combinations: list',
+                'Combinations of a product on this shop, as the Combinations tab of the product page: attribute values, reference, '
+                . 'EAN-13, UPC, MPN, ISBN, impacts on the price (tax excluded), weight and unit price, cost price, minimal quantity, '
+                . 'low stock level and alert, availability date, default combination, available quantity and the ids of the images each one shows '
+                . '(product_image_ids lists the images of the product that can be linked).',
+                [
+                    'product_id' => $productId,
+                    'combination_ids' => Schema::idList('Only these combinations.'),
+                    'language' => Schema::language(),
+                ] + Schema::pagination(50, self::MAX_BATCH),
+                ['product_id'],
+                Capability::PRODUCTS_READ,
+                fn (Args $args, AuthContext $ctx): array => $this->listCombinations($args, $ctx)
+            ),
+            new ToolDefinition(
+                'combinations_generate',
+                'Combinations: generate',
+                'Generate the combinations of a product from attribute values, as the back-office generator: one combination per mix of one value of each '
+                . 'group given (3 sizes and 2 colours make 6), the combinations the product already has are skipped. A standard product becomes a '
+                . 'product with combinations; packs and virtual products are refused, and so is a standard product that still holds stock (set it to 0 '
+                . 'with stock_set_quantity first: the stock then goes per combination). New combinations start with no impact and no stock, on this shop; '
+                . 'the first one becomes the default when the product has none. ' . sprintf('At most %d new combinations per call. ', CombinationPlanner::MAX_NEW)
+                . 'Always run it first with dry_run true (the default), show the user the combinations it will create, and wait for their go. '
+                . 'change_revert deletes them again and puts the product type back.',
+                [
+                    'product_id' => $productId,
+                    'attribute_value_ids' => Schema::idList('Attribute values to combine, of one or several groups (see attribute_groups_list and attribute_group_get).'),
+                    'dry_run' => $dryRun,
+                    'language' => Schema::language(),
+                ],
+                ['product_id', 'attribute_value_ids'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->generate($args, $ctx),
+                readOnly: false
+            ),
+            new ToolDefinition(
+                'combination_update',
+                'Combinations: edit one',
+                'Edit one combination: reference and barcodes, impacts on the price (tax excluded), weight and unit price, cost price, minimal '
+                . 'quantity, low stock level and alert, availability date, default combination, images. Only the fields given change. The impacts and '
+                . 'quantities are those of this shop; the reference, barcodes and images are shared by every shop the combination is on: a change of '
+                . 'them on a combination other shops also have is refused unless all_shops is true (tell the user which shops first). Stock is set with '
+                . 'stock_set_quantity. change_revert puts the former values back.',
+                [
+                    'combination_id' => Schema::id('Combination id (see combinations_list).'),
+                    'reference' => Schema::string('Reference (SKU), 64 characters at most. "" clears it.'),
+                    'ean13' => Schema::string('EAN-13 barcode, 13 digits at most. "" clears it.'),
+                    'upc' => Schema::string('UPC barcode, 12 digits at most. "" clears it.'),
+                    'mpn' => Schema::string('Manufacturer part number, 40 characters at most. "" clears it.'),
+                    'isbn' => Schema::string('ISBN, 32 characters at most. "" clears it.'),
+                ] + $this->shopFieldProperties() + [
+                    'default' => Schema::boolean('true: make it the default combination of the product on this shop (the one shown first).'),
+                    'image_ids' => Schema::idList('Images of the product this combination shows (see combinations_list product_image_ids). Replaces the list; [] shows the images of the product again.'),
+                    'all_shops' => Schema::boolean('Allow the change of the reference, barcodes or images of a combination other shops also have.'),
+                ],
+                ['combination_id'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->updateOne($args, $ctx),
+                readOnly: false
+            ),
+            new ToolDefinition(
+                'combinations_bulk_update',
+                'Combinations: edit several',
+                'Set the same values on several combinations of a product on this shop: the combinations given, or those holding every attribute value '
+                . 'given (all "Red" combinations), or all of them. Same fields as combination_update except the reference, barcodes, default and images. '
+                . sprintf('At most %d combinations per call. ', self::MAX_BATCH)
+                . 'Always run it first with dry_run true (the default), show the user the current and new values, and wait for their go. '
+                . 'change_revert puts the former values back.',
+                [
+                    'product_id' => $productId,
+                    'combination_ids' => Schema::idList('These combinations.'),
+                    'attribute_value_ids' => Schema::idList('The combinations holding every one of these attribute values.'),
+                ] + $this->shopFieldProperties() + ['dry_run' => $dryRun, 'language' => Schema::language()],
+                ['product_id'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->updateSeveral($args, $ctx),
+                readOnly: false
+            ),
+            new ToolDefinition(
+                'combinations_delete',
+                'Combinations: delete',
+                'Delete combinations of a product: the ones given, or all of them. Their stock, specific prices and supplier references go with them, '
+                . 'carts lose them and packs holding them lose them. When the default combination goes, the first one left becomes the default; '
+                . 'when none is left in any shop, the product becomes a standard product. Always run it first with dry_run true (the default), tell the '
+                . 'user what goes (stock, packs) and wait for their go. Cannot be undone. A combination other shops also have is deleted there too: '
+                . 'refused unless all_shops is true.',
+                [
+                    'product_id' => $productId,
+                    'combination_ids' => Schema::idList('Combinations to delete.'),
+                    'all' => Schema::boolean('Delete every combination of the product on this shop.'),
+                    'all_shops' => Schema::boolean('Allow the deletion of combinations other shops also have (they are deleted there too).'),
+                    'dry_run' => $dryRun,
+                    'language' => Schema::language(),
+                ],
+                ['product_id'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->delete($args, $ctx),
+                readOnly: false,
+                destructive: true,
+                idempotent: false
+            ),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function listCombinations(Args $args, AuthContext $ctx): array
+    {
+        $idLang = $this->idLang($args, $ctx);
+        $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
+        $only = $args->intList('combination_ids', self::MAX_BATCH);
+        $limit = $args->limit(50, self::MAX_BATCH);
+        $offset = $args->offset();
+        $rows = $this->combinations->combinations($product['id_product'], $ctx->idShop, $idLang, $limit, $offset, $only);
+
+        return [
+            'product' => $this->describeProduct($product),
+            'combinations' => array_map(fn (array $row): array => $this->present($row, $product), $rows),
+            'total' => null === $only ? $this->combinations->countOnShop($product['id_product'], $ctx->idShop) : count($rows),
+            'limit' => $limit,
+            'offset' => $offset,
+            'product_image_ids' => $this->combinations->productImages($product['id_product'], $ctx->idShop),
+            'language' => $this->languages->isoCode($idLang, $ctx->idShop),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function generate(Args $args, AuthContext $ctx): array
+    {
+        $idLang = $this->idLang($args, $ctx);
+        $dryRun = (bool) $args->bool('dry_run', true);
+        $valueIds = (array) $args->intList('attribute_value_ids', CombinationPlanner::MAX_NEW);
+        if ([] === $valueIds) {
+            throw new InvalidArgumentsException('Argument "attribute_value_ids" is required: give at least one attribute value.', 'Find the values with attribute_group_get.');
+        }
+        $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
+        $idProduct = $product['id_product'];
+        $this->assertCanHaveCombinations($product);
+
+        $values = $this->combinations->attributeValues($valueIds, $ctx->idShop, $idLang);
+        $unknown = array_values(array_diff($valueIds, array_keys($values)));
+        if ([] !== $unknown) {
+            throw new InvalidArgumentsException(sprintf('No attribute value %s.', self::ids($unknown)), 'Find the values with attribute_group_get. Nothing was created.');
+        }
+        $offShop = array_keys(array_filter($values, static fn (array $value): bool => !$value['on_shop']));
+        if ([] !== $offShop) {
+            throw new InvalidArgumentsException(
+                sprintf('The attribute value %s (or its group) is not on this shop.', self::ids($offShop)),
+                'Use values of this shop (attribute_groups_list), or add them to this shop in the back office. Nothing was created.'
+            );
+        }
+
+        $groups = CombinationPlanner::byGroup($values);
+        $existing = $this->combinations->existingCombinations($idProduct);
+        $plan = CombinationPlanner::plan($groups, $existing, $ctx->idShop);
+        // A product typed otherwise that already has combinations (data written outside the back
+        // office) gets its type fixed; its stock is then already the sum of its combinations.
+        $typeChange = self::TYPE_COMBINATIONS !== $product['product_type'];
+        if ($typeChange && [] !== $plan['create']) {
+            // The type is global: as for the other shared fields of a product, every shop of it must be managed.
+            ShopAuthority::assertManagesAll($this->combinations->productShops($idProduct), $ctx->employee, 'product');
+            $stock = [] === $existing ? $this->combinations->productLevelStock($idProduct) : [];
+            if ([] !== $stock) {
+                throw new ConflictException(
+                    sprintf('Product #%d still holds %d in stock: once it has combinations, its stock is the sum of theirs.', $idProduct, array_sum(array_column($stock, 'quantity'))),
+                    'Ask the user, then set its stock to 0 with stock_set_quantity (product_id only), generate the combinations, and give them their stock with stock_set_quantity and combination_id. Nothing was created.'
+                );
+            }
+        }
+        $defaultBefore = $this->combinations->defaultCombination($idProduct, $ctx->idShop);
+
+        $report = [
+            'product' => $this->describeProduct($product),
+            'product_type_after' => [] === $plan['create'] ? $product['product_type'] : self::TYPE_COMBINATIONS,
+            'groups' => $this->describeGroups($groups, $values),
+            'to_create_count' => count($plan['create']),
+            'to_create' => array_map(fn (array $ids): array => [
+                'attribute_value_ids' => $ids,
+                'name' => $this->nameOf($ids, $values),
+            ], $plan['create']),
+            'already_there_count' => count($plan['existing']),
+            'already_there_ids' => array_slice($plan['existing'], 0, self::SAMPLE),
+            'dry_run' => $dryRun,
+        ];
+        $warning = $this->groupsWarning($idProduct, $existing, $groups);
+        if (null !== $warning) {
+            $report['warning'] = $warning;
+        }
+        if ([] !== $plan['other_shops_only']) {
+            $report['on_other_shops_only_ids'] = array_slice($plan['other_shops_only'], 0, self::SAMPLE);
+            $report['note'] = 'Some of these combinations exist on other shops only: they are not created again nor added to this shop. Add them to this shop in the back office.';
+        }
+        if ($dryRun || [] === $plan['create']) {
+            return $report + ($dryRun ? [] : ['created' => []]);
+        }
+
+        if ($typeChange) {
+            $this->gateway->setProductType($idProduct, $ctx->idShop, self::TYPE_COMBINATIONS);
+        }
+        try {
+            $created = $this->gateway->generate($idProduct, $plan['create'], [$ctx->idShop]);
+        } catch (\Throwable $e) {
+            $partial = $e instanceof GenerationFailed ? $e->created : [];
+            if (0 === $defaultBefore && [] !== $partial) {
+                // The combinations created before the error get a default, as after a full run.
+                $this->gateway->setDefault($idProduct, $partial[0], $ctx->idShop, $product['id_shop_default']);
+            }
+            if ($typeChange && [] === $this->combinations->existingCombinations($idProduct)) {
+                // Nothing was created: the product keeps its type.
+                $this->gateway->setProductType($idProduct, $ctx->idShop, $product['product_type'] ?: self::TYPE_STANDARD);
+            }
+            throw $e;
+        }
+        if (0 === $defaultBefore && [] !== $created) {
+            $this->gateway->setDefault($idProduct, $created[0], $ctx->idShop, $product['id_shop_default']);
+        }
+        $this->log(sprintf('%d combinations generated for product %d', count($created), $idProduct), $ctx, $idProduct);
+
+        $names = array_column($report['to_create'], 'name');
+
+        return $report + [
+            'created' => array_map(static fn (int $id, int $i): array => ['combination_id' => $id, 'name' => $names[$i] ?? ''], $created, array_keys($created)),
+            'default_combination_id' => $this->combinations->defaultCombination($idProduct, $ctx->idShop),
+            'next' => 'Set their prices, references and stock with combination_update, combinations_bulk_update and stock_set_quantity.',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function updateOne(Args $args, AuthContext $ctx): array
+    {
+        $idCombination = $args->requireInt('combination_id', 1);
+        [$shared, $sharedNames] = $this->sharedFields($args);
+        [$fields, $names] = $this->shopFields($args);
+        $makeDefault = $args->bool('default');
+        if (false === $makeDefault) {
+            throw new InvalidArgumentsException(
+                'Argument "default" only takes true: a product with combinations always has a default one.',
+                'Make another combination the default one instead.'
+            );
+        }
+        $images = $args->intList('image_ids', 100);
+        if (null !== $images) {
+            $images = array_values(array_unique($images));
+            sort($images);
+        }
+        if ([] === $shared && [] === $fields && null === $makeDefault && null === $images) {
+            throw new InvalidArgumentsException('Nothing to change: give at least one field of the combination.');
+        }
+
+        $idProduct = $this->combinations->productOf($idCombination);
+        if (0 === $idProduct) {
+            throw new NotFoundException(sprintf('No combination #%d.', $idCombination), self::LIST_HINT);
+        }
+        $product = $this->loadProduct($idProduct, $ctx, $ctx->idLang);
+        $before = $this->loadCombinations($idProduct, [$idCombination], $ctx)[0];
+        $imagesBefore = array_map('intval', (array) $before['image_ids']);
+        sort($imagesBefore);
+        $imagesChange = null !== $images && $images !== $imagesBefore;
+        if (null !== $images) {
+            $unknown = array_values(array_diff($images, $this->combinations->productImages($idProduct, $ctx->idShop)));
+            if ([] !== $unknown) {
+                throw new InvalidArgumentsException(
+                    sprintf('Image %s is not an image of product #%d on this shop.', self::ids($unknown), $idProduct),
+                    'Use the ids of product_image_ids in combinations_list. Nothing was changed.'
+                );
+            }
+        }
+        $others = [];
+        if ([] !== $shared || $imagesChange) {
+            $others = $this->scope->guardShared(
+                'product_attribute',
+                $idCombination,
+                $ctx,
+                (bool) $args->bool('all_shops', false),
+                self::LABEL,
+                'changing its reference, barcodes or images'
+            );
+        }
+
+        $this->gateway->assertValid($idCombination, $ctx->idShop, $shared + $fields, $sharedNames + $names);
+        if (true === $makeDefault) {
+            // First, so that the history holds the former default before this one: an undo goes
+            // in reverse order and must clear this one before it gives the former one its flag back
+            // (one default per product in the tables).
+            $this->gateway->setDefault($idProduct, $idCombination, $ctx->idShop, $product['id_shop_default']);
+        }
+        $this->gateway->update($idCombination, $ctx->idShop, $shared + $fields, $sharedNames + $names);
+        if (null !== $images && $imagesChange) {
+            $this->gateway->setImages($idProduct, $idCombination, $images);
+        }
+        $this->log(sprintf('Combination %d of product %d updated', $idCombination, $idProduct), $ctx, $idProduct);
+
+        return [
+            'updated' => true,
+            'previous' => $this->present($before, $product),
+            'combination' => $this->present($this->loadCombinations($idProduct, [$idCombination], $ctx)[0], $product),
+            'other_shops' => $this->scope->describe($others),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function updateSeveral(Args $args, AuthContext $ctx): array
+    {
+        $idLang = $this->idLang($args, $ctx);
+        $dryRun = (bool) $args->bool('dry_run', true);
+        [$fields, $names] = $this->shopFields($args);
+        if ([] === $fields) {
+            throw new InvalidArgumentsException('Nothing to change: give at least one value to set (price_impact_tax_excl, weight_impact...).');
+        }
+        $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
+        $ids = $this->targets($args, $product['id_product'], $ctx);
+
+        $rows = $this->combinations->combinations($product['id_product'], $ctx->idShop, $idLang, self::MAX_BATCH, 0, $ids);
+        $changes = [];
+        foreach ($rows as $row) {
+            $current = $this->present($row, $product);
+            $diff = [];
+            foreach ($fields as $property => $value) {
+                $argument = $names[$property];
+                $now = $current[$argument] ?? null;
+                $new = self::presentValue($argument, $value);
+                if ($now !== $new) {
+                    $diff[$argument] = ['now' => $now, 'new' => $new];
+                }
+            }
+            if ([] !== $diff) {
+                $changes[] = ['combination_id' => $row['id_product_attribute'], 'name' => $current['name'], 'changes' => $diff, 'fields' => $fields];
+            }
+        }
+
+        if ([] !== $rows) {
+            // The core rules, on the dry run too: a value it refuses is reported before the go.
+            $this->gateway->assertValid($rows[0]['id_product_attribute'], $ctx->idShop, $fields, $names);
+        }
+        $report = [
+            'product' => $this->describeProduct($product),
+            'matched' => count($rows),
+            'to_change' => count($changes),
+            'combinations' => array_map(static fn (array $change): array => array_diff_key($change, ['fields' => true]), $changes),
+            'dry_run' => $dryRun,
+        ];
+        if ($dryRun) {
+            return $report;
+        }
+        foreach ($changes as $change) {
+            $this->gateway->update($change['combination_id'], $ctx->idShop, $fields, $names);
+        }
+        $this->log(sprintf('%d combinations of product %d updated', count($changes), $product['id_product']), $ctx, $product['id_product']);
+
+        return $report + ['updated' => count($changes)];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function delete(Args $args, AuthContext $ctx): array
+    {
+        $idLang = $this->idLang($args, $ctx);
+        $dryRun = (bool) $args->bool('dry_run', true);
+        $allShops = (bool) $args->bool('all_shops', false);
+        $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
+        $idProduct = $product['id_product'];
+        $ids = $args->intList('combination_ids', self::MAX_BATCH);
+        $all = (bool) $args->bool('all', false);
+        if ((null === $ids || [] === $ids) === !$all) {
+            throw new InvalidArgumentsException('Give either combination_ids or all true.', 'Nothing was deleted.');
+        }
+        if ($all) {
+            $ids = $this->combinations->combinationIdsOnShop($idProduct, $ctx->idShop);
+            if (count($ids) > self::MAX_BATCH) {
+                throw new InvalidArgumentsException(
+                    sprintf('Product #%d has %d combinations on this shop: at most %d are deleted in one call.', $idProduct, count($ids), self::MAX_BATCH),
+                    'Delete them in several calls with combination_ids. Nothing was deleted.'
+                );
+            }
+        }
+        $rows = $this->loadCombinations($idProduct, (array) $ids, $ctx, $idLang);
+
+        $shopsOf = [];
+        $others = [];
+        foreach ($rows as $row) {
+            $id = $row['id_product_attribute'];
+            $shopsOf[$id] = $this->combinations->combinationShops($id);
+            $others = array_merge($others, array_diff($shopsOf[$id], [$ctx->idShop]));
+        }
+        $others = array_values(array_unique($others));
+        sort($others);
+        ShopAuthority::assertManagesAll(array_merge([$ctx->idShop], $others), $ctx->employee, self::LABEL);
+        if ([] !== $others && !$allShops) {
+            throw new ConflictException(
+                sprintf('Some of these combinations are also on %s: deleting them deletes them there too. Tell the user, then call again with all_shops true if they agree.', $this->shopNames($others)),
+                'Name the shops to the user and wait for their go before calling again with all_shops true.'
+            );
+        }
+
+        $existing = $this->combinations->existingCombinations($idProduct);
+        $left = array_diff_key($existing, array_flip(array_column($rows, 'id_product_attribute')));
+        $leftOnShop = array_filter($left, static fn (array $combination): bool => in_array($ctx->idShop, $combination['shops'], true));
+        $toStandard = [] === $left && self::TYPE_COMBINATIONS === $product['product_type'];
+        if ($toStandard) {
+            // The type is global: as for generate, every shop of the product must be managed.
+            ShopAuthority::assertManagesAll($this->combinations->productShops($idProduct), $ctx->employee, 'product');
+        }
+        // Shops the combinations go from, and their default combination before.
+        $touched = [$ctx->idShop];
+        foreach ($rows as $row) {
+            $touched = array_merge($touched, $allShops ? $shopsOf[$row['id_product_attribute']] : []);
+        }
+        $touched = array_values(array_unique($touched));
+        sort($touched);
+
+        $report = [
+            'product' => $this->describeProduct($product),
+            'to_delete_count' => count($rows),
+            'to_delete' => array_map(fn (array $row): array => [
+                'combination_id' => $row['id_product_attribute'],
+                'name' => $this->present($row, $product)['name'],
+                'reference' => $row['reference'],
+                'quantity' => $row['quantity'],
+                'default' => $row['default'],
+            ], $rows),
+            'stock_lost' => array_sum(array_column($rows, 'quantity')),
+            'packs_losing_them' => $this->combinations->packsHolding($idProduct, array_column($rows, 'id_product_attribute')),
+            'other_shops' => $this->scope->describe($others),
+            'combinations_left_on_this_shop' => count($leftOnShop),
+            'product_type_after' => $toStandard ? self::TYPE_STANDARD : $product['product_type'],
+            'undoable' => false,
+            'dry_run' => $dryRun,
+        ];
+        if ($dryRun) {
+            return $report;
+        }
+
+        $defaultsBefore = [];
+        foreach ($touched as $idShop) {
+            $defaultsBefore[$idShop] = $this->combinations->defaultCombination($idProduct, $idShop);
+        }
+        $deleted = array_column($rows, 'id_product_attribute');
+        foreach ($rows as $row) {
+            $id = $row['id_product_attribute'];
+            $this->gateway->delete($id, $allShops ? $shopsOf[$id] : [$ctx->idShop], $shopsOf[$id], $ctx->idShop);
+        }
+        foreach ($touched as $idShop) {
+            $leftThere = array_keys(array_filter($left, static fn (array $combination): bool => in_array($idShop, $combination['shops'], true)));
+            if (in_array($defaultsBefore[$idShop], $deleted, true) && [] !== $leftThere && 0 === $this->combinations->defaultCombination($idProduct, $idShop)) {
+                // As the core CombinationDeleter: the first combination left becomes the default one.
+                $this->gateway->setDefault($idProduct, (int) min($leftThere), $idShop, $product['id_shop_default']);
+            }
+        }
+        // Also when no default changed: the cache of a shop may still point to a deleted combination.
+        $this->gateway->syncDefaultCache($idProduct, $product['id_shop_default']);
+        if ($toStandard && [] === $this->combinations->existingCombinations($idProduct)) {
+            $this->gateway->setProductType($idProduct, $ctx->idShop, self::TYPE_STANDARD);
+        }
+        $this->log(sprintf('%d combinations of product %d deleted', count($rows), $idProduct), $ctx, $idProduct);
+
+        return $report + [
+            'deleted' => count($rows),
+            'default_combination_id' => $this->combinations->defaultCombination($idProduct, $ctx->idShop),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function shopFieldProperties(): array
+    {
+        return [
+            'price_impact_tax_excl' => Schema::number('Impact on the price, tax excluded (negative lowers it).', -1e9, 1e9),
+            'weight_impact' => Schema::number('Impact on the weight, in the shop weight unit.', -1e6, 1e6),
+            'wholesale_price' => Schema::number('Cost price, tax excluded (0 = the one of the product).', 0, 1e9),
+            'unit_price_impact' => Schema::number('Impact on the unit price (price per kg, per litre...), tax excluded.', -1e9, 1e9),
+            'minimal_quantity' => Schema::integer('Minimum quantity per order.', 1, 1000000),
+            'low_stock_threshold' => Schema::integer('Low stock level.', 0, 1000000),
+            'low_stock_alert' => Schema::boolean('Send the low stock e-mail alert when the level is reached.'),
+            'available_date' => Schema::string('Availability date when out of stock, YYYY-MM-DD; "" clears it.'),
+        ];
+    }
+
+    /**
+     * Reference and barcodes given.
+     *
+     * @return array{array<string, string>, array<string, string>} Combination property => value, property => argument
+     */
+    private function sharedFields(Args $args): array
+    {
+        $fields = [];
+        $names = [];
+        foreach (self::SHARED_FIELDS as $argument => [$property, $maxLength]) {
+            if ($args->has($argument)) {
+                $fields[$property] = (string) $args->trimmedString($argument, null, $maxLength);
+                $names[$property] = $argument;
+            }
+        }
+
+        return [$fields, $names];
+    }
+
+    /**
+     * Values of the shop given.
+     *
+     * @return array{array<string, mixed>, array<string, string>} Combination property => value, property => argument
+     */
+    private function shopFields(Args $args): array
+    {
+        $fields = [];
+        $names = [];
+        foreach (self::SHOP_FIELDS as $argument => [$property, $type, $min, $max]) {
+            if (!$args->has($argument)) {
+                continue;
+            }
+            $fields[$property] = match ($type) {
+                'float' => (float) $args->float($argument, null, (float) $min, (float) $max),
+                'int' => (int) $args->int($argument, null, (int) $min, (int) $max),
+                'bool' => (bool) $args->bool($argument),
+                default => self::availableDate($args, $argument),
+            };
+            $names[$property] = $argument;
+        }
+
+        return [$fields, $names];
+    }
+
+    private static function availableDate(Args $args, string $argument): string
+    {
+        $value = trim((string) $args->string($argument, null, 10));
+
+        return '' === $value ? '0000-00-00' : (string) $args->date($argument);
+    }
+
+    /**
+     * Combinations a bulk edit takes: given, holding values, or all of them on this shop.
+     *
+     * @return list<int>
+     */
+    private function targets(Args $args, int $idProduct, AuthContext $ctx): array
+    {
+        $ids = $args->intList('combination_ids', self::MAX_BATCH);
+        $values = $args->intList('attribute_value_ids', 20);
+        if (null !== $ids && null !== $values) {
+            throw new InvalidArgumentsException('Give combination_ids or attribute_value_ids, not both.');
+        }
+        if (null !== $ids) {
+            return array_column($this->loadCombinations($idProduct, $ids, $ctx), 'id_product_attribute');
+        }
+        $targets = null === $values
+            ? $this->combinations->combinationIdsOnShop($idProduct, $ctx->idShop)
+            : $this->combinations->combinationsWithValues($idProduct, $ctx->idShop, $values);
+        if ([] === $targets) {
+            throw new NotFoundException(
+                null === $values ? sprintf('Product #%d has no combination on this shop.', $idProduct) : sprintf('No combination of product #%d holds all of the values %s.', $idProduct, self::ids($values)),
+                self::LIST_HINT
+            );
+        }
+        if (count($targets) > self::MAX_BATCH) {
+            throw new InvalidArgumentsException(
+                sprintf('%d combinations match: at most %d are changed in one call.', count($targets), self::MAX_BATCH),
+                'Narrow the selection with attribute_value_ids or combination_ids. Nothing was changed.'
+            );
+        }
+
+        return $targets;
+    }
+
+    /**
+     * The combinations, each one checked to belong to the product and to be on the shop.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function loadCombinations(int $idProduct, array $ids, AuthContext $ctx, ?int $idLang = null): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $rows = $this->combinations->combinations($idProduct, $ctx->idShop, $idLang ?? $ctx->idLang, self::MAX_BATCH, 0, $ids);
+        $missing = array_values(array_diff($ids, array_column($rows, 'id_product_attribute')));
+        if ([] !== $missing) {
+            throw new NotFoundException(sprintf('No combination %s of product #%d on this shop.', self::ids($missing), $idProduct), self::LIST_HINT);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, price: float, name: string}
+     */
+    private function loadProduct(int $idProduct, AuthContext $ctx, int $idLang): array
+    {
+        return $this->combinations->product($idProduct, $ctx->idShop, $idLang)
+            ?? throw new NotFoundException(sprintf('Product #%d does not exist in this shop.', $idProduct), 'Find the product with products_search.');
+    }
+
+    /**
+     * @param array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool} $product
+     */
+    private function assertCanHaveCombinations(array $product): void
+    {
+        $type = match (true) {
+            'pack' === $product['product_type'] || $product['cache_is_pack'] || $this->combinations->isPack($product['id_product']) => 'pack',
+            'virtual' === $product['product_type'] || $product['is_virtual'] => 'virtual',
+            default => null,
+        };
+        if (null !== $type) {
+            throw new InvalidArgumentsException(
+                sprintf('Product #%d is a %s product: it cannot have combinations.', $product['id_product'], $type),
+                'Only standard products and products with combinations take combinations. Change its type in the back office first if the user wants to. Nothing was created.'
+            );
+        }
+    }
+
+    /**
+     * @param array{id_product: int, product_type: string, price: float, name: string} $product
+     *
+     * @return array<string, mixed>
+     */
+    private function describeProduct(array $product): array
+    {
+        return [
+            'id_product' => $product['id_product'],
+            'name' => $product['name'],
+            'product_type' => '' === $product['product_type'] ? self::TYPE_STANDARD : $product['product_type'],
+            'price_tax_excl' => Money::round($product['price']),
+        ];
+    }
+
+    /**
+     * As the back office, values of some groups only make combinations of those groups: told
+     * when they differ from the groups the combinations of the product already use.
+     *
+     * @param array<int, array{attribute_ids: list<int>, shops: list<int>}> $existing
+     * @param array<int, list<int>> $groups
+     */
+    private function groupsWarning(int $idProduct, array $existing, array $groups): ?string
+    {
+        if ([] === $existing) {
+            return null;
+        }
+        $used = $this->combinations->combinationGroups($idProduct);
+        $chosen = array_map('intval', array_keys($groups));
+        sort($chosen);
+        if ($used === $chosen) {
+            return null;
+        }
+
+        return sprintf(
+            'The combinations of this product use the attribute groups %s, these values the groups %s: the new combinations will not have '
+            . 'the same attributes as the others (one value of each group given only). Add a value of each missing group if that is not intended.',
+            self::ids($used),
+            self::ids($chosen)
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $row as CombinationRepository::combinations() gives it
+     * @param array{price: float} $product
+     *
+     * @return array<string, mixed>
+     */
+    private function present(array $row, array $product): array
+    {
+        $attributes = is_array($row['attributes'] ?? null) ? $row['attributes'] : [];
+
+        return [
+            'combination_id' => $row['id_product_attribute'],
+            'name' => implode(', ', array_map(static fn (array $value): string => $value['group'] . ': ' . $value['value'], $attributes)),
+            'attributes' => array_map(static fn (array $value): array => [
+                'attribute_group_id' => $value['id_attribute_group'],
+                'group' => $value['group'],
+                'attribute_value_id' => $value['id_attribute'],
+                'value' => $value['value'],
+            ], $attributes),
+            'reference' => $row['reference'],
+            'ean13' => $row['ean13'],
+            'upc' => $row['upc'],
+            'mpn' => $row['mpn'],
+            'isbn' => $row['isbn'],
+            'price_impact_tax_excl' => Money::round($row['price_impact']),
+            'price_tax_excl' => Money::round($product['price'] + (float) $row['price_impact']),
+            'weight_impact' => (float) $row['weight_impact'],
+            'wholesale_price' => Money::round($row['wholesale_price']),
+            'unit_price_impact' => Money::round($row['unit_price_impact']),
+            'minimal_quantity' => $row['minimal_quantity'],
+            'low_stock_threshold' => $row['low_stock_threshold'],
+            'low_stock_alert' => $row['low_stock_alert'],
+            'available_date' => $row['available_date'],
+            'default' => $row['default'],
+            'quantity' => $row['quantity'],
+            'image_ids' => $row['image_ids'],
+        ];
+    }
+
+    /**
+     * A value to set, as present() shows it, to compare with the current one.
+     */
+    private static function presentValue(string $argument, mixed $value): mixed
+    {
+        return match ($argument) {
+            'available_date' => '0000-00-00' === $value ? null : $value,
+            'weight_impact' => (float) $value,
+            'price_impact_tax_excl', 'wholesale_price', 'unit_price_impact' => Money::round($value),
+            default => $value,
+        };
+    }
+
+    /**
+     * @param array<int, list<int>> $groups
+     * @param array<int, array{name: string, group_name: string}> $values
+     *
+     * @return list<array{attribute_group_id: int, group: string, values: list<string>}>
+     */
+    private function describeGroups(array $groups, array $values): array
+    {
+        $described = [];
+        foreach ($groups as $idGroup => $ids) {
+            $first = $values[$ids[0]] ?? ['group_name' => ''];
+            $described[] = [
+                'attribute_group_id' => (int) $idGroup,
+                'group' => $first['group_name'],
+                'values' => array_map(static fn (int $id): string => $values[$id]['name'] ?? '#' . $id, $ids),
+            ];
+        }
+
+        return $described;
+    }
+
+    /**
+     * @param list<int> $ids
+     * @param array<int, array{name: string, group_name: string}> $values
+     */
+    private function nameOf(array $ids, array $values): string
+    {
+        return implode(', ', array_map(static fn (int $id): string => ($values[$id]['group_name'] ?? '') . ': ' . ($values[$id]['name'] ?? '#' . $id), $ids));
+    }
+
+    /**
+     * @param list<int> $shopIds
+     */
+    private function shopNames(array $shopIds): string
+    {
+        return implode(', ', array_map(static fn (array $shop): string => ('' === $shop['name'] ? '#' . $shop['id_shop'] : $shop['name']) . ' (' . $shop['id_shop'] . ')', $this->scope->describe($shopIds)));
+    }
+
+    /**
+     * @param list<int> $ids
+     */
+    private static function ids(array $ids): string
+    {
+        return implode(', ', array_map(static fn (int $id): string => '#' . $id, $ids));
+    }
+
+    private function idLang(Args $args, AuthContext $ctx): int
+    {
+        return $this->languages->resolveIdLang($args->string('language', null, 8), $ctx->idShop, $ctx->idLang);
+    }
+
+    private function log(string $message, AuthContext $ctx, int $idProduct): void
+    {
+        $this->logger->info($message, ['id_shop' => $ctx->idShop, 'id_employee' => (int) $ctx->employee->id, 'id_product' => $idProduct]);
+    }
+}

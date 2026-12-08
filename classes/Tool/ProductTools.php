@@ -124,8 +124,8 @@ final class ProductTools implements ToolProviderInterface
                 . 'change them with catalog_update_products), texts and tags in every language, '
                 . 'images, combinations (with their MPN, 100 at most) and public URL, and the suppliers of this shop with the reference each '
                 . 'one gives the product and the listed combinations (the default supplier first, 500 references at most: suppliers_truncated '
-                . 'is true when some were left out). product_update sets the MPN of the product itself; no tool writes the MPN of a '
-                . 'combination.',
+                . 'is true when some were left out). product_update sets the MPN of the product itself, combination_update that of a '
+                . 'combination (combinations_list gives every field of the combinations).',
                 ['id_product' => Schema::id('Product id.')] + $languageArg,
                 ['id_product'],
                 Capability::PRODUCTS_READ,
@@ -180,7 +180,7 @@ final class ProductTools implements ToolProviderInterface
             new ToolDefinition(
                 'product_create',
                 'Create a product',
-                'Creates a product without combinations: standard, or virtual (a service or download, without shipping) with product_type. '
+                'Creates a product without combinations (add them afterwards with combinations_generate): standard, or virtual (a service or download, without shipping) with product_type. '
                 . 'The product is created DISABLED unless active is true. '
                 . 'A plain string for a text field fills every language; use an object such as {"fr": "...", "en": "..."} for translations. '
                 . 'Prices are tax excluded. Without id_tax_rules_group, the most used tax rules group is applied (see tax_rules_groups_list). '

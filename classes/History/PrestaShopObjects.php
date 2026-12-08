@@ -270,7 +270,7 @@ final class PrestaShopObjects implements ShopObjects
         return $saved;
     }
 
-    // ---- Product links (categories, tags, related products, features, carriers) ----
+    // ---- Product links (categories, tags, related products, features, carriers, combination images) ----
 
     public function productLinks(int $idProduct, string $kind, int $idShop): ?array
     {
@@ -317,6 +317,17 @@ final class PrestaShopObjects implements ShopObjects
             case ProductLinks::CARRIERS:
                 // Per shop, through the references that still have a carrier, as the core reads them.
                 return ProductLinks::normalize($kind, ['ids' => $this->carriers->references($idShop, [$idProduct])[$idProduct] ?? []]);
+            case ProductLinks::COMBINATION_IMAGES:
+                $images = [];
+                foreach (self::rows($db->executeS(
+                    'SELECT pai.`id_product_attribute`, pai.`id_image` FROM `' . _DB_PREFIX_ . 'product_attribute_image` pai'
+                    . ' INNER JOIN `' . _DB_PREFIX_ . 'product_attribute` pa ON (pa.`id_product_attribute` = pai.`id_product_attribute`)'
+                    . ' WHERE pa.`id_product` = ' . $idProduct . ' AND pai.`id_image` > 0'
+                )) as $row) {
+                    $images[(int) $row['id_product_attribute']][] = (int) $row['id_image'];
+                }
+
+                return ProductLinks::normalize($kind, ['images' => $images]);
 
             default:
                 $values = [];
@@ -364,7 +375,9 @@ final class PrestaShopObjects implements ShopObjects
             ProductLinks::ACCESSORIES => (new CatalogRepository(\Db::getInstance()))->replaceAccessories($idProduct, $links['ids'], $idShop),
             ProductLinks::TAGS => $this->restoreTags($idProduct, $current, $links),
             ProductLinks::CARRIERS => $this->restoreCarriers($idProduct, $links, $idShop),
-            default => $this->restoreFeatures($idProduct, $current, $links),
+            ProductLinks::COMBINATION_IMAGES => $this->restoreCombinationImages($idProduct, $current, $links),
+            ProductLinks::FEATURES => $this->restoreFeatures($idProduct, $current, $links),
+            default => false,
         };
         if ($done) {
             $this->productSaved($idProduct, $kind);
@@ -384,6 +397,7 @@ final class PrestaShopObjects implements ShopObjects
             ProductLinks::CATEGORIES => ['category', 'id_category'],
             ProductLinks::ACCESSORIES => ['product', 'id_product'],
             ProductLinks::FEATURES => ['feature_value', 'id_feature_value'],
+            ProductLinks::COMBINATION_IMAGES => ['image', 'id_image'],
             default => [null, null],
         };
         if (null === $table || [] === $ids) {
@@ -516,6 +530,29 @@ final class PrestaShopObjects implements ShopObjects
             }
             // Throws when a row cannot be written: the reverter stops and logs it.
             $writer->set($idProduct, $idFeature, $ids);
+        }
+
+        return true;
+    }
+
+    /**
+     * As combination_update writes them: the images of a combination are replaced as a whole.
+     * Only the combinations of this product that still exist are written (a deleted combination
+     * has no image left to put back).
+     *
+     * @param array<string, mixed> $current normalized
+     * @param array<string, mixed> $links normalized
+     */
+    private function restoreCombinationImages(int $idProduct, array $current, array $links): bool
+    {
+        foreach (ProductLinks::combinationImageWrites($current, $links) as $idCombination => $images) {
+            $combination = new \Combination($idCombination);
+            if (!\Validate::isLoadedObject($combination) || (int) $combination->id_product !== $idProduct) {
+                continue;
+            }
+            if (!$combination->setImages($images)) {
+                return false;
+            }
         }
 
         return true;
