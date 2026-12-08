@@ -50,6 +50,8 @@ final class ChangeRecording
     ];
 
     /** Internal settings of this module: never changed, nor put back, by a tool. */
+    private const OWN_MODULE = 'mintymcpserver';
+
     private const IGNORED_KEY_PREFIX = 'MINTYMCPSERVER_';
     private const TRACKED_KEY_PREFIX = 'MINTYMCPSERVER_TRANSLATION_';
 
@@ -227,7 +229,11 @@ final class ChangeRecording
         $this->objects[$tracked['ref']] = $entry;
     }
 
-    public function configurationWillChange(string $key, bool $multilingual, ?int $idShopGroup, ?int $idShop): void
+    /**
+     * @param string|null $writtenBy technical name of the module whose code wrote the key
+     *                               (ConfigurationWriter), null when unknown or the core alone
+     */
+    public function configurationWillChange(string $key, bool $multilingual, ?int $idShopGroup, ?int $idShop, ?string $writtenBy = null): void
     {
         $upper = strtoupper($key);
         if ((str_starts_with($upper, self::IGNORED_KEY_PREFIX) && !str_starts_with($upper, self::TRACKED_KEY_PREFIX))
@@ -236,6 +242,12 @@ final class ChangeRecording
             return;
         }
         if (1 === preg_match(self::SECRET_KEYS, $key)) {
+            if (null !== $writtenBy && self::OWN_MODULE !== strtolower($writtenBy)) {
+                // Another module refreshing its own credential from a hook of the tool's write
+                // (ps_accounts renews its access token): its business, not the merchant's change,
+                // and an undo must leave the new token as it is. Neither kept nor a blocker.
+                return;
+            }
             // Never kept: an undo of the rest of the call would leave this value as it is now,
             // without saying so. The call is listed, not undone.
             $this->markIncomplete();

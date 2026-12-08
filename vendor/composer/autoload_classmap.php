@@ -116,6 +116,7 @@ return array(
     'Mintfull\\MintyMcpServer\\History\\ChangeSetPresenter' => $baseDir . '/classes/History/ChangeSetPresenter.php',
     'Mintfull\\MintyMcpServer\\History\\ChangeStore' => $baseDir . '/classes/History/ChangeStore.php',
     'Mintfull\\MintyMcpServer\\History\\ConfigurationValue' => $baseDir . '/classes/History/ConfigurationValue.php',
+    'Mintfull\\MintyMcpServer\\History\\ConfigurationWriter' => $baseDir . '/classes/History/ConfigurationWriter.php',
     'Mintfull\\MintyMcpServer\\History\\DeletedObjectRepository' => $baseDir . '/classes/History/DeletedObjectRepository.php',
     'Mintfull\\MintyMcpServer\\History\\DeletionPolicy' => $baseDir . '/classes/History/DeletionPolicy.php',
     'Mintfull\\MintyMcpServer\\History\\DeletionSnapshot' => $baseDir . '/classes/History/DeletionSnapshot.php',

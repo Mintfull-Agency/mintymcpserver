@@ -131,6 +131,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\History\\ChangeSetPresenter' => __DIR__ . '/../..' . '/classes/History/ChangeSetPresenter.php',
         'Mintfull\\MintyMcpServer\\History\\ChangeStore' => __DIR__ . '/../..' . '/classes/History/ChangeStore.php',
         'Mintfull\\MintyMcpServer\\History\\ConfigurationValue' => __DIR__ . '/../..' . '/classes/History/ConfigurationValue.php',
+        'Mintfull\\MintyMcpServer\\History\\ConfigurationWriter' => __DIR__ . '/../..' . '/classes/History/ConfigurationWriter.php',
         'Mintfull\\MintyMcpServer\\History\\DeletedObjectRepository' => __DIR__ . '/../..' . '/classes/History/DeletedObjectRepository.php',
         'Mintfull\\MintyMcpServer\\History\\DeletionPolicy' => __DIR__ . '/../..' . '/classes/History/DeletionPolicy.php',
         'Mintfull\\MintyMcpServer\\History\\DeletionSnapshot' => __DIR__ . '/../..' . '/classes/History/DeletionSnapshot.php',
