@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Order;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Support\PersonalDataMasker;
 
@@ -36,6 +37,7 @@ class MerchandiseReturnService
         private readonly MerchandiseReturnWriter $writer,
         private readonly OrderLocator $orders,
         private readonly OrderEditRepository $orderLines,
+        private readonly ModuleLogger $logger,
     ) {
     }
 
@@ -181,14 +183,35 @@ class MerchandiseReturnService
         if (!$this->writer->updateState($idOrderReturn, $idState)) {
             throw new ToolException('PrestaShop could not save the return status (database error).', 'Nothing was sent. Read the return with merchandise_return_get, then retry.');
         }
+        // The status is saved from here on: nothing below may throw, or a retry would see the same status
+        // (no-op) and the follow-up steps would be lost, or worse, be replayed.
+        $warnings = [];
+        $linesCancelled = false;
         if ($cancelsLines) {
-            $this->writer->cancelLines($idOrderReturn);
+            try {
+                $this->writer->cancelLines($idOrderReturn);
+                $linesCancelled = true;
+            } catch (\Throwable $e) {
+                $this->logger->error('Merchandise return: cancelling the lines failed after the status change', [
+                    'id_order_return' => $idOrderReturn,
+                    'error' => $e->getMessage(),
+                ]);
+                $warnings[] = 'The status is saved but its products could not be marked cancelled: check the return in the back office. '
+                    . 'Do not change the status again.';
+            }
         }
 
-        $warnings = [];
         $sent = false;
         if (null !== $email) {
-            $sent = $this->writer->sendStatusEmail($return, $email['vars'], $email['subject']);
+            try {
+                $sent = $this->writer->sendStatusEmail($return, $email['vars'], $email['subject']);
+            } catch (\Throwable $e) {
+                $this->logger->error('Merchandise return: the status e-mail could not be sent', [
+                    'id_order_return' => $idOrderReturn,
+                    'error' => $this->withoutAddress($e->getMessage(), (string) ($return['email'] ?? '')),
+                ]);
+                $sent = false;
+            }
             if (!$sent) {
                 $warnings[] = 'The status is saved but the e-mail could not be sent: check Advanced Parameters > E-mail, then tell the customer another way. '
                     . 'Do not change the status again to resend it.';
@@ -201,7 +224,7 @@ class MerchandiseReturnService
             'changed' => true,
             'previous_status' => $previous,
             'status' => $next,
-            'lines_cancelled' => $cancelsLines,
+            'lines_cancelled' => $linesCancelled,
             'email_sent' => $sent,
             'sent_to' => $sent && null !== $email ? $email['preview']['to'] : null,
             'warnings' => $warnings,
@@ -344,6 +367,18 @@ class MerchandiseReturnService
             'reasons' => $reasons,
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * Mailer errors often quote the recipient: the address never reaches the module log.
+     */
+    private function withoutAddress(string $message, string $address): string
+    {
+        if ('' !== $address) {
+            $message = str_ireplace($address, '[recipient]', $message);
+        }
+
+        return (string) preg_replace('/[^\s<>"\'(),;:]+@[^\s<>"\'(),;:]+/', '[e-mail]', $message);
     }
 
     /**

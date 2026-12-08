@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Order\MerchandiseReturnRepository;
 use Mintfull\MintyMcpServer\Order\MerchandiseReturnService;
 use Mintfull\MintyMcpServer\Order\MerchandiseReturnWriter;
@@ -21,6 +22,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     private MerchandiseReturnRepository&MockObject $repository;
     private MerchandiseReturnWriter&MockObject $writer;
     private OrderEditRepository&MockObject $orderLines;
+    private ModuleLogger&MockObject $logger;
 
     protected function setUp(): void
     {
@@ -28,6 +30,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
         $this->repository = $this->createMock(MerchandiseReturnRepository::class);
         $this->writer = $this->createMock(MerchandiseReturnWriter::class);
         $this->orderLines = $this->createMock(OrderEditRepository::class);
+        $this->logger = $this->createMock(ModuleLogger::class);
         $this->repository->method('states')->willReturn([
             ['id_order_return_state' => 1, 'name' => 'Waiting for confirmation', 'color' => '#4169E1', 'is_cancelling_return' => '0'],
             ['id_order_return_state' => 2, 'name' => 'Waiting for package', 'color' => '#8A2BE2', 'is_cancelling_return' => '0'],
@@ -280,6 +283,49 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
         self::assertStringContainsString('could not be sent', $result['warnings'][0]);
     }
 
+    public function testSetStatus_MailerThrows_LogsWithoutTheAddressAndReportsTheEmailNotSent(): void
+    {
+        $this->givenReturn();
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->expects(self::once())->method('updateState')->willReturn(true);
+        $this->writer->method('sendStatusEmail')->willThrowException(
+            new \RuntimeException('Expected response code 250 but got 550 for "jane.doe@example.test", copy to <other@example.test>')
+        );
+        $this->logger->expects(self::once())->method('error')->with(
+            self::anything(),
+            self::callback(static function (array $context): bool {
+                self::assertSame(12, $context['id_order_return']);
+                self::assertStringContainsString('550', $context['error']);
+                self::assertStringNotContainsString('@', $context['error']);
+
+                return true;
+            })
+        );
+
+        $result = $this->service()->setStatus(12, 3, false, 1, 1, self::employee(), false);
+
+        self::assertTrue($result['changed']);
+        self::assertFalse($result['email_sent']);
+        self::assertNull($result['sent_to']);
+        self::assertStringContainsString('Do not change the status again', $result['warnings'][0]);
+    }
+
+    public function testSetStatus_CancellingLinesThrows_StillEmailsAndWarns(): void
+    {
+        $this->givenReturn();
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(false, null, true, true));
+        $this->writer->method('updateState')->willReturn(true);
+        $this->writer->method('cancelLines')->willThrowException(new \RuntimeException('Lock wait timeout'));
+        $this->writer->expects(self::once())->method('sendStatusEmail')->willReturn(true);
+        $this->logger->expects(self::once())->method('error');
+
+        $result = $this->service()->setStatus(12, 4, false, 1, 1, self::employee(), false);
+
+        self::assertFalse($result['lines_cancelled']);
+        self::assertTrue($result['email_sent']);
+        self::assertStringContainsString('could not be marked cancelled', $result['warnings'][0]);
+    }
+
     public function testSetStatus_DeletedCustomer_IsNotEmailed(): void
     {
         $this->givenReturn(['customer_deleted' => '1']);
@@ -416,7 +462,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
 
     private function service(): MerchandiseReturnService
     {
-        return new MerchandiseReturnService($this->repository, $this->writer, $this->locator(), $this->orderLines);
+        return new MerchandiseReturnService($this->repository, $this->writer, $this->locator(), $this->orderLines, $this->logger);
     }
 
     private function givenSearchRows(): void
