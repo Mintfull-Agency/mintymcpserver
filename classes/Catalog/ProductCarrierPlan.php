@@ -11,9 +11,13 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
  * What a bulk change of the carriers ticked on products does, product by product, and what the
  * merchant must know before it is written. Pure, so that every rule is unit tested.
  *
- * Two rules of PrestaShop drive the notes:
- * - a product with no carrier ticked accepts every carrier (product_carrier, per shop);
- * - a disabled carrier is offered nowhere, even on the products where it is ticked.
+ * The rules of PrestaShop that drive the notes (Carrier::getAvailableCarrierList(), the same from
+ * 1.7.8 to 9.2):
+ * - a product with no carrier ticked accepts every carrier of the shop (product_carrier, per shop);
+ * - a disabled carrier is offered nowhere, and the core leaves it out of the product's list: a
+ *   product with only disabled carriers ticked accepts every carrier too;
+ * - only the carriers of the shop are offered: a product whose enabled carriers are all of other
+ *   shops is offered none there, and cannot be ordered.
  *
  * Carriers are handled by reference (id_reference): an edited carrier keeps its reference.
  */
@@ -73,11 +77,11 @@ final class ProductCarrierPlan
     /**
      * The carriers of the shop the agent designated, one per reference, in the order given.
      *
-     * @param list<array{id: int, id_reference: int, name: string, active: bool}> $shopCarriers current carriers of the shop
+     * @param list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> $shopCarriers current carriers of the shop
      * @param list<int|string> $designations
      * @param array<int, int> $referenceOfId reference of each designated id, deleted versions included
      *
-     * @return list<array{id: int, id_reference: int, name: string, active: bool}>
+     * @return list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>
      *
      * @throws NotFoundException when a carrier is not on the shop
      * @throws InvalidArgumentsException when a name is given to several carriers
@@ -126,18 +130,21 @@ final class ProductCarrierPlan
     /**
      * @param list<int> $matched products of the selection, in id order
      * @param array<int, list<int>> $current references ticked by product ([] or absent: none, every carrier accepted)
-     * @param list<array{id: int, id_reference: int, name: string, active: bool}> $target carriers of the action ([] for clear_carriers)
-     * @param array<int, array{id: int, id_reference: int, name: string, active: bool}> $known current carriers by reference,
+     * @param list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> $target carriers of the action ([] for clear_carriers)
+     * @param array<int, array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> $known current carriers by reference,
      *                                                                                          those ticked now and those of the action
      */
     public static function plan(string $action, array $matched, array $current, array $target, array $known): self
     {
         $references = array_column($target, 'id_reference');
         sort($references);
+        // What the core keeps of a list: its enabled carriers. None kept, the product accepts every carrier.
+        $enabled = static fn (array $list): array => array_values(array_filter($list, static fn (int $reference): bool => $known[$reference]['active'] ?? false));
         $after = [];
         $opened = [];
         $restricted = [];
         $kept = [];
+        $stranded = [];
         foreach ($matched as $idProduct) {
             $now = $current[$idProduct] ?? [];
             sort($now);
@@ -151,14 +158,19 @@ final class ProductCarrierPlan
             if ($new === $now) {
                 continue;
             }
-            if ([] === $new && self::REMOVE === $action) {
+            $openNow = [] === $enabled($now);
+            $openAfter = [] === $enabled($new);
+            if (self::REMOVE === $action && $openAfter && !$openNow) {
                 $kept[] = $idProduct;
                 continue;
             }
-            if ([] === $now) {
+            if ($openNow && !$openAfter) {
                 $restricted[] = $idProduct;
-            } elseif ([] === $new) {
+            } elseif (!$openNow && $openAfter) {
                 $opened[] = $idProduct;
+            }
+            if (!$openAfter && [] === array_filter($enabled($new), static fn (int $reference): bool => $known[$reference]['on_shop'] ?? false)) {
+                $stranded[] = $idProduct;
             }
             $after[$idProduct] = $new;
         }
@@ -167,21 +179,23 @@ final class ProductCarrierPlan
         $disabled = array_column(array_filter($target, static fn (array $c): bool => !$c['active']), 'name');
         if ([] !== $disabled && self::REMOVE !== $action) {
             $notes[] = sprintf(
-                '%s %s disabled in Shipping > Carriers: a disabled carrier is offered nowhere, even on the products where it is ticked. Enable it there for it to be offered.',
+                '%s %s disabled in Shipping > Carriers: a disabled carrier is offered nowhere, even on the products where it is ticked, and PrestaShop '
+                . 'leaves it out of their list (a product with only disabled carriers ticked accepts every carrier of the shop). Enable it there for it to be offered.',
                 implode(', ', $disabled),
                 1 === count($disabled) ? 'is' : 'are'
             );
         }
         if ([] !== $restricted) {
             $notes[] = sprintf(
-                '%d products had no carrier ticked, so every carrier of the shop was offered for them: after this, only their ticked carriers are offered (%s).',
+                '%d products had no enabled carrier ticked (none, or only disabled ones), so every carrier of the shop was offered for them: after this, '
+                . 'only their ticked carriers are offered (%s).',
                 count($restricted),
                 self::ids($restricted)
             );
         }
         if ([] !== $kept) {
             $notes[] = sprintf(
-                '%d products keep their carriers: removing %s would leave none ticked, and a product with no carrier ticked accepts every carrier, '
+                '%d products keep their carriers: removing %s would leave no enabled carrier ticked, and PrestaShop then offers every carrier of the shop, '
                 . 'the removed ones included. Give them other carriers with set_carriers, or use clear_carriers if every carrier is wanted (%s).',
                 count($kept),
                 implode(', ', array_column($target, 'name')),
@@ -189,20 +203,16 @@ final class ProductCarrierPlan
             );
         }
         if ([] !== $opened) {
-            $notes[] = sprintf('After this, %d products have no carrier ticked: every carrier of the shop is offered for them (%s).', count($opened), self::ids($opened));
+            $notes[] = sprintf(
+                'After this, %d products have no enabled carrier ticked (none, or only disabled ones): every carrier of the shop is offered for them (%s).',
+                count($opened),
+                self::ids($opened)
+            );
         }
-        $stranded = array_keys(array_filter($after, static function (array $list) use ($known): bool {
-            foreach ($list as $reference) {
-                if ($known[$reference]['active'] ?? false) {
-                    return false;
-                }
-            }
-
-            return [] !== $list;
-        }));
         if ([] !== $stranded) {
             $notes[] = sprintf(
-                'After this, %d products have only disabled carriers ticked: no carrier is offered for them, so they cannot be ordered (%s).',
+                'After this, %d products have only carriers of other shops among their enabled ones: PrestaShop offers them no carrier on this shop, so they '
+                . 'cannot be ordered here. Add a carrier of this shop, or the shop to the carrier in Shipping > Carriers (%s).',
                 count($stranded),
                 self::ids($stranded)
             );
@@ -212,12 +222,29 @@ final class ProductCarrierPlan
     }
 
     /**
+     * Whether a product with these carriers ticked accepts every carrier of the shop: none of them is
+     * enabled (none ticked, or only disabled ones), and the core then ignores the list.
+     *
+     * @param list<array{active: bool}> $ticked
+     */
+    public static function acceptsEveryCarrier(array $ticked): bool
+    {
+        foreach ($ticked as $carrier) {
+            if ($carrier['active']) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * The carriers ticked before the change, grouped by list, to set each group back with set_carriers
      * (or clear_carriers for an empty list). Carriers are given by their current id.
      *
      * @param array<int, list<int>> $current references ticked by product
      * @param list<int> $productIds the products changed
-     * @param array<int, array{id: int, id_reference: int, name: string, active: bool}> $known current carriers by reference
+     * @param array<int, array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> $known current carriers by reference
      *
      * @return list<array{carrier_ids: list<int>, product_ids: list<int>}>
      */

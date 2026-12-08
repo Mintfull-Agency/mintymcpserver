@@ -958,7 +958,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Bulk catalog and texts per language" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
-<tr id="tool-catalog_find_products"><th scope="row"><code>catalog_find_products</code></th><td>Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-catalog_find_products"><th scope="row"><code>catalog_find_products</code></th><td>Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none enabled, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-catalog_update_products"><th scope="row"><code>catalog_update_products</code></th><td>Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with <code>max_changes</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-catalog_create_category"><th scope="row"><code>catalog_create_category</code></th><td>Creates a category with the same name in every language, or returns the one that already exists under this parent with this name.</td><td><code>categories.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-catalog_set_product_features"><th scope="row"><code>catalog_set_product_features</code></th><td>Gives a feature value in bulk to products found by id, reference or EAN, 500 lines per call.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
@@ -1263,7 +1263,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <ul>
   <li>Combination stock and prices, and cart rule restrictions (countries, carriers, groups, product selection), are managed in the back office.</li>
   <li>The product type only switches between standard and virtual. Switching to or from combinations or pack, or turning a virtual product that has a downloadable file back into a standard one, is done in the back office, as is uploading that file.</li>
-  <li>Carriers of a product: a product with no carrier ticked accepts every carrier of the shop, and a disabled carrier is offered nowhere even where it is ticked. <code>catalog_update_products</code> says so in its simulation, never unticks the last carrier of a product with <code>remove_carriers</code>, and writes the carriers of the connection's shop only.</li>
+  <li>Carriers of a product: a product with no enabled carrier ticked (none, or only disabled ones) accepts every carrier of the shop, a disabled carrier is offered nowhere even where it is ticked, and a product whose enabled carriers all belong to other shops cannot be ordered on this one. <code>catalog_update_products</code> says so in its simulation, never unticks the last enabled carrier of a product with <code>remove_carriers</code>, and writes the carriers of the connection's shop only. Over several calls (<code>max_changes</code>), its simulation gives the number of calls, each one a change set of its own in the history.</li>
   <li>PrestaShop stores no order for tags or related products: the first tag a theme reads is the one <code>product_get</code> returns. Related products from another shop, invisible from the connection's shop, are kept when the list is replaced.</li>
   <li>A product that carries an ecotax in another shop is switched to virtual from the back office ("All shops" context).</li>
   <li>Order product lines (<code>order_add_product</code>, <code>order_update_product</code>, <code>order_delete_product</code>) are only offered on PrestaShop 8.1 to 9.1; on 9.2 and later, they are edited in the back office.</li>
@@ -1677,7 +1677,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "catalog_find_products",
    "title": "Catalog: find products",
-   "description": "Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers.",
+   "description": "Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none enabled, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers.",
    "group": "catalog",
    "group_label": "Bulk catalog and texts per language",
    "rights": [

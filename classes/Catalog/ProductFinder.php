@@ -52,12 +52,12 @@ class ProductFinder
     }
 
     /**
-     * Carriers are those ticked on the product for this shop; all_carriers is true when none is: the
-     * product then accepts every carrier of the shop.
+     * Carriers are those ticked on the product for this shop; all_carriers is true when none of them is
+     * enabled (none ticked, or only disabled ones): the product then accepts every carrier of the shop.
      *
      * @param list<int> $productIds
      *
-     * @return list<array{id: int, name: string, reference: string, mpn: string, supplier_reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool, carriers: list<array{id: int, name: string, active: bool}>, all_carriers: bool}>
+     * @return list<array{id: int, name: string, reference: string, mpn: string, supplier_reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool, carriers: list<array{id: int, name: string, active: bool, on_shop: bool}>, all_carriers: bool}>
      */
     public function describe(int $idShop, int $idLang, array $productIds): array
     {
@@ -92,7 +92,7 @@ class ProductFinder
             'quantity' => (int) $row['quantity'],
             'active' => (bool) $row['active'],
             'carriers' => $carriers[(int) $row['id_product']] ?? [],
-            'all_carriers' => [] === ($carriers[(int) $row['id_product']] ?? []),
+            'all_carriers' => ProductCarrierPlan::acceptsEveryCarrier($carriers[(int) $row['id_product']] ?? []),
         ], is_array($rows) ? array_values($rows) : []);
     }
 
@@ -155,15 +155,16 @@ class ProductFinder
         }
         // Carriers ticked on the product for this shop, through their reference (an edited carrier keeps it):
         // the rows of carriers deleted since are ignored, as the core does.
-        $ticked = 'SELECT 1 FROM `' . _DB_PREFIX_ . 'product_carrier` pc'
-            . ' INNER JOIN `' . _DB_PREFIX_ . 'carrier` live ON (live.id_reference = pc.id_carrier_reference AND live.deleted = 0)'
+        $ticked = static fn (string $live): string => 'SELECT 1 FROM `' . _DB_PREFIX_ . 'product_carrier` pc'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'carrier` live ON (live.id_reference = pc.id_carrier_reference AND live.deleted = 0' . $live . ')'
             . ' WHERE pc.id_product = p.id_product AND pc.id_shop = ' . $idShop;
         if ([] !== $filter->carrierIds) {
-            $query->where('EXISTS (' . $ticked . ' AND pc.id_carrier_reference IN (SELECT c.id_reference FROM `' . _DB_PREFIX_ . 'carrier` c'
+            $query->where('EXISTS (' . $ticked('') . ' AND pc.id_carrier_reference IN (SELECT c.id_reference FROM `' . _DB_PREFIX_ . 'carrier` c'
                 . ' WHERE c.id_carrier IN (' . implode(',', $filter->carrierIds) . ')))');
         }
         if (null !== $filter->hasCarriers) {
-            $query->where(($filter->hasCarriers ? '' : 'NOT ') . 'EXISTS (' . $ticked . ')');
+            // As the core reads the list: its disabled carriers are left out, and a product with none left accepts every carrier.
+            $query->where(($filter->hasCarriers ? '' : 'NOT ') . 'EXISTS (' . $ticked(' AND live.active = 1') . ')');
         }
         if (null !== $filter->hasImages) {
             $query->where(($filter->hasImages ? '' : 'NOT ') . 'EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'image_shop` ims WHERE ims.id_product = p.id_product AND ims.id_shop = ' . $idShop . ')');

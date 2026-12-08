@@ -43,7 +43,7 @@
   "category_update": {"group": "products", "description": "Changes the given fields of a category; id_parent moves it with its subcategories."},
   "category_delete": {"group": "products", "description": "Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone."},
 
-  "catalog_find_products": {"group": "catalog", "description": "Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers."},
+  "catalog_find_products": {"group": "catalog", "description": "Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none enabled, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers."},
   "catalog_update_products": {"group": "catalog", "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with max_changes."},
   "catalog_create_category": {"group": "catalog", "description": "Creates a category with the same name in every language, or returns the one that already exists under this parent with this name."},
   "catalog_set_product_features": {"group": "catalog", "description": "Gives a feature value in bulk to products found by id, reference or EAN, 500 lines per call."},

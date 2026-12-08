@@ -34,8 +34,8 @@ final class CatalogTools implements ToolProviderInterface
         . 'manufacturer_ids, supplier_ids (lists of ids); category_ids (products in any of these categories); name_contains, '
         . 'description_contains (text); features (list of {"feature": "Skin type", "value": "Dry"}, names as shown in the shop language); '
         . 'price_min, price_max (price before tax); in_stock, active, has_images (true/false; has_images false = products without any photo '
-        . 'on this shop); carrier_ids (products with any of these carriers ticked on this shop); has_carriers (false = no carrier ticked '
-        . 'on this shop, so the product accepts every carrier). Brand ids come from manufacturers_list, category ids from categories_list '
+        . 'on this shop); carrier_ids (products with any of these carriers ticked on this shop); has_carriers (false = no enabled carrier '
+        . 'ticked on this shop, none or only disabled ones, so the product accepts every carrier). Brand ids come from manufacturers_list, category ids from categories_list '
         . '(or pb_search_link_target when PrettyBlocks is installed), carrier ids from carriers_list.';
     public const FILTER_SCHEMA = [
         'type' => 'object',
@@ -63,7 +63,7 @@ final class CatalogTools implements ToolProviderInterface
             'has_images' => ['type' => 'boolean', 'description' => 'false: products without any photo on this shop'],
             'active' => ['type' => 'boolean'],
             'carrier_ids' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'description' => 'Products with any of these carriers ticked on this shop'],
-            'has_carriers' => ['type' => 'boolean', 'description' => 'false: products with no carrier ticked on this shop (they accept every carrier)'],
+            'has_carriers' => ['type' => 'boolean', 'description' => 'false: products with no enabled carrier ticked on this shop, none or only disabled ones (they accept every carrier)'],
         ],
         'additionalProperties' => false,
     ];
@@ -133,9 +133,10 @@ final class CatalogTools implements ToolProviderInterface
                 . 'combinations keep their own MPN); add_carriers, remove_carriers, set_carriers (carriers: ids or names from carriers_list; '
                 . 'set_carriers makes them the only ones ticked) and clear_carriers (unticks them all) change the carriers ticked on the product '
                 . 'page (Shipping > Carriers), on this shop only. Two PrestaShop rules to tell the user before any carrier change: a product with '
-                . 'no carrier ticked accepts every carrier of the shop (so add_carriers on such a product restricts it to the carriers given, '
-                . 'clear_carriers opens it to all of them, and remove_carriers never unticks the last carrier of a product, which would open it '
-                . 'to all, the removed one included); a disabled carrier is offered nowhere, even on the products where it is ticked. The dry '
+                . 'no enabled carrier ticked (none, or only disabled ones) accepts every carrier of the shop (so add_carriers on such a product '
+                . 'restricts it to the carriers given, clear_carriers opens it to all of them, and remove_carriers never unticks the last enabled '
+                . 'carrier of a product, which would open it to all, the removed one included); a disabled carrier is offered nowhere, even on '
+                . 'the products where it is ticked. A ticked carrier is then offered only where its zones, groups and ranges allow. The dry '
                 . 'run says which products each rule concerns. ' . self::FILTER_HELP . ' Always run it first with dry_run '
                 . 'true, tell the user the action and the number of products, and wait for their go before running it with dry_run false. '
                 . 'The result lists the product ids changed, to undo with the opposite action; set_default_category also gives '
@@ -146,7 +147,8 @@ final class CatalogTools implements ToolProviderInterface
                 . 'and the carrier actions change at most ' . ChangeRecording::MAX_OBJECTS . ' of them, so that change_revert can undo the whole '
                 . 'call. For a larger selection, give max_changes: each call changes that many products at most (lowest ids first) and '
                 . 'gives remaining; call again with the same arguments until remaining is 0 (up to ' . self::MAX_PRODUCTS_IN_STEPS . ' matching '
-                . 'products; one dry run and one go from the user cover all the calls). Category membership, brand and MPN are shared by every '
+                . 'products). The dry run then gives calls, the number of calls needed, each one a change set of its own in the history: tell '
+                . 'the user before their go, which covers all of them. Category membership, brand and MPN are shared by every '
                 . 'shop of a product: the employee must manage all of them. '
                 . 'To change one product\'s full data (prices, stock, the whole list of categories at once), use product_update instead.',
                 [
@@ -161,7 +163,8 @@ final class CatalogTools implements ToolProviderInterface
                         'items' => ['anyOf' => [['type' => 'integer', 'minimum' => 1], ['type' => 'string']]],
                         'maxItems' => ProductCarrierPlan::MAX_DESIGNATIONS,
                         'description' => 'Carriers of add_carriers, remove_carriers and set_carriers: ids or names, as carriers_list gives them '
-                            . '(an id of an older version of an edited carrier names it too).',
+                            . '(an id of an older version of an edited carrier names it too; a name made of digits only is read as an id, give '
+                            . 'that carrier\'s id instead).',
                     ],
                     'max_changes' => Schema::integer(
                         'Change at most this many products in this call (lowest ids first), for a selection too large for one call; '
@@ -295,11 +298,30 @@ final class CatalogTools implements ToolProviderInterface
         // In steps: this call changes the first products (lowest ids); the same call again changes the next ones, since the
         // products already changed are left as they are.
         $toChange = count($changed);
+        $remaining = [];
         if (null !== $maxChanges) {
-            $changed = array_slice($changed, 0, $isRecorded ? min($maxChanges, ChangeRecording::MAX_OBJECTS) : $maxChanges);
+            $step = $isRecorded ? min($maxChanges, ChangeRecording::MAX_OBJECTS) : $maxChanges;
+            $changed = array_slice($changed, 0, $step);
             $mpns = array_intersect_key($mpns, array_flip($changed));
+            $left = $toChange - count($changed);
+            $remaining = ['remaining' => $left];
+            if ($dryRun) {
+                $remaining['calls'] = (int) ceil($toChange / $step);
+            }
+            if ($left > 0) {
+                $notes[] = sprintf(
+                    $dryRun
+                        ? 'In steps: %4$d products to change, %2$d per call, so %1$d calls with the same arguments, each one a change set of its own in '
+                            . 'the history (changes_revert_batch undoes them together). The notes above count all %4$d products; would_change and the sample, this call only.'
+                        : 'In steps: %3$d products are left, for %1$d more calls with the same arguments (%2$d per call). The notes above count the %4$d '
+                            . 'products this call started from, not only those it changed.',
+                    (int) ceil(($dryRun ? $toChange : $left) / $step),
+                    $step,
+                    $left,
+                    $toChange
+                );
+            }
         }
-        $remaining = null === $maxChanges ? [] : ['remaining' => $toChange - count($changed)];
         // Beyond this the history marks the call too large to be undone: refused, the dry run included, as above.
         if ($isRecorded && count($changed) > ChangeRecording::MAX_OBJECTS) {
             throw new InvalidArgumentsException(
@@ -611,7 +633,7 @@ final class CatalogTools implements ToolProviderInterface
     /**
      * The carriers of a carrier action, as the shop has them ([] for clear_carriers).
      *
-     * @return list<array{id: int, id_reference: int, name: string, active: bool}>
+     * @return list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>
      */
     private function carrierTarget(string $action, Args $args, int $idShop): array
     {
@@ -644,9 +666,9 @@ final class CatalogTools implements ToolProviderInterface
      * from before the write.
      *
      * @param list<int> $matched
-     * @param list<array{id: int, id_reference: int, name: string, active: bool}> $carriers
+     * @param list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> $carriers
      *
-     * @return array{list<int>, list<string>, array{current: array<int, list<int>>, after: array<int, list<int>>, known: array<int, array{id: int, id_reference: int, name: string, active: bool}>}}
+     * @return array{list<int>, list<string>, array{current: array<int, list<int>>, after: array<int, list<int>>, known: array<int, array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>}}
      */
     private function planCarriers(int $idShop, string $action, array $matched, array $carriers): array
     {
@@ -663,7 +685,7 @@ final class CatalogTools implements ToolProviderInterface
 
     /**
      * @param list<int> $productIds
-     * @param array{current: array<int, list<int>>, after: array<int, list<int>>, known: array<int, array{id: int, id_reference: int, name: string, active: bool}>} $state
+     * @param array{current: array<int, list<int>>, after: array<int, list<int>>, known: array<int, array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>} $state
      *
      * @return list<array{id: int, from: list<string>, to: list<string>}> carrier names, [] = none ticked (every carrier accepted)
      */

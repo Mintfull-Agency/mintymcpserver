@@ -27,8 +27,10 @@ final class PrestaShopObjects implements ShopObjects
 
     private ?DeletedObjectRepository $deletedRows = null;
 
-    public function __construct(private readonly ModuleLogger $logger = new ModuleLogger())
-    {
+    public function __construct(
+        private readonly ModuleLogger $logger = new ModuleLogger(),
+        private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository(),
+    ) {
     }
 
     public function fields(string $class): ?array
@@ -314,7 +316,7 @@ final class PrestaShopObjects implements ShopObjects
 
             case ProductLinks::CARRIERS:
                 // Per shop, through the references that still have a carrier, as the core reads them.
-                return ProductLinks::normalize($kind, ['ids' => (new ProductCarrierRepository())->references($idShop, [$idProduct])[$idProduct] ?? []]);
+                return ProductLinks::normalize($kind, ['ids' => $this->carriers->references($idShop, [$idProduct])[$idProduct] ?? []]);
 
             default:
                 $values = [];
@@ -376,7 +378,7 @@ final class PrestaShopObjects implements ShopObjects
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
         if (ProductLinks::CARRIERS === $kind) {
             // A reference whose carriers were all deleted since: ticking it again would offer nothing.
-            return array_values(array_diff($ids, (new ProductCarrierRepository())->liveReferences($ids)));
+            return array_values(array_diff($ids, $this->carriers->liveReferences($ids)));
         }
         [$table, $column] = match ($kind) {
             ProductLinks::CATEGORIES => ['category', 'id_category'],
@@ -462,7 +464,7 @@ final class PrestaShopObjects implements ShopObjects
     private function restoreCarriers(int $idProduct, array $links, int $idShop): bool
     {
         try {
-            (new ProductCarrierRepository())->set($idShop, [$idProduct], $links['ids']);
+            $this->carriers->set($idShop, [$idProduct], $links['ids']);
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('History: the carriers of product %d could not be put back: %s', $idProduct, $e->getMessage()), ['id_shop' => $idShop]);
 

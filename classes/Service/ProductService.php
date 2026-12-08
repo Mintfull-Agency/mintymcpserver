@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Service;
 
+use Mintfull\MintyMcpServer\Catalog\ProductCarrierPlan;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
@@ -173,9 +174,9 @@ class ProductService
             'id_category_default' => (int) $product->id_category_default,
             'categories' => $this->catalog->productCategories($idProduct, $idShop, $idLang),
             'accessories' => $this->catalog->productAccessories($idProduct, $idShop, $idLang),
-            // Ticked on this shop; none ticked: the product accepts every carrier of the shop.
+            // Ticked on this shop; none of them enabled (none ticked, or only disabled ones): the product accepts every carrier of the shop.
             'carriers' => $carriers,
-            'all_carriers' => [] === $carriers,
+            'all_carriers' => ProductCarrierPlan::acceptsEveryCarrier($carriers),
             'translations' => $translations,
             'images' => $images,
             'has_combinations' => $hasCombinations,

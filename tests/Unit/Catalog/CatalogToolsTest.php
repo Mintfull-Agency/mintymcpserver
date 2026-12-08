@@ -37,7 +37,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
             array_keys($update->properties)
         );
         // The two PrestaShop rules the agent must tell the merchant before a carrier change.
-        self::assertStringContainsString('a product with no carrier ticked accepts every carrier of the shop', $update->description);
+        self::assertStringContainsString('a product with no enabled carrier ticked (none, or only disabled ones) accepts every carrier of the shop', $update->description);
         self::assertStringContainsString('a disabled carrier is offered nowhere, even on the products where it is ticked', $update->description);
 
         $create = $this->tool($provider, 'catalog_create_category');
@@ -463,7 +463,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
             ['id' => 11, 'from' => ['Colissimo'], 'to' => ['Home delivery']],
         ], $result['sample_carriers']);
         self::assertCount(1, $result['notes']);
-        self::assertStringContainsString('1 products had no carrier ticked', $result['notes'][0]);
+        self::assertStringContainsString('1 products had no enabled carrier ticked', $result['notes'][0]);
     }
 
     public function testUpdateProducts_SetCarriers_WritesOnTheContextShopOnlyAndGivesThePreviousCarriers(): void
@@ -581,8 +581,31 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertSame(2800, $result['matched']);
         self::assertSame(ChangeRecording::MAX_OBJECTS, $result['changed']);
         self::assertSame(2800 - ChangeRecording::MAX_OBJECTS, $result['remaining']);
-        // The notes describe the whole selection, so that one dry run covers every step.
-        self::assertStringContainsString('2800 products had no carrier ticked', $result['notes'][0]);
+        // The notes describe the whole selection, so that one dry run covers every step, and say so.
+        self::assertStringContainsString('2800 products had no enabled carrier ticked', $result['notes'][0]);
+        self::assertStringContainsString('2300 products are left, for 5 more calls with the same arguments (500 per call)', $result['notes'][1]);
+        self::assertArrayNotHasKey('calls', $result);
+    }
+
+    public function testUpdateProducts_DryRunInSteps_AnnouncesEveryCallAndChangeSet(): void
+    {
+        $ids = range(1, 2800);
+        $finder = $this->createMock(ProductFinder::class);
+        $finder->method('page')->willReturn($ids);
+        $finder->method('describe')->willReturn([]);
+        $carriers = $this->carriers(array_fill_keys($ids, []));
+        $carriers->expects(self::never())->method('set');
+
+        $result = ($this->tool($this->carrierProvider($finder, $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['has_carriers' => false], 'action' => 'set_carriers', 'carriers' => ['Home delivery'], 'max_changes' => 500]),
+            $this->context()
+        );
+
+        self::assertSame(ChangeRecording::MAX_OBJECTS, $result['would_change']);
+        self::assertSame(2300, $result['remaining']);
+        self::assertSame(6, $result['calls']);
+        self::assertStringContainsString('2800 products to change, 500 per call, so 6 calls with the same arguments, each one a change set of its own', $result['notes'][1]);
+        self::assertStringContainsString('The notes above count all 2800 products; would_change and the sample, this call only.', $result['notes'][1]);
     }
 
     public function testUpdateProducts_InStepsForAnActionNotRecorded_TakesMaxChangesAsIs(): void
@@ -623,8 +646,8 @@ final class CatalogToolsTest extends CatalogToolsTestCase
     private function carriers(array $ticked): ProductCarrierRepository
     {
         $known = [
-            1 => ['id' => 1, 'id_reference' => 1, 'name' => 'Home delivery', 'active' => true],
-            2 => ['id' => 12, 'id_reference' => 2, 'name' => 'Colissimo', 'active' => true],
+            1 => ['id' => 1, 'id_reference' => 1, 'name' => 'Home delivery', 'active' => true, 'on_shop' => true],
+            2 => ['id' => 12, 'id_reference' => 2, 'name' => 'Colissimo', 'active' => true, 'on_shop' => true],
         ];
         $carriers = $this->createMock(ProductCarrierRepository::class);
         $carriers->method('shopCarriers')->willReturn(array_values($known));

@@ -22,20 +22,24 @@ use Mintfull\MintyMcpServer\History\ProductLinks;
  * (a front controller) does not boot: the same rows are written here, by SQL on integers only.
  * Additions are written before removals, so that a write stopped half-way never leaves a product
  * with no carrier ticked (which would open it to every carrier).
+ *
+ * Every read is on the master: a bulk change reads what its next statements write, and the history
+ * reads it again right after them.
  */
 class ProductCarrierRepository
 {
     private const CHUNK = 200;
 
     /**
-     * Carriers of the shop as Shipping > Carriers lists them (deleted versions excluded).
+     * Carriers of the shop as Shipping > Carriers lists them (deleted versions excluded): on_shop is
+     * always true.
      *
-     * @return list<array{id: int, id_reference: int, name: string, active: bool}>
+     * @return list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>
      */
     public function shopCarriers(int $idShop): array
     {
         return $this->carrierRows(
-            'SELECT c.id_carrier, c.id_reference, c.name, c.active FROM `' . _DB_PREFIX_ . 'carrier` c'
+            'SELECT c.id_carrier, c.id_reference, c.name, c.active, 1 AS on_shop FROM `' . _DB_PREFIX_ . 'carrier` c'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'carrier_shop` cs ON (cs.id_carrier = c.id_carrier AND cs.id_shop = ' . $idShop . ')'
             . ' WHERE c.deleted = 0 ORDER BY c.position ASC, c.id_carrier ASC',
             $idShop
@@ -55,7 +59,7 @@ class ProductCarrierRepository
         if ([] === $carrierIds) {
             return [];
         }
-        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS(
+        $rows = Db::getInstance()->executeS(
             'SELECT id_carrier, id_reference FROM `' . _DB_PREFIX_ . 'carrier` WHERE id_carrier IN (' . self::in($carrierIds) . ')'
         );
         $references = [];
@@ -87,10 +91,13 @@ class ProductCarrierRepository
 
     /**
      * Current version of each reference (any shop), to name and describe what products have ticked.
+     * on_shop says whether it is one of the carriers of $idShop: the core offers only those
+     * (Carrier::getAvailableCarrierList()), so a product whose enabled carriers are all of other
+     * shops cannot be ordered there.
      *
      * @param list<int> $references
      *
-     * @return array<int, array{id: int, id_reference: int, name: string, active: bool}> by reference
+     * @return array<int, array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}> by reference
      */
     public function carriers(int $idShop, array $references): array
     {
@@ -99,7 +106,8 @@ class ProductCarrierRepository
         }
         $carriers = [];
         foreach ($this->carrierRows(
-            'SELECT c.id_carrier, c.id_reference, c.name, c.active FROM `' . _DB_PREFIX_ . 'carrier` c'
+            'SELECT c.id_carrier, c.id_reference, c.name, c.active, EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'carrier_shop` cs'
+            . ' WHERE cs.id_carrier = c.id_carrier AND cs.id_shop = ' . $idShop . ') AS on_shop FROM `' . _DB_PREFIX_ . 'carrier` c'
             . ' WHERE c.deleted = 0 AND c.id_reference IN (' . self::in($references) . ') ORDER BY c.position ASC, c.id_carrier ASC',
             $idShop
         ) as $carrier) {
@@ -123,7 +131,6 @@ class ProductCarrierRepository
             return [];
         }
         $ticked = array_fill_keys($productIds, []);
-        // On the master: the history reads it again right after the writes of the call.
         $rows = Db::getInstance()->executeS(
             'SELECT DISTINCT pc.id_product, pc.id_carrier_reference FROM `' . _DB_PREFIX_ . 'product_carrier` pc'
             . ' WHERE pc.id_shop = ' . $idShop . ' AND pc.id_product IN (' . self::in($productIds) . ')'
@@ -142,7 +149,7 @@ class ProductCarrierRepository
      *
      * @param list<int> $productIds
      *
-     * @return array<int, list<array{id: int, name: string, active: bool}>> by product, [] when none is ticked
+     * @return array<int, list<array{id: int, name: string, active: bool, on_shop: bool}>> by product, [] when none is ticked
      */
     public function ticked(int $idShop, array $productIds): array
     {
@@ -154,7 +161,7 @@ class ProductCarrierRepository
             foreach ($list as $reference) {
                 if (isset($carriers[$reference])) {
                     $carrier = $carriers[$reference];
-                    $ticked[$idProduct][] = ['id' => $carrier['id'], 'name' => $carrier['name'], 'active' => $carrier['active']];
+                    $ticked[$idProduct][] = ['id' => $carrier['id'], 'name' => $carrier['name'], 'active' => $carrier['active'], 'on_shop' => $carrier['on_shop']];
                 }
             }
         }
@@ -281,11 +288,11 @@ class ProductCarrierRepository
     }
 
     /**
-     * @return list<array{id: int, id_reference: int, name: string, active: bool}>
+     * @return list<array{id: int, id_reference: int, name: string, active: bool, on_shop: bool}>
      */
     private function carrierRows(string $sql, int $idShop): array
     {
-        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS($sql);
+        $rows = Db::getInstance()->executeS($sql);
         $shopName = null;
         $carriers = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
@@ -294,7 +301,13 @@ class ProductCarrierRepository
                 // The core stores the shop's own pickup carrier as "0" and shows the shop name.
                 $name = $shopName ??= (string) Configuration::get('PS_SHOP_NAME', null, null, $idShop);
             }
-            $carriers[] = ['id' => (int) $row['id_carrier'], 'id_reference' => (int) $row['id_reference'], 'name' => $name, 'active' => (bool) $row['active']];
+            $carriers[] = [
+                'id' => (int) $row['id_carrier'],
+                'id_reference' => (int) $row['id_reference'],
+                'name' => $name,
+                'active' => (bool) $row['active'],
+                'on_shop' => (bool) $row['on_shop'],
+            ];
         }
 
         return $carriers;
