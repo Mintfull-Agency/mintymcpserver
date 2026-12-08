@@ -114,6 +114,8 @@ final class CarrierHistoryTest extends TestCase
 
         self::assertTrue($preview['can_revert']);
         self::assertSame('restore_carrier', $preview['objects'][0]['action']);
+        self::assertSame(7, $preview['objects'][0]['carrier']['id_carrier_now']);
+        self::assertFalse($preview['objects'][0]['carrier']['creates_new_version']);
         self::assertSame([
             ['field' => 'name', 'id_lang' => null, 'now' => 'Express', 'restored' => 'My carrier'],
             ['field' => 'grade', 'id_lang' => null, 'now' => '5', 'restored' => '0'],
@@ -123,6 +125,20 @@ final class CarrierHistoryTest extends TestCase
         self::assertSame(ChangeOperation::CARRIER, $undo->operation);
         self::assertSame(['name', 'grade'], $undo->payload['changed']);
         self::assertSame([7, 8], [$undo->payload['id_carrier_before'], $undo->payload['id_carrier_after']]);
+    }
+
+    public function testPreview_UndoThatCopiesTheCarrier_SaysSo(): void
+    {
+        $before = self::state(['id_carrier' => 2, 'name' => 'My carrier']);
+        $after = self::state(['id_carrier' => 7, 'name' => 'Express']);
+        $this->shop->carriers[2] = $after;
+        $this->shop->carrierRestoreCopies = true;
+        $set = $this->store->add(1, [$this->carrierRecord($before, $after)], 'carrier_update');
+
+        $carrier = $this->reverter->preview($set, 9)['objects'][0]['carrier'];
+
+        self::assertTrue($carrier['creates_new_version']);
+        self::assertStringContainsString('new version of this carrier (a new id_carrier after 7', $carrier['note']);
     }
 
     public function testPreview_SettingChangedSince_IsAConflict(): void

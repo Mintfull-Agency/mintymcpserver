@@ -193,5 +193,13 @@ interface ShopObjects
      */
     public function restoreCarrier(int $idReference, array $state, int $idShop): void;
 
+    /**
+     * Whether putting these settings back would copy the version in use to a new id_carrier
+     * (Shipping\CarrierVersioning), so that the undo preview can say so.
+     *
+     * @param list<string> $changedKeys settings the undo writes
+     */
+    public function carrierRestoreCopies(int $idReference, array $changedKeys): bool;
+
     // ---- end of carriers ----
 }

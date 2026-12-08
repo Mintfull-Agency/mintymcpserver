@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Shipping;
 
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\History\OwnSettings;
 
 /**
  * The shop-wide shipping preferences of Shipping > Preferences: free shipping from an amount or a
@@ -21,12 +22,12 @@ class ShippingPreferences
 {
     /** Argument => configuration key. */
     public const KEYS = [
-        'free_shipping_from_amount' => 'PS_SHIPPING_FREE_PRICE',
-        'free_shipping_from_weight' => 'PS_SHIPPING_FREE_WEIGHT',
-        'handling_charge' => 'PS_SHIPPING_HANDLING',
-        'default_carrier' => 'PS_CARRIER_DEFAULT',
-        'carrier_sort' => 'PS_CARRIER_DEFAULT_SORT',
-        'carrier_sort_order' => 'PS_CARRIER_DEFAULT_ORDER',
+        'free_shipping_from_amount' => OwnSettings::SHIPPING_FREE_PRICE,
+        'free_shipping_from_weight' => OwnSettings::SHIPPING_FREE_WEIGHT,
+        'handling_charge' => OwnSettings::SHIPPING_HANDLING,
+        'default_carrier' => OwnSettings::CARRIER_DEFAULT,
+        'carrier_sort' => OwnSettings::CARRIER_DEFAULT_SORT,
+        'carrier_sort_order' => OwnSettings::CARRIER_DEFAULT_ORDER,
     ];
 
     /** Values of PS_CARRIER_DEFAULT that are not a carrier (AdminShipping options). */
@@ -111,8 +112,8 @@ class ShippingPreferences
             'dry_run' => $dryRun,
             'id_shop' => $idShop,
             'changed' => $changed,
-            'before' => array_intersect_key($before, array_flip($changed)),
-            'after' => array_intersect_key($after, array_flip($changed)),
+            'before' => CarrierState::jsonObject(array_intersect_key($before, array_flip($changed))),
+            'after' => CarrierState::jsonObject(array_intersect_key($after, array_flip($changed))),
             'scope' => $this->store->multistore() ? 'this shop' : 'all shops',
         ];
         if ($dryRun || [] === $changed) {

@@ -74,6 +74,16 @@ final class ShippingPreferencesTest extends TestCase
         self::assertSame(['free_shipping_from_amount' => 49.9], $result['after']);
     }
 
+    public function testUpdate_SameValue_WritesNothingAndAnswersEmptyObjects(): void
+    {
+        $this->store->expects(self::never())->method('set');
+
+        $result = $this->preferences()->update(1, ['handling_charge' => 2], false);
+
+        self::assertSame([], $result['changed']);
+        self::assertSame('{"before":{},"after":{}}', json_encode(['before' => $result['before'], 'after' => $result['after']]));
+    }
+
     public function testUpdate_DryRun_WritesNothing(): void
     {
         $this->store->expects(self::never())->method('set');

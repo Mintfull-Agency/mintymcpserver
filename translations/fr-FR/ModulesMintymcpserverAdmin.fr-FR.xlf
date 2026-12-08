@@ -1714,6 +1714,10 @@
         <source>The translation guidelines could not be saved.</source>
         <target state="final">Les consignes de traduction n'ont pas pu être enregistrées.</target>
       </trans-unit>
+      <trans-unit id="dc987a03075d93734f2cec0daf8debb8" approved="yes">
+        <source>The undo creates a new version of this carrier (a new id); the current one stays for its orders.</source>
+        <target state="final">L'annulation crée une nouvelle version de ce transporteur (un nouvel identifiant) ; la version actuelle reste pour ses commandes.</target>
+      </trans-unit>
       <trans-unit id="1c83cd935d0111e083d827a3486f10f2" approved="yes">
         <source>The undo stopped half way. What was already put back is change %id%: undo it to cancel. The rest cannot be undone automatically any more: fix it by hand. Check the objects concerned.</source>
         <target state="final">L'annulation s'est arrêtée en cours de route. Ce qui a déjà été remis en place est la modification %id% : annulez-la pour revenir en arrière. Le reste ne peut plus être annulé automatiquement : corrigez-le à la main. Vérifiez les objets concernés.</target>

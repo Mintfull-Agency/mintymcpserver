@@ -253,8 +253,8 @@ class CarrierEditor
             'id_reference' => $current['id_reference'],
             'name' => $this->label($target['name'], $idShop),
             'changed' => $changed,
-            'before' => CarrierState::only($current, array_values(array_diff($changed, ['ranges']))),
-            'after' => CarrierState::only($target, array_values(array_diff($changed, ['ranges']))),
+            'before' => CarrierState::jsonObject(CarrierState::only($current, array_values(array_diff($changed, ['ranges'])))),
+            'after' => CarrierState::jsonObject(CarrierState::only($target, array_values(array_diff($changed, ['ranges'])))),
             'new_version' => $copies,
             'versioning' => CarrierVersioning::explain($rule),
         ];
@@ -296,7 +296,7 @@ class CarrierEditor
         }
         $after = (array) $this->reader->state($targetId, $idShop);
         $result['id_carrier'] = $targetId;
-        $result['after'] = CarrierState::only($after, array_values(array_diff($changed, ['ranges'])));
+        $result['after'] = CarrierState::jsonObject(CarrierState::only($after, array_values(array_diff($changed, ['ranges']))));
         if ($copies) {
             $result['previous_id_carrier'] = $id;
             $notes[] = sprintf('Carrier %d was copied to a new version, id_carrier %d (same id_reference %d): use %d from now on. Orders placed with %d keep it.', $id, $targetId, $current['id_reference'], $targetId, $id);

@@ -179,7 +179,9 @@ class CarrierReader
 
     /**
      * Orders placed with this version, as CarrierRepository::getOrdersCount() counts them (order_carrier),
-     * plus orders whose main carrier it is.
+     * plus orders whose main carrier it is. Stricter than the core of PrestaShop 9 on purpose: an
+     * order written without an order_carrier row (import, module) still keeps its carrier version,
+     * the edit copies it instead of changing it in place.
      */
     public function orderCount(int $idCarrier): int
     {

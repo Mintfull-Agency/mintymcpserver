@@ -272,6 +272,10 @@ final class HistoryAdminController extends AbstractAdminController
         foreach (is_array($object['not_restored'] ?? null) ? $object['not_restored'] : [] as $what) {
             $notes[] = $this->notRestoredLabel((string) $what);
         }
+        // ---- Carriers ----
+        if (true === ($object['carrier']['creates_new_version'] ?? null)) {
+            $notes[] = $this->trans('The undo creates a new version of this carrier (a new id); the current one stays for its orders.', [], self::DOMAIN);
+        }
 
         return [
             'type' => $this->typeLabel((string) $object['type']),

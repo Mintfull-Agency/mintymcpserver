@@ -214,6 +214,18 @@ final class CarrierState
         return $ranges;
     }
 
+    /**
+     * Settings for an answer: an empty set stays a JSON object ({}), as a set with keys.
+     *
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed>|\stdClass
+     */
+    public static function jsonObject(array $fields): array|\stdClass
+    {
+        return [] === $fields ? new \stdClass() : $fields;
+    }
+
     public static function number(mixed $value): float
     {
         return round(is_numeric($value) ? (float) $value : 0.0, self::PRECISION);

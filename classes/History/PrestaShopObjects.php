@@ -18,6 +18,7 @@ use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Shipping\CarrierEditor;
 use Mintfull\MintyMcpServer\Shipping\CarrierReader;
+use Mintfull\MintyMcpServer\Shipping\CarrierVersioning;
 use Mintfull\MintyMcpServer\Shipping\CarrierWriter;
 
 /**
@@ -1026,6 +1027,18 @@ final class PrestaShopObjects implements ShopObjects
             $this->carrierEditor = new CarrierEditor($reader, new CarrierWriter($reader));
         }
         $this->carrierEditor->restore($idReference, $state, $idShop);
+    }
+
+    public function carrierRestoreCopies(int $idReference, array $changedKeys): bool
+    {
+        $reader = new CarrierReader(\Db::getInstance());
+        $id = $reader->liveVersion($idReference);
+
+        return null !== $id && CarrierVersioning::copies(
+            CarrierVersioning::rule($reader->psVersion(), $reader->migratedCarrierPage()),
+            $changedKeys,
+            $reader->orderCount($id)
+        );
     }
 
     // ---- end of carriers ----

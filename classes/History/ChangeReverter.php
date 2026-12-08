@@ -545,6 +545,15 @@ class ChangeReverter
         foreach (CarrierState::changedKeys(CarrierState::with($current, CarrierState::only($after, $changed)), $current) as $key) {
             $step['conflicts'][] = ['reason' => 'field_changed_since', 'field' => $key];
         }
+        // As any edit: on PrestaShop 8, or when orders use the version in use, the undo copies it.
+        $live = (int) ($current['id_carrier'] ?? 0);
+        $step['carrier'] = [
+            'id_carrier_now' => $live,
+            'creates_new_version' => $this->shop->carrierRestoreCopies($record->objectId, $changed),
+        ];
+        $step['carrier']['note'] = $step['carrier']['creates_new_version']
+            ? sprintf('The undo will create a new version of this carrier (a new id_carrier after %d, as the back office does); id_carrier %d stays for the orders placed with it.', $live, $live)
+            : sprintf('The undo updates carrier %d in place.', $live);
         $shops = is_array($current['shops'] ?? null) ? array_map('intval', $current['shops']) : [];
         if ([] !== $shops && !in_array($idShop, $shops, true)) {
             $step['conflicts'][] = ['reason' => 'not_on_this_shop'];

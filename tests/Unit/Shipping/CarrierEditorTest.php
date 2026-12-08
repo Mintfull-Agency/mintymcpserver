@@ -271,6 +271,8 @@ final class CarrierEditorTest extends OrderTestCase
         ], null, false, true);
 
         self::assertSame(['ranges'], $result['changed']);
+        self::assertSame('{}', json_encode($result['before']), 'An empty set of settings stays a JSON object.');
+        self::assertSame('{}', json_encode($result['after']));
         self::assertTrue($result['new_version']);
         self::assertSame(4, $result['grid']['changed_costs']);
         self::assertSame([['from' => 1.0, 'to' => 3.0, 'prices' => [

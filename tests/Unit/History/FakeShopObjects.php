@@ -66,6 +66,9 @@ final class FakeShopObjects implements ShopObjects
 
     /** Id given to the version restoreCarrier() writes (0: the same version). */
     public int $nextCarrierVersion = 0;
+
+    /** What carrierRestoreCopies() answers. */
+    public bool $carrierRestoreCopies = false;
     // ---- end of carriers ----
 
     // ---- Product links ----
@@ -430,6 +433,11 @@ final class FakeShopObjects implements ShopObjects
             $restored['id_carrier'] = $this->nextCarrierVersion;
         }
         $this->carriers[$idReference] = $restored;
+    }
+
+    public function carrierRestoreCopies(int $idReference, array $changedKeys): bool
+    {
+        return $this->carrierRestoreCopies;
     }
 
     // ---- end of carriers ----
