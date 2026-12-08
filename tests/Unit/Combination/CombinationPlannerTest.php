@@ -97,6 +97,20 @@ final class CombinationPlannerTest extends TestCase
         self::assertCount(4, $plan['existing']);
     }
 
+    public function testPlan_ExistingCombinationsOutsideTheRequest_DoNotRaiseTheCap(): void
+    {
+        $existing = [
+            40 => ['attribute_ids' => [8], 'shops' => [1]],
+            41 => ['attribute_ids' => [1, 8], 'shops' => [1]],
+            42 => ['attribute_ids' => [2, 3], 'shops' => [1]],
+        ];
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('These values make 3 combinations: at most 2 new ones can be generated in one call.');
+
+        CombinationPlanner::plan([1 => [1, 2, 3]], $existing, 1, 2);
+    }
+
     /**
      * @return array{id_attribute: int, id_attribute_group: int, group_position: int, position: int}
      */

@@ -6,7 +6,9 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Combination;
 
 use Mintfull\MintyMcpServer\Combination\CombinationGateway;
 use Mintfull\MintyMcpServer\Combination\CombinationRepository;
+use Mintfull\MintyMcpServer\Combination\GenerationFailed;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
+use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -46,6 +48,12 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     /** @var list<string> gateway calls, in order */
     private array $calls = [];
 
+    /** @var list<int> shops of the product */
+    private array $productShops = [1];
+
+    /** @var array<int, int> default combination by shop */
+    private array $defaults = [];
+
     /** Run after each gateway delete, as the database would change. */
     private ?\Closure $afterDelete = null;
 
@@ -59,12 +67,25 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $this->repository->method('product')->willReturnCallback(fn (int $id): ?array => 7 === $id ? $this->product : null);
         $this->repository->method('productOf')->willReturnCallback(fn (int $id): int => [] !== $this->rowsOf([$id]) ? 7 : 0);
         $this->repository->method('existingCombinations')->willReturnCallback(fn (): array => $this->existing);
-        $this->repository->method('productShops')->willReturn([1]);
+        $this->repository->method('productShops')->willReturnCallback(fn (): array => $this->productShops);
         $this->repository->method('productImages')->willReturn([90, 91]);
         $this->repository->method('combinationShops')->willReturnCallback(fn (int $id): array => $this->shops['product_attribute:' . $id] ?? [1]);
         $this->repository->method('combinations')->willReturnCallback(
             fn (int $idProduct, int $idShop, int $idLang, int $limit, int $offset, ?array $only = null): array => null === $only ? $this->rows : $this->rowsOf($only)
         );
+        $this->repository->method('defaultCombination')->willReturnCallback(fn (int $idProduct, int $idShop): int => $this->defaults[$idShop] ?? 0);
+        $this->repository->method('combinationGroups')->willReturnCallback(function (): array {
+            $groups = [];
+            foreach ($this->existing as $combination) {
+                foreach ($combination['attribute_ids'] as $value) {
+                    $groups[] = in_array($value, [1, 2, 3], true) ? 1 : 2;
+                }
+            }
+            $groups = array_values(array_unique($groups));
+            sort($groups);
+
+            return $groups;
+        });
         $this->repository->method('combinationIdsOnShop')->willReturnCallback(fn (): array => array_column($this->rows, 'id_product_attribute'));
         $this->repository->method('attributeValues')->willReturnCallback(static fn (array $ids): array => array_intersect_key([
             1 => ['id_attribute' => 1, 'id_attribute_group' => 1, 'name' => 'S', 'group_name' => 'Size', 'group_position' => 0, 'position' => 0, 'on_shop' => true],
@@ -74,11 +95,18 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             12 => ['id_attribute' => 12, 'id_attribute_group' => 2, 'name' => 'Green', 'group_name' => 'Colour', 'group_position' => 1, 'position' => 2, 'on_shop' => false],
         ], array_flip($ids)));
 
-        foreach (['setProductType', 'generate', 'setDefault', 'assertValid', 'update', 'setImages', 'delete'] as $method) {
+        foreach (['setProductType', 'generate', 'setDefault', 'assertValid', 'update', 'setImages', 'delete', 'syncDefaultCache'] as $method) {
             $this->gateway->method($method)->willReturnCallback(function (mixed ...$args) use ($method): mixed {
                 $this->calls[] = $method . '(' . implode(', ', array_map(static fn (mixed $arg): string => is_array($arg) ? (string) json_encode($arg) : (string) $arg, $args)) . ')';
-                if ('delete' === $method && null !== $this->afterDelete) {
-                    ($this->afterDelete)();
+                if ('setDefault' === $method) {
+                    $this->defaults[$args[2]] = $args[1];
+                }
+                if ('delete' === $method) {
+                    // The combination goes from the shops given, and with it their default flag.
+                    $this->defaults = array_filter($this->defaults, static fn (int $id, int $shop): bool => $id !== $args[0] || !in_array($shop, $args[1], true), ARRAY_FILTER_USE_BOTH);
+                    if (null !== $this->afterDelete) {
+                        ($this->afterDelete)();
+                    }
                 }
 
                 return 'generate' === $method ? [50, 51] : null;
@@ -138,7 +166,6 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     public function testGenerate_StandardProduct_SetsTheTypeFirstThenCreatesAndSetsTheDefault(): void
     {
         $this->repository->method('productLevelStock')->willReturn([]);
-        $this->repository->method('defaultCombination')->willReturnOnConsecutiveCalls(0, 50);
 
         $result = $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 2, 8], 'dry_run' => false]);
 
@@ -155,7 +182,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     {
         $this->product['product_type'] = 'combinations';
         $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
-        $this->repository->method('defaultCombination')->willReturn(40);
+        $this->defaults = [1 => 40];
         $this->repository->expects(self::never())->method('productLevelStock');
 
         $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 2, 8, 11], 'dry_run' => false]);
@@ -351,7 +378,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame(2, $result['matched']);
         self::assertSame(1, $result['to_change']);
         self::assertSame([['combination_id' => 41, 'name' => 'Size: M, Colour: Red', 'changes' => ['price_impact_tax_excl' => ['now' => 0.0, 'new' => 2.0]]]], $result['combinations']);
-        self::assertSame([], $this->calls);
+        self::assertSame(['assertValid(40, 1, {"price":2}, {"price":"price_impact_tax_excl"})'], $this->calls);
     }
 
     public function testBulkUpdate_Run_UpdatesEachCombinationThatChanges(): void
@@ -361,7 +388,10 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $result = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'low_stock_alert' => true, 'dry_run' => false]);
 
         self::assertSame(1, $result['updated']);
-        self::assertSame(['update(41, 1, {"low_stock_alert":true}, {"low_stock_alert":"low_stock_alert"})'], $this->calls);
+        self::assertSame([
+            'assertValid(40, 1, {"low_stock_alert":true}, {"low_stock_alert":"low_stock_alert"})',
+            'update(41, 1, {"low_stock_alert":true}, {"low_stock_alert":"low_stock_alert"})',
+        ], $this->calls);
     }
 
     public function testBulkUpdate_BothSelections_IsRefused(): void
@@ -401,11 +431,11 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $this->product['product_type'] = 'combinations';
         $this->rows = [self::row(40, [1, 8]), self::row(46, [2, 8], ['default' => true]), self::row(47, [2, 11])];
         $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]], 46 => ['attribute_ids' => [2, 8], 'shops' => [1]], 47 => ['attribute_ids' => [2, 11], 'shops' => [1]]];
-        $this->repository->method('defaultCombination')->willReturn(0);
+        $this->defaults = [1 => 46];
 
         $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'combination_ids' => [46], 'dry_run' => false]);
 
-        self::assertSame(['delete(46, [1], [1], 1)', 'setDefault(7, 40, 1, 1)'], $this->calls);
+        self::assertSame(['delete(46, [1], [1], 1)', 'setDefault(7, 40, 1, 1)', 'syncDefaultCache(7, 1)'], $this->calls);
     }
 
     public function testDelete_TheLastCombinations_MakesTheProductStandard(): void
@@ -419,7 +449,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
 
         $result = $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'all' => true, 'dry_run' => false]);
 
-        self::assertSame(['delete(40, [1], [1], 1)', 'setProductType(7, 1, standard)'], $this->calls);
+        self::assertSame(['delete(40, [1], [1], 1)', 'syncDefaultCache(7, 1)', 'setProductType(7, 1, standard)'], $this->calls);
         self::assertSame(1, $result['deleted']);
     }
 
@@ -440,7 +470,137 @@ final class CombinationToolsTest extends CatalogStructureTestCase
 
         $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'combination_ids' => [40], 'all_shops' => true, 'dry_run' => false]);
 
-        self::assertSame(['delete(40, [1,2], [1,2], 1)'], $this->calls);
+        self::assertSame(['delete(40, [1,2], [1,2], 1)', 'syncDefaultCache(7, 1)'], $this->calls);
+    }
+
+    public function testGenerate_FailureAfterSomeWereCreated_GivesThemADefaultAndKeepsTheType(): void
+    {
+        $this->repository->method('productLevelStock')->willReturn([]);
+        $gateway = $this->createMock(CombinationGateway::class);
+        $gateway->method('generate')->willReturnCallback(function (): never {
+            $this->existing = [50 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+
+            throw new GenerationFailed('PrestaShop could not save combination 2 of 2 (database error).', null, [50]);
+        });
+        $gateway->expects(self::once())->method('setProductType')->with(7, 1, 'combinations');
+        $gateway->expects(self::once())->method('setDefault')->with(7, 50, 1, 1);
+        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+
+        $this->expectException(GenerationFailed::class);
+
+        $this->call($tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 2, 8], 'dry_run' => false]);
+    }
+
+    public function testGenerate_ValuesOfSomeGroupsOnly_WarnsInTheDryRunAndTheRun(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+        $this->defaults = [1 => 40];
+
+        $dryRun = $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [2]]);
+        $run = $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [2], 'dry_run' => false]);
+        $same = $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [2, 11]]);
+
+        self::assertStringContainsString('use the attribute groups #1, #2, these values the groups #1', (string) $dryRun['warning']);
+        self::assertSame($dryRun['warning'], $run['warning']);
+        self::assertArrayNotHasKey('warning', $same);
+    }
+
+    public function testGenerate_StandardTypedProductThatHasCombinations_FixesTheTypeWithoutLookingAtItsStock(): void
+    {
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+        $this->defaults = [1 => 40];
+        $this->repository->expects(self::never())->method('productLevelStock');
+
+        $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 2, 8], 'dry_run' => false]);
+
+        self::assertSame(['setProductType(7, 1, combinations)', 'generate(7, [[2,8]], [1])'], $this->calls);
+    }
+
+    public function testGenerate_TypeChangeOnAProductOfShopsNotManaged_IsForbidden(): void
+    {
+        \Shop::$multistore = true;
+        $this->productShops = [1, 2];
+        $this->repository->method('productLevelStock')->willReturn([]);
+
+        $this->expectException(ForbiddenException::class);
+
+        try {
+            $this->call($this->tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 8], 'dry_run' => false]);
+        } finally {
+            self::assertSame([], $this->calls);
+        }
+    }
+
+    public function testUpdate_SameImagesInAnotherOrder_AreNotWritten(): void
+    {
+        $this->rows = [self::row(46, [1, 8], ['image_ids' => [90, 91]])];
+        $this->shops['product_attribute:46'] = [1, 2];
+
+        $result = $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'image_ids' => [91, 90]]);
+
+        self::assertSame(['assertValid(46, 1, [], [])', 'update(46, 1, [], [])'], $this->calls);
+        self::assertSame([], $result['other_shops']);
+    }
+
+    public function testBulkUpdate_DryRunWithAValueTheCoreRefuses_IsRefused(): void
+    {
+        $this->rows = [self::row(40, [1, 8])];
+        $gateway = $this->createMock(CombinationGateway::class);
+        $gateway->method('assertValid')->willThrowException(new InvalidArgumentsException('Invalid value for "wholesale_price".'));
+        $gateway->expects(self::never())->method('update');
+        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+
+        $this->expectException(InvalidArgumentsException::class);
+
+        $this->call($tools, 'combinations_bulk_update', ['product_id' => 7, 'wholesale_price' => 5]);
+    }
+
+    public function testDelete_TheLastCombinationsOfAProductOfShopsNotManaged_IsForbiddenEvenInDryRun(): void
+    {
+        \Shop::$multistore = true;
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['default' => true])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+        $this->defaults = [1 => 40];
+
+        try {
+            $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'all' => true]);
+            self::fail('Changing the type of a product of shops not managed should be refused.');
+        } catch (ForbiddenException) {
+        }
+
+        // Some combinations left: the type does not change, the deletion goes on.
+        $this->rows[] = self::row(41, [2, 8]);
+        $this->existing[41] = ['attribute_ids' => [2, 8], 'shops' => [1]];
+        $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'combination_ids' => [40], 'dry_run' => false]);
+
+        self::assertSame(['delete(40, [1], [1], 1)', 'setDefault(7, 41, 1, 1)', 'syncDefaultCache(7, 1)'], $this->calls);
+    }
+
+    public function testDelete_AllShops_GivesEachShopThatLostItsDefaultTheFirstOneLeftThere(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->rows = [self::row(40, [1, 8], ['default' => true]), self::row(41, [2, 8])];
+        $this->existing = [
+            40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]],
+            41 => ['attribute_ids' => [2, 8], 'shops' => [1]],
+            42 => ['attribute_ids' => [1, 11], 'shops' => [2]],
+            43 => ['attribute_ids' => [2, 11], 'shops' => [2]],
+        ];
+        $this->shops['product_attribute:40'] = [1, 2];
+        // Shop 2 had 40 as default: it goes, 42 takes its place; shop 1 gets 41.
+        $this->defaults = [1 => 40, 2 => 40];
+
+        $this->call($this->tools, 'combinations_delete', ['product_id' => 7, 'combination_ids' => [40], 'all_shops' => true, 'dry_run' => false]);
+
+        self::assertSame([
+            'delete(40, [1,2], [1,2], 1)',
+            'setDefault(7, 41, 1, 1)',
+            'setDefault(7, 42, 2, 1)',
+            'syncDefaultCache(7, 1)',
+        ], $this->calls);
     }
 
     /**
