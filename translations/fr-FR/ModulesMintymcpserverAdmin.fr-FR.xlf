@@ -334,6 +334,10 @@
         <source>Change the order of the photos of a product, or its main photo.</source>
         <target state="final">Changer l'ordre des photos d'un produit, ou sa photo principale.</target>
       </trans-unit>
+      <trans-unit id="6a61bbaa718f314658317aece9122b05" approved="yes">
+        <source>Change the status of merchandise returns (e-mails the customer)</source>
+        <target state="final">Changer le statut des retours produits (envoie un e-mail au client)</target>
+      </trans-unit>
       <trans-unit id="6816a305a98b2e362cffcb8590a97d41" approved="yes">
         <source>Changed by a later change: undo it first</source>
         <target state="final">Modifié par une modification plus récente : annulez-la d'abord</target>
@@ -1254,6 +1258,10 @@
         <source>Read installed modules</source>
         <target state="final">Consulter les modules installés</target>
       </trans-unit>
+      <trans-unit id="9f1a861f728125ca19944258da2906c3" approved="yes">
+        <source>Read merchandise returns (customer explanations need personal data)</source>
+        <target state="final">Consulter les retours produits (les explications des clients demandent les données personnelles)</target>
+      </trans-unit>
       <trans-unit id="450a4e743f1919dd9fde3ef37d85b96c" approved="yes">
         <source>Read order and return statuses</source>
         <target state="final">Consulter les statuts de commande et de retour</target>
@@ -1329,6 +1337,10 @@
       <trans-unit id="38070661d5ad384d9c7d21895dc4e784" approved="yes">
         <source>Related products</source>
         <target state="final">Produits associés</target>
+      </trans-unit>
+      <trans-unit id="3c2e02030b369811989ae53254856cf5" approved="yes">
+        <source>Remove products from merchandise returns</source>
+        <target state="final">Retirer des produits des retours produits</target>
       </trans-unit>
       <trans-unit id="ed4e8f506bbe310f5d0f7bc26ca8c1f9" approved="yes">
         <source>Replace that file with the downloaded one. If it already lists other servers, copy only the block below into its "mcpServers" section instead.</source>

@@ -92,6 +92,9 @@ enum Capability: string implements RightInterface
     case CUSTOMER_SERVICE_READ = 'customer_service.read';
     case CUSTOMER_SERVICE_UPDATE = 'customer_service.update';
     case CUSTOMER_SERVICE_REPLY = 'customer_service.reply';
+    case MERCHANDISE_RETURNS_READ = 'merchandise_returns.read';
+    case MERCHANDISE_RETURNS_UPDATE = 'merchandise_returns.update';
+    case MERCHANDISE_RETURNS_DELETE = 'merchandise_returns.delete';
 
     public function id(): string
     {
@@ -143,6 +146,8 @@ enum Capability: string implements RightInterface
             self::CACHE_READ, self::CACHE_CLEAR => 'AdminPerformance',
             // Customers > Customer Service.
             self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'AdminCustomerThreads',
+            // Customer Service > Merchandise Returns (legacy AdminReturn page, Symfony page from 9.x: same tab).
+            self::MERCHANDISE_RETURNS_READ, self::MERCHANDISE_RETURNS_UPDATE, self::MERCHANDISE_RETURNS_DELETE => 'AdminReturn',
         };
     }
 
@@ -159,10 +164,10 @@ enum Capability: string implements RightInterface
             self::ATTRIBUTES_CREATE, self::BRANDS_CREATE, self::SUPPLIERS_CREATE, self::TAX_RULES_CREATE, self::PRICE_RULES_CREATE, self::ORDER_STATUSES_CREATE, self::CUSTOMER_SERVICE_REPLY => 'create',
             self::PRODUCTS_UPDATE, self::CATEGORIES_UPDATE, self::CUSTOMERS_UPDATE, self::ADDRESSES_UPDATE,
             self::CART_RULES_UPDATE, self::ORDERS_UPDATE, self::CMS_UPDATE, self::CONTENT_UPDATE, self::TRANSLATIONS_UPDATE,
-            self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE, self::CUSTOMER_SERVICE_UPDATE => 'update',
+            self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE, self::CUSTOMER_SERVICE_UPDATE, self::MERCHANDISE_RETURNS_UPDATE => 'update',
             self::PRODUCTS_DELETE, self::CATEGORIES_DELETE, self::CUSTOMERS_DELETE, self::ADDRESSES_DELETE,
             self::CART_RULES_DELETE, self::ORDERS_DELETE, self::CMS_DELETE,
-            self::FEATURES_DELETE, self::ATTRIBUTES_DELETE, self::BRANDS_DELETE, self::SUPPLIERS_DELETE, self::PRICE_RULES_DELETE, self::ORDER_STATUSES_DELETE, self::CACHE_CLEAR => 'delete',
+            self::FEATURES_DELETE, self::ATTRIBUTES_DELETE, self::BRANDS_DELETE, self::SUPPLIERS_DELETE, self::PRICE_RULES_DELETE, self::ORDER_STATUSES_DELETE, self::CACHE_CLEAR, self::MERCHANDISE_RETURNS_DELETE => 'delete',
             default => 'read',
         };
     }
@@ -196,7 +201,8 @@ enum Capability: string implements RightInterface
             self::STOCK_READ, self::STOCK_UPDATE => 'stock',
             self::PRICE_RULES_READ, self::PRICE_RULES_CREATE, self::PRICE_RULES_UPDATE, self::PRICE_RULES_DELETE => 'cart_rules',
             self::CUSTOMER_GROUPS_READ => 'customers',
-            self::ORDERS_REFUND, self::ORDER_STATUSES_READ, self::ORDER_STATUSES_CREATE, self::ORDER_STATUSES_UPDATE, self::ORDER_STATUSES_DELETE, self::CARRIERS_READ, self::CARTS_READ => 'orders',
+            self::ORDERS_REFUND, self::ORDER_STATUSES_READ, self::ORDER_STATUSES_CREATE, self::ORDER_STATUSES_UPDATE, self::ORDER_STATUSES_DELETE, self::CARRIERS_READ, self::CARTS_READ,
+            self::MERCHANDISE_RETURNS_READ, self::MERCHANDISE_RETURNS_UPDATE, self::MERCHANDISE_RETURNS_DELETE => 'orders',
             self::SEO_READ, self::SEO_UPDATE => 'seo',
             self::MODULES_READ, self::MODULES_UPDATE, self::MENU_READ, self::MENU_UPDATE, self::THEME_READ, self::THEME_UPDATE, self::CACHE_READ, self::CACHE_CLEAR => 'shop',
             self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'customer_service',
@@ -286,6 +292,9 @@ enum Capability: string implements RightInterface
             self::CUSTOMER_SERVICE_READ => 'Read customer service threads (messages need personal data)',
             self::CUSTOMER_SERVICE_UPDATE => 'Change customer service threads (status, read, private notes)',
             self::CUSTOMER_SERVICE_REPLY => 'Reply to customers by e-mail (customer service)',
+            self::MERCHANDISE_RETURNS_READ => 'Read merchandise returns (customer explanations need personal data)',
+            self::MERCHANDISE_RETURNS_UPDATE => 'Change the status of merchandise returns (e-mails the customer)',
+            self::MERCHANDISE_RETURNS_DELETE => 'Remove products from merchandise returns',
         };
     }
 

@@ -45,6 +45,11 @@ parameters:
       identifier: function.alreadyNarrowedType
       path: classes/ShopAdmin/ModuleSwitcher.php
       reportUnmatched: false
+    # OrderReturn::setCancelledStatus() exists from PrestaShop 9.2, called only there (CoreFeatures::returnLinesCancellable()).
+    -
+      identifier: staticMethod.notFound
+      path: classes/Order/MerchandiseReturnWriter.php
+      reportUnmatched: false
     # PrestaShop 8 annotation class, aliased only there.
     -
       identifier: class.notFound

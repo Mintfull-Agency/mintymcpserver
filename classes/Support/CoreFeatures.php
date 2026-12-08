@@ -22,4 +22,24 @@ final class CoreFeatures
     {
         return self::$cache[__FUNCTION__] ??= property_exists(\FeatureValue::class, 'position');
     }
+
+    /**
+     * The Symfony Merchandise Returns page e-mails the customer on a status change from PrestaShop 9.2
+     * (the 9.0 and 9.1 command handler saves the status only).
+     */
+    public static function returnStatusHandlerSendsEmail(): bool
+    {
+        return self::$cache[__FUNCTION__] ??= method_exists(
+            'PrestaShop\PrestaShop\Adapter\OrderReturn\CommandHandler\UpdateOrderReturnStateHandler',
+            'sendStateChangeEmail'
+        );
+    }
+
+    /**
+     * Lines of a merchandise return can be marked cancelled (order_return_detail.cancelled) from PrestaShop 9.2.
+     */
+    public static function returnLinesCancellable(): bool
+    {
+        return self::$cache[__FUNCTION__] ??= method_exists(\OrderReturn::class, 'setCancelledStatus');
+    }
 }

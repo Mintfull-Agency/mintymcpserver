@@ -77,7 +77,8 @@ final class ToolSearch
         ['invoice', 'facture', 'facturation'],
         ['payment', 'paiement', 'reglement'],
         ['tracking', 'suivi'],
-        ['return', 'retour'],
+        ['return', 'retour', 'rma'],
+        ['merchandise', 'marchandise'],
         ['country', 'pays'],
         ['context', 'contexte', 'shop', 'boutique', 'magasin'],
     ];
