@@ -374,7 +374,7 @@ final class CustomerThreadServiceTest extends TestCase
     private function message(int $id, int $idEmployee, string $text, bool $private, string $file = ''): array
     {
         return [
-            'id_customer_message' => $id, 'id_employee' => $idEmployee, 'id_product' => 0, 'message' => $text, 'file_name' => $file,
+            'id_customer_message' => $id, 'id_employee' => $idEmployee, 'message' => $text, 'file_name' => $file,
             'private' => $private ? 1 : 0, 'read' => 0, 'date_add' => '2026-12-01 09:0' . $id . ':00',
             'employee_firstname' => $idEmployee > 0 ? 'Ada' : null, 'employee_lastname' => $idEmployee > 0 ? 'Admin' : null,
         ];

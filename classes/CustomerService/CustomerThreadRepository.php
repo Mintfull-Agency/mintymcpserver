@@ -133,7 +133,8 @@ class CustomerThreadRepository
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'customer_message` m WHERE m.`id_customer_thread` = ' . $idThread
         );
         $rows = $this->db->executeS(
-            'SELECT m.`id_customer_message`, m.`id_employee`, m.`id_product`, m.`message`, m.`file_name`, m.`private`, m.`read`, m.`date_add`,'
+            // No m.`id_product`: the column only exists from PrestaShop 9 (the thread has its own id_product).
+            'SELECT m.`id_customer_message`, m.`id_employee`, m.`message`, m.`file_name`, m.`private`, m.`read`, m.`date_add`,'
             . ' e.`firstname` AS employee_firstname, e.`lastname` AS employee_lastname'
             . ' FROM `' . _DB_PREFIX_ . 'customer_message` m'
             . ' LEFT JOIN `' . _DB_PREFIX_ . 'employee` e ON (e.`id_employee` = m.`id_employee`)'

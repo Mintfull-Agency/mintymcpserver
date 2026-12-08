@@ -368,7 +368,6 @@ class CustomerThreadService
             'private' => (bool) $row['private'],
             'date' => (string) $row['date_add'],
             'read' => (bool) $row['read'],
-            'id_product' => (int) $row['id_product'] > 0 ? (int) $row['id_product'] : null,
             'text' => $revealPersonalData ? ($truncated ? mb_substr($text, 0, self::MAX_MESSAGE_LENGTH) : $text) : null,
             'text_truncated' => $revealPersonalData && $truncated,
             // Listed by its stored name only: files are never served through MCP.
