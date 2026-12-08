@@ -697,7 +697,7 @@ class ProductService
         if (!$allShops) {
             throw new ConflictException(
                 sprintf(
-                    'The stock of this shop is shared with %s: setting quantity here changes it there too.',
+                    'The stock of this shop is shared with %s: its quantity and out-of-stock behaviour set here change there too.',
                     implode(', ', array_map(static fn (array $shop): string => sprintf('%s (%d)', $shop['name'], $shop['id']), $others))
                 ),
                 'Tell the user which shops share this stock, then call again with all_shops true once they agree. Nothing was changed.'
