@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Extension\Attribute;
 
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\ExtensionRight;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Security\RightInterface;
@@ -16,11 +17,14 @@ use Mintfull\MintyMcpServer\Security\RightInterface;
  *
  * Each such module gets two rights, declared for it and disabled until a super administrator
  * enables them: "<module>.tools.read" for its read-only tools and "<module>.tools.write" for the
- * others, both checked against the employee's permission on the Modules page and both flagged
- * as revealing personal data. A tool can name
- * another right in its meta ("minty/right"): a built-in one or one its module declares in the
- * actionMintyMcpServerRegisterRights hook. A module hooked on actionMintyMcpServerRegisterTools
- * is read through the hook only, so that its tools are not published twice.
+ * others, both checked against the employee's permission on the Modules page. Those tools run
+ * with the module's own access (ps_mcp_tools calls the webservice with a key that holds every
+ * permission): nothing tells whether they return customers or orders, so they also require
+ * personal_data.read, and a connection told that personal data is masked never gets them.
+ * A tool can name another right in its meta ("minty/right"): a built-in one or one its module
+ * declares in the actionMintyMcpServerRegisterRights hook. A module hooked on
+ * actionMintyMcpServerRegisterTools is read through the hook only, so that its tools are not
+ * published twice.
  *
  * @internal
  */
@@ -34,19 +38,26 @@ final class AttributeExtensions
 
     private static ?self $shared = null;
 
+    /** Errors already logged, so that they are not written on every request. */
+    private const LOG_FILE = 'mintymcpserver/attribute-errors.json';
+
     /** @var array<string, list<AttributeTool>> tools read so far, by module */
     private array $tools = [];
+
+    private readonly OnceLog $log;
 
     /**
      * $modules lists the modules publishing attribute tools, on the context shop only (true) or on any shop (false).
      *
-     * @param \Closure(bool): list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}> $modules
+     * @param \Closure(bool): list<array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>}> $modules
      */
     public function __construct(
-        private readonly ModuleLogger $logger,
+        ModuleLogger $logger,
         private readonly \Closure $modules,
         private readonly AttributeReader $reader = new AttributeReader(),
+        ?OnceLog $log = null,
     ) {
+        $this->log = $log ?? new OnceLog($logger);
     }
 
     /**
@@ -57,7 +68,11 @@ final class AttributeExtensions
         if (null === self::$shared) {
             $logger = new ModuleLogger();
             $scanner = new ModuleScanner($logger);
-            self::$shared = new self($logger, static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly));
+            self::$shared = new self(
+                $logger,
+                static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly),
+                log: new OnceLog($logger, CacheFile::inCacheDir(self::LOG_FILE)),
+            );
         }
 
         return self::$shared;
@@ -95,7 +110,7 @@ final class AttributeExtensions
                         $catalog->register($right, $module['module']);
                     }
                 } catch (\Throwable $e) {
-                    $this->logger->error(sprintf('The right %s of the module %s could not be declared, its MCP tools are skipped: %s', self::defaultRightId($module['module'], $readOnly), $module['module'], $e->getMessage()), [
+                    $this->log->error(self::scope($module), sprintf('The right %s of the module %s could not be declared, its MCP tools are skipped: %s', self::defaultRightId($module['module'], $readOnly), $module['module'], $e->getMessage()), [
                         'module' => $module['module'],
                     ]);
                 }
@@ -116,9 +131,11 @@ final class AttributeExtensions
             }
             foreach ($this->toolsOf($module) as $tool) {
                 try {
-                    $registry->add(AttributeToolAdapter::definition($tool, self::rightFor($tool, $catalog)));
+                    // The default rights stand for tools that may return anything: personal data too.
+                    $alsoRequires = isset($tool->meta[self::META_RIGHT]) ? [] : [Capability::PERSONAL_DATA_READ];
+                    $registry->add(AttributeToolAdapter::definition($tool, self::rightFor($tool, $catalog), $alsoRequires));
                 } catch (\Throwable $e) {
-                    $this->logger->error(sprintf('The MCP tool %s::%s of the module %s is skipped: %s', $tool->class, $tool->method, $tool->module, $e->getMessage()), [
+                    $this->log->error(self::scope($module), sprintf('The MCP tool %s::%s of the module %s is skipped: %s', $tool->class, $tool->method, $tool->module, $e->getMessage()), [
                         'module' => $tool->module,
                     ]);
                 }
@@ -161,14 +178,22 @@ final class AttributeExtensions
     }
 
     /**
-     * @return list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
+     * @param array{module: string, version: string} $module
+     */
+    private static function scope(array $module): string
+    {
+        return $module['module'] . '@' . $module['version'];
+    }
+
+    /**
+     * @return list<array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
      */
     private function listModules(bool $contextShopOnly): array
     {
         try {
             return ($this->modules)($contextShopOnly);
         } catch (\Throwable $e) {
-            $this->logger->error(sprintf('The modules with MCP tools declared with attributes could not be listed: %s', $e->getMessage()), [
+            $this->log->error('scan', sprintf('The modules with MCP tools declared with attributes could not be listed: %s', $e->getMessage()), [
                 'file' => $e->getFile() . ':' . $e->getLine(),
             ]);
 
@@ -177,7 +202,7 @@ final class AttributeExtensions
     }
 
     /**
-     * @param array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>} $module
+     * @param array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>} $module
      *
      * @return list<AttributeTool>
      */
@@ -188,8 +213,9 @@ final class AttributeExtensions
             return $this->tools[$name];
         }
 
-        $onError = function (string $message) use ($name): void {
-            $this->logger->error($message, ['module' => $name]);
+        $scope = self::scope($module);
+        $onError = function (string $message) use ($name, $scope): void {
+            $this->log->error($scope, $message, ['module' => $name]);
         };
         $tools = [];
         // Composer classes of the module (src/): PrestaShop only loads them when it builds the module.
@@ -200,8 +226,10 @@ final class AttributeExtensions
         foreach ($module['classes'] as $entry) {
             $class = $entry['class'];
             try {
-                if (!class_exists($class) && !str_contains($entry['file'], '..')) {
-                    require_once $module['dir'] . $entry['file'];
+                $file = $module['dir'] . $entry['file'];
+                // is_file() first: require_once would print a warning, into the MCP response in debug mode.
+                if (!class_exists($class) && !str_contains($entry['file'], '..') && is_file($file)) {
+                    require_once $file;
                 }
                 if (!class_exists($class, false)) {
                     $onError(sprintf('The class %s of the module %s was not found in %s.', $class, $name, $entry['file']));

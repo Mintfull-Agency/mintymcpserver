@@ -204,6 +204,11 @@ final class AttributeReader
             if (!is_array($properties) || !is_array($required)) {
                 throw new \InvalidArgumentException('the schema "definition" must hold "properties" and "required" as arrays');
             }
+            foreach ($properties as $name => $schema) {
+                if (is_array($schema)) {
+                    $properties[$name] = self::withItems($schema, null);
+                }
+            }
             /** @var array<string, array<string, mixed>> $properties checked by ToolRegistry */
             /** @var list<string> $required checked by ToolRegistry */
             return [$properties, $required];
@@ -238,7 +243,7 @@ final class AttributeReader
                     ? $fields['definition']
                     : array_replace($schema, array_filter($fields, static fn (mixed $value): bool => null !== $value));
             }
-            $properties[$name] = $schema;
+            $properties[$name] = self::withItems($schema, self::parameterItemType($method->getDocComment(), $name));
             if ($parameter->isOptional()) {
                 $optional[] = $name;
             }
@@ -459,6 +464,57 @@ final class AttributeReader
         }
 
         return [] === $lines ? null : implode(' ', $lines);
+    }
+
+    /**
+     * OpenAI clients (ChatGPT, Codex) refuse an array schema without "items", and the whole tool list
+     * with it: the item type comes from the @param type (list<int>, string[]...), any value otherwise.
+     *
+     * @param array<mixed> $schema
+     *
+     * @return array<mixed>
+     */
+    private static function withItems(array $schema, ?string $itemType): array
+    {
+        $type = $schema['type'] ?? null;
+        $isArray = 'array' === $type || (is_array($type) && in_array('array', $type, true));
+        if (!$isArray || array_key_exists('items', $schema)) {
+            return $schema;
+        }
+        $schema['items'] = null === $itemType ? new \stdClass() : ['type' => $itemType];
+
+        return $schema;
+    }
+
+    /**
+     * JSON type of the items of an array parameter, from its @param type: list<int>, array<string, int>, int[].
+     */
+    private static function parameterItemType(string|false $docComment, string $parameter): ?string
+    {
+        if (false === $docComment) {
+            return null;
+        }
+        foreach (self::docLines($docComment) as $line) {
+            if (1 !== preg_match('/^@param\s+(.+?)\s+\$' . preg_quote($parameter, '/') . '\b/', $line, $matches)) {
+                continue;
+            }
+            $docType = strtolower(str_replace(' ', '', $matches[1]));
+            if (1 === preg_match('/^(?:non-empty-)?(?:list|array)<(?:[a-z-]+,)?([a-z-]+)>$/', $docType, $item)
+                || 1 === preg_match('/^([a-z-]+)\[\]$/', $docType, $item)
+            ) {
+                return match ($item[1]) {
+                    'int', 'integer', 'positive-int', 'non-negative-int' => 'integer',
+                    'float', 'double' => 'number',
+                    'string', 'non-empty-string' => 'string',
+                    'bool', 'boolean' => 'boolean',
+                    default => null,
+                };
+            }
+
+            return null;
+        }
+
+        return null;
     }
 
     private static function parameterDescription(string|false $docComment, string $parameter): ?string

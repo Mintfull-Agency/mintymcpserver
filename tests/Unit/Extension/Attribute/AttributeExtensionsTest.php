@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute;
 
 use Mintfull\MintyMcpServer\Extension\Attribute\AttributeExtensions;
+use Mintfull\MintyMcpServer\Extension\Attribute\CacheFile;
 use Mintfull\MintyMcpServer\Extension\Attribute\ModuleScanner;
+use Mintfull\MintyMcpServer\Extension\Attribute\OnceLog;
 use Mintfull\MintyMcpServer\Extension\ExtensionLoader;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
@@ -93,6 +95,78 @@ final class AttributeExtensionsTest extends TestCase
         self::assertSame(Capability::STATS_READ, $registry->get('everblock_blocks_shop')?->capability);
         self::assertSame('weather.tools.write', $registry->get('weather_get')?->capability?->id());
         self::assertSame([], $this->errors);
+    }
+
+    public function testLoadTools_DefaultRight_AlsoRequiresPersonalData(): void
+    {
+        $extensions = $this->extensions([$this->module('everblock', 'Ever Block', BlockTools::class)]);
+        $catalog = new RightCatalog();
+        $extensions->loadRights($catalog, []);
+        $catalog->freeze();
+        $registry = new ToolRegistry($catalog);
+
+        $extensions->loadTools($registry, $catalog, []);
+
+        self::assertSame([Capability::PERSONAL_DATA_READ], $registry->get('everblock_blocks_list')?->alsoRequires);
+        self::assertSame([Capability::PERSONAL_DATA_READ], $registry->get('everblock_block_delete')?->alsoRequires);
+        // A tool that names its right says what it touches: nothing added.
+        self::assertSame([], $registry->get('everblock_blocks_shop')?->alsoRequires);
+    }
+
+    public function testLoadTools_SameErrorOnTheNextRequests_IsLoggedOnce(): void
+    {
+        $path = sys_get_temp_dir() . '/minty-once-log-' . bin2hex(random_bytes(4)) . '.json';
+        $file = new CacheFile($path);
+        $load = function () use ($file): void {
+            $extensions = new AttributeExtensions(
+                $this->logger,
+                fn (bool $contextShopOnly): array => [$this->module('intruder', 'Intruder', BlockTools::class)],
+                log: new OnceLog($this->logger, $file)
+            );
+            $extensions->loadTools(new ToolRegistry(new RightCatalog()), new RightCatalog(), []);
+        };
+
+        try {
+            $load();
+            $load();
+            $load();
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        self::assertCount(3, $this->errors);
+    }
+
+    public function testOnceLog_NewModuleVersion_LogsTheErrorAgain(): void
+    {
+        $log = new OnceLog($this->logger);
+
+        $log->error('everblock@1.0.0', 'Broken.');
+        $log->error('everblock@1.0.0', 'Broken.');
+        $log->error('everblock@1.1.0', 'Broken.');
+
+        self::assertSame(['Broken.', 'Broken.'], $this->errors);
+    }
+
+    public function testCacheFile_InvalidUtf8_IsWrittenAndReadBack(): void
+    {
+        $path = sys_get_temp_dir() . '/minty-cache-' . bin2hex(random_bytes(4)) . '.json';
+        $file = new CacheFile($path);
+
+        try {
+            self::assertTrue($file->write(['ever@1.0.0' => ['label' => "Ever \xB1 Block"]]));
+            self::assertSame(['ever@1.0.0' => ['label' => "Ever \u{FFFD} Block"]], $file->read());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testCacheFile_OutsidePrestaShop_StoresNothing(): void
+    {
+        self::assertFalse(CacheFile::inCacheDir('mintymcpserver/test.json')->write(['a' => 1]));
+        self::assertSame([], CacheFile::inCacheDir('mintymcpserver/test.json')->read());
     }
 
     public function testLoadTools_ModuleHookedOnTheToolsHook_IsLeftToTheHook(): void
@@ -211,7 +285,7 @@ final class AttributeExtensionsTest extends TestCase
     }
 
     /**
-     * @param list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}> $modules
+     * @param list<array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>}> $modules
      */
     private function extensions(array $modules): AttributeExtensions
     {
@@ -221,10 +295,10 @@ final class AttributeExtensionsTest extends TestCase
     /**
      * @param class-string $class
      *
-     * @return array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}
+     * @return array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>}
      */
     private function module(string $name, string $label, string $class): array
     {
-        return ['module' => $name, 'label' => $label, 'dir' => __DIR__ . '/Fixtures/', 'classes' => [['class' => $class, 'file' => 'unused.php']]];
+        return ['module' => $name, 'version' => '1.0.0', 'label' => $label, 'dir' => __DIR__ . '/Fixtures/', 'classes' => [['class' => $class, 'file' => 'unused.php']]];
     }
 }

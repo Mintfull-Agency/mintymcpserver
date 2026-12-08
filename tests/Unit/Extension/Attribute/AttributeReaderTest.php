@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\Extension\Attribute\AttributeTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BlockTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BrokenTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\NeedsServiceTools;
+use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\OrderTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\PingTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\WeatherTools;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -72,6 +73,16 @@ final class AttributeReaderTest extends TestCase
         // No annotations: the MCP defaults make it a write tool.
         self::assertFalse($weather->readOnly);
         self::assertTrue($weather->destructive);
+    }
+
+    public function testRead_ArrayParameters_AlwaysDescribeTheirItems(): void
+    {
+        $sorted = $this->read(OrderTools::class, 'orders')['orders_sorted'];
+
+        self::assertSame(['type' => 'integer'], $sorted->properties['ids']['items']);
+        self::assertEquals(new \stdClass(), $sorted->properties['tags']['items']);
+        self::assertSame('{"type":"array","default":[],"items":{}}', json_encode($sorted->properties['tags']));
+        self::assertSame([], $this->errors);
     }
 
     public function testRead_AttributeOnAnInvokableClass_PublishesItsInvokeMethod(): void

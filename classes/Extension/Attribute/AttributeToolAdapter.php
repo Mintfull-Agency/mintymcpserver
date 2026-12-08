@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Mcp\ToolOutput;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\RightInterface;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\Json;
 
 /**
  * Turns a tool declared with an attribute into a ToolDefinition: same checks, audit, rate
@@ -32,7 +33,10 @@ final class AttributeToolAdapter
      */
     public const META_UNDOABLE = 'minty/undoable';
 
-    public static function definition(AttributeTool $tool, RightInterface $right): ToolDefinition
+    /**
+     * @param list<RightInterface> $alsoRequires rights required on top of $right
+     */
+    public static function definition(AttributeTool $tool, RightInterface $right, array $alsoRequires = []): ToolDefinition
     {
         $logArguments = $tool->meta[self::META_LOG_ARGUMENTS] ?? false;
         $undoable = $tool->meta[self::META_UNDOABLE] ?? null;
@@ -53,6 +57,7 @@ final class AttributeToolAdapter
             idempotent: $tool->idempotent,
             logArguments: $logArguments,
             undoable: $undoable,
+            alsoRequires: $alsoRequires,
         );
     }
 
@@ -61,14 +66,15 @@ final class AttributeToolAdapter
      */
     public static function call(AttributeTool $tool, Args $args, AuthContext $context): array|ToolOutput
     {
+        $values = $args->all();
         foreach ($tool->required as $name) {
-            if (!$args->has($name)) {
+            // A required nullable argument may be null: only a missing key is refused here.
+            if (!array_key_exists($name, $values)) {
                 throw new InvalidArgumentsException(sprintf('Argument "%s" is required.', $name), null, [$name => 'required']);
             }
         }
 
         $method = new \ReflectionMethod($tool->class, $tool->method);
-        $values = $args->all();
         $bound = [];
         foreach ($method->getParameters() as $parameter) {
             $name = $parameter->getName();
@@ -84,6 +90,10 @@ final class AttributeToolAdapter
                 throw new InvalidArgumentsException(sprintf('Argument "%s" is required.', $name), null, [$name => 'required']);
             }
             $bound[$name] = self::convert($parameter, $value);
+            $schema = $tool->properties[$name] ?? null;
+            if (is_array($schema)) {
+                SchemaConstraints::check($name, $schema, $bound[$name]);
+            }
         }
 
         $instance = $method->isStatic() ? null : new $tool->class();
@@ -109,6 +119,13 @@ final class AttributeToolAdapter
             return $value;
         }
 
+        // A value that already has one of the types keeps it: 42 sent to int|string stays an int,
+        // whichever order reflection lists the types in.
+        foreach ($types as $type) {
+            if (self::hasExactType($type, $value)) {
+                return $value;
+            }
+        }
         foreach ($types as $type) {
             $converted = self::convertTo($type, $value);
             if (null !== $converted) {
@@ -171,13 +188,35 @@ final class AttributeToolAdapter
                 return is_array($value) && ([] === $value || !array_is_list($value)) ? [(object) $value] : null;
         }
 
-        if (enum_exists($type) && is_subclass_of($type, \BackedEnum::class) && (is_int($value) || is_string($value))) {
-            $case = $type::tryFrom($value);
+        if (enum_exists($type) && is_subclass_of($type, \BackedEnum::class)) {
+            // tryFrom() takes the backing type only: under strict_types, "1" for an int enum is a TypeError.
+            $backing = (string) (new \ReflectionEnum($type))->getBackingType();
+            $converted = self::convertTo('int' === $backing ? 'int' : 'string', $value);
+            if (null === $converted) {
+                return null;
+            }
+            /** @var int|string $backingValue converted to the backing type above */
+            $backingValue = $converted[0];
+            $case = $type::tryFrom($backingValue);
 
             return null === $case ? null : [$case];
         }
 
         return null;
+    }
+
+    private static function hasExactType(string $type, mixed $value): bool
+    {
+        return match ($type) {
+            'int' => is_int($value),
+            'float' => is_float($value),
+            'string' => is_string($value),
+            'bool' => is_bool($value),
+            'true' => true === $value,
+            'false' => false === $value,
+            'array', 'iterable' => is_array($value),
+            default => false,
+        };
     }
 
     private static function jsonTypeName(string $type): string
@@ -215,10 +254,13 @@ final class AttributeToolAdapter
         if ($result instanceof ToolOutput) {
             return $result;
         }
-        if ($result instanceof \JsonSerializable) {
-            $result = $result->jsonSerialize();
-        } elseif ($result instanceof \stdClass) {
-            $result = (array) $result;
+        if (is_object($result) && str_ends_with(get_class($result), 'CallToolResult')) {
+            $result = self::callToolResult($tool, $result);
+        }
+        // Any object as the SDK sends it (json_encode()): a DTO with public properties included.
+        // Checked before anything else would fail: the tool has already run, a write may be saved.
+        if (is_object($result) || is_array($result)) {
+            $result = json_decode(Json::encode($result), true, 512, JSON_THROW_ON_ERROR);
         }
 
         if (null === $result || is_scalar($result) || (is_array($result) && array_is_list($result) && [] !== $result)) {
@@ -230,5 +272,26 @@ final class AttributeToolAdapter
         }
 
         throw new \UnexpectedValueException(sprintf('The MCP tool %s::%s returned %s, which cannot be sent as JSON.', $tool->class, $tool->method, get_debug_type($result)));
+    }
+
+    /**
+     * The SDK's CallToolResult: an error result is a refusal for the client (and the audit log),
+     * a successful one is answered with its structured content, or its content otherwise.
+     */
+    private static function callToolResult(AttributeTool $tool, object $result): mixed
+    {
+        $data = json_decode(Json::encode($result), true, 512, JSON_THROW_ON_ERROR);
+        $data = is_array($data) ? $data : [];
+        if (true === ($data['isError'] ?? false)) {
+            $texts = [];
+            foreach (is_array($data['content'] ?? null) ? $data['content'] : [] as $content) {
+                if (is_array($content) && is_string($content['text'] ?? null) && '' !== trim($content['text'])) {
+                    $texts[] = trim($content['text']);
+                }
+            }
+            throw new ToolException([] === $texts ? sprintf('"%s" refused the call.', $tool->name) : implode("\n", $texts));
+        }
+
+        return is_array($data['structuredContent'] ?? null) ? $data['structuredContent'] : ($data['content'] ?? null);
     }
 }

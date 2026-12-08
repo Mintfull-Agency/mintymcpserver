@@ -12,8 +12,9 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
  * tool attribute.
  *
  * Instantiating every module and reading their files is too slow for each MCP call: the result
- * is cached per module and version in the PrestaShop cache directory. Upgrading a module or
- * clearing the cache (Advanced Parameters > Performance) makes it read again.
+ * is cached per module and version in the PrestaShop cache directory, a module that could not be
+ * read included (logged once). Upgrading a module, clearing the cache (Advanced Parameters >
+ * Performance) or removing one of the cached files makes it read again.
  *
  * @internal
  */
@@ -27,8 +28,11 @@ final class ModuleScanner
     /** Directories that never hold the module's own tool classes. */
     private const SKIPPED_DIRECTORIES = ['vendor', 'node_modules', 'tests', 'test', 'translations', 'mails', 'views', 'upgrade', '.git'];
 
-    public function __construct(private readonly ModuleLogger $logger)
+    private readonly CacheFile $cache;
+
+    public function __construct(private readonly ModuleLogger $logger, ?CacheFile $cache = null)
     {
+        $this->cache = $cache ?? CacheFile::inCacheDir(self::CACHE_FILE);
     }
 
     /**
@@ -37,7 +41,7 @@ final class ModuleScanner
      *
      * @param bool $contextShopOnly true: only the modules enabled on the context shop; false: on any shop
      *
-     * @return list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
+     * @return list<array{module: string, version: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
      */
     public function modules(bool $contextShopOnly): array
     {
@@ -56,7 +60,7 @@ final class ModuleScanner
             ORDER BY m.`id_module`'
         );
 
-        $cache = $this->readCache();
+        $cache = $this->cache->read();
         $fresh = [];
         $modules = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
@@ -64,19 +68,23 @@ final class ModuleScanner
             if ('mintymcpserver' === $name || 1 !== preg_match('/^[A-Za-z0-9_-]{1,64}\z/', $name)) {
                 continue;
             }
-            $key = $name . '@' . (string) ($row['version'] ?? '');
-            $entry = $cache[$key] ?? $this->inspect($name);
-            if (null === $entry) {
-                continue;
+            $version = (string) ($row['version'] ?? '');
+            $key = $name . '@' . $version;
+            $directory = _PS_MODULE_DIR_ . $name . '/';
+            $entry = $cache[$key] ?? null;
+            // Files deployed without a version change (git, rsync, FTP): a listed file gone means read again.
+            if (null === $entry || !self::isValidEntry($entry) || !self::filesExist($directory, $entry['classes'])) {
+                $entry = $this->inspect($name, $version);
             }
             $fresh[$key] = $entry;
             if ($entry['compliant'] && (0 === $idShop || '1' === (string) ($row['in_shop'] ?? '0'))) {
-                $modules[] = ['module' => $name, 'label' => $entry['label'], 'dir' => _PS_MODULE_DIR_ . $name . '/', 'classes' => $entry['classes']];
+                $modules[] = ['module' => $name, 'version' => $version, 'label' => $entry['label'], 'dir' => $directory, 'classes' => $entry['classes']];
             }
         }
 
-        if ($fresh != $cache) {
-            $this->writeCache($fresh);
+        if ($fresh != $cache && !$this->cache->write($fresh)) {
+            // Not fatal: the modules are read again on the next call.
+            $this->logger->warning(sprintf('The list of modules with MCP tools declared with attributes could not be cached in %s.', $this->cache->directory()));
         }
 
         return $modules;
@@ -121,9 +129,12 @@ final class ModuleScanner
     }
 
     /**
-     * @return array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}|null null when the module cannot be read
+     * A module that cannot be read is cached as not compliant, so that it is neither built nor logged
+     * on every request.
+     *
+     * @return array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}
      */
-    private function inspect(string $name): ?array
+    private function inspect(string $name, string $version): array
     {
         try {
             $module = \Module::getInstanceByName($name);
@@ -137,12 +148,12 @@ final class ModuleScanner
                 'classes' => $this->classesIn(_PS_MODULE_DIR_ . $name, $name),
             ];
         } catch (\Throwable $e) {
-            $this->logger->error(sprintf('The module %s could not be checked for MCP tools declared with attributes: %s', $name, $e->getMessage()), [
+            $this->logger->error(sprintf('The module %s %s could not be checked for MCP tools declared with attributes, it is skipped until it is upgraded or the cache is cleared: %s', $name, $version, $e->getMessage()), [
                 'module' => $name,
                 'file' => $e->getFile() . ':' . $e->getLine(),
             ]);
 
-            return null;
+            return ['compliant' => false, 'label' => $name, 'classes' => []];
         }
     }
 
@@ -193,48 +204,34 @@ final class ModuleScanner
         return null;
     }
 
-    private static function cachePath(): ?string
-    {
-        return defined('_PS_CACHE_DIR_') ? rtrim((string) constant('_PS_CACHE_DIR_'), '/') . '/' . self::CACHE_FILE : null;
-    }
-
     /**
-     * @return array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}>
+     * @phpstan-assert-if-true array{compliant: bool, label: string, classes: list<array{class: string, file: string}>} $entry
      */
-    private function readCache(): array
+    private static function isValidEntry(mixed $entry): bool
     {
-        $path = self::cachePath();
-        if (null === $path || !is_file($path)) {
-            return [];
+        if (!is_array($entry) || !is_bool($entry['compliant'] ?? null) || !is_string($entry['label'] ?? null) || !is_array($entry['classes'] ?? null)) {
+            return false;
         }
-        $data = json_decode((string) file_get_contents($path), true);
-
-        /** @var array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}> $data written by writeCache() */
-        return is_array($data) ? $data : [];
-    }
-
-    /**
-     * @param array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}> $entries
-     */
-    private function writeCache(array $entries): void
-    {
-        $path = self::cachePath();
-        if (null === $path) {
-            return;
-        }
-        $directory = dirname($path);
-        // Checked first: a PHP warning would be printed into the MCP response in debug mode.
-        $writable = is_dir($directory) ? is_writable($directory) : is_writable(dirname($directory)) && mkdir($directory, 0775);
-        $temporary = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (!$writable
-            || false === file_put_contents($temporary, json_encode($entries, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))
-            || !rename($temporary, $path)
-        ) {
-            if (is_file($temporary)) {
-                unlink($temporary);
+        foreach ($entry['classes'] as $class) {
+            if (!is_array($class) || !is_string($class['class'] ?? null) || !is_string($class['file'] ?? null)) {
+                return false;
             }
-            // Not fatal: the modules are read again on the next call.
-            $this->logger->warning(sprintf('The list of modules with MCP tools declared with attributes could not be cached in %s.', $directory));
         }
+
+        return true;
+    }
+
+    /**
+     * @param list<array{class: string, file: string}> $classes
+     */
+    private static function filesExist(string $directory, array $classes): bool
+    {
+        foreach ($classes as $class) {
+            if (!is_file($directory . $class['file'])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

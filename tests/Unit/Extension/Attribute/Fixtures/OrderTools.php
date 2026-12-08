@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures;
+
+use Mcp\Capability\Attribute\McpTool;
+use Mcp\Capability\Attribute\Schema;
+
+/**
+ * Written for the MCP PHP SDK, which validates the arguments against the schema before the call.
+ */
+final class OrderTools
+{
+    /**
+     * @param list<int> $ids Order IDs.
+     *
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_sorted')]
+    public function sorted(
+        #[Schema(enum: ['ASC', 'DESC'])] string $dir = 'ASC',
+        #[Schema(minimum: 1, maximum: 100)] int $limit = 10,
+        #[Schema(pattern: '^[A-Z]{9}$')] ?string $reference = null,
+        #[Schema(maxItems: 3, uniqueItems: true)] array $ids = [],
+        array $tags = [],
+    ): array {
+        return ['dir' => $dir, 'limit' => $limit, 'reference' => $reference, 'ids' => $ids, 'tags' => $tags];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_lookup')]
+    public function lookup(int|string $idOrReference): array
+    {
+        return ['type' => get_debug_type($idOrReference)];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_flag')]
+    public function flag(Priority $level, ?string $note): array
+    {
+        return ['level' => $level->name, 'note' => $note];
+    }
+
+    #[McpTool(name: 'orders_create')]
+    public function create(): object
+    {
+        $order = new class () {
+            public int $id = 12;
+            public string $reference = 'XKBKNABJK';
+            protected string $secret = 'hidden';
+        };
+
+        return $order;
+    }
+
+    #[McpTool(name: 'orders_refused')]
+    public function refused(): FakeCallToolResult
+    {
+        return new FakeCallToolResult([(object) ['type' => 'text', 'text' => 'Order 7 is already shipped.']], true);
+    }
+
+    #[McpTool(name: 'orders_structured')]
+    public function structured(): FakeCallToolResult
+    {
+        return new FakeCallToolResult([(object) ['type' => 'text', 'text' => '{"id":7}']], false, ['id' => 7]);
+    }
+}

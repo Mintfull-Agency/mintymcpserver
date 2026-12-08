@@ -15,6 +15,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BlockTools;
+use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\OrderTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\PingTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\WeatherTools;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -114,6 +115,96 @@ final class AttributeToolAdapterTest extends TestCase
         self::assertFalse($definition->undoable);
     }
 
+    public function testDefinition_AlsoRequires_IsKeptOnTheDefinition(): void
+    {
+        $definition = AttributeToolAdapter::definition($this->tool(BlockTools::class, 'everblock_blocks_list'), Capability::CMS_READ, [Capability::PERSONAL_DATA_READ]);
+
+        self::assertSame([Capability::PERSONAL_DATA_READ], $definition->alsoRequires);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public static function schemaViolations(): iterable
+    {
+        yield 'SQL after an enum value' => ['orders_sorted', ['dir' => 'ASC, (SELECT 1)'], 'Argument "dir" must be one of: \'ASC\', \'DESC\'.'];
+        yield 'under the minimum' => ['orders_sorted', ['limit' => 0], 'Argument "limit" must be greater than or equal to 1.'];
+        yield 'over the maximum' => ['orders_sorted', ['limit' => '101'], 'Argument "limit" must be less than or equal to 100.'];
+        yield 'pattern' => ['orders_sorted', ['reference' => 'XKBKNABJK\' OR 1'], 'Argument "reference" does not match the expected format.'];
+        yield 'too many items' => ['orders_sorted', ['ids' => [1, 2, 3, 4]], 'Argument "ids" must hold at most 3 items.'];
+        yield 'duplicate items' => ['orders_sorted', ['ids' => [1, 1]], 'Argument "ids" must not hold the same item twice.'];
+        yield 'item type from @param' => ['orders_sorted', ['ids' => [1, 'two']], 'Argument "ids[1]" must be of type integer.'];
+        yield 'minLength' => ['weather_get', ['city' => 'L'], 'Argument "city" must be at least 2 characters long.'];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('schemaViolations')]
+    public function testCall_ValueBreakingTheSchema_ThrowsAClientErrorBeforeTheCall(string $name, array $arguments, string $message): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->call($this->classOf($name), $name, $arguments);
+    }
+
+    public function testCall_ValuesWithinTheSchema_AreAccepted(): void
+    {
+        self::assertSame(
+            ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 1]],
+            $this->call(OrderTools::class, 'orders_sorted', ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 1]])
+        );
+    }
+
+    public function testCall_UnionType_KeepsAValueThatAlreadyHasOneOfTheTypes(): void
+    {
+        self::assertSame(['type' => 'int'], $this->call(OrderTools::class, 'orders_lookup', ['idOrReference' => 42]));
+        self::assertSame(['type' => 'string'], $this->call(OrderTools::class, 'orders_lookup', ['idOrReference' => 'XKBKNABJK']));
+    }
+
+    public function testCall_IntBackedEnumFromAString_IsConverted(): void
+    {
+        self::assertSame(['level' => 'High', 'note' => 'urgent'], $this->call(OrderTools::class, 'orders_flag', ['level' => '2', 'note' => 'urgent']));
+    }
+
+    public function testCall_IntBackedEnumUnknownValue_ThrowsAClientError(): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+
+        $this->call(OrderTools::class, 'orders_flag', ['level' => 'urgent', 'note' => null]);
+    }
+
+    public function testCall_RequiredNullableArgument_AcceptsNullButNotAMissingKey(): void
+    {
+        self::assertSame(['level' => 'Low', 'note' => null], $this->call(OrderTools::class, 'orders_flag', ['level' => 1, 'note' => null]));
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('Argument "note" is required.');
+        $this->call(OrderTools::class, 'orders_flag', ['level' => 1]);
+    }
+
+    public function testCall_PlainObjectResult_IsEncodedWithItsPublicProperties(): void
+    {
+        self::assertSame(['id' => 12, 'reference' => 'XKBKNABJK'], $this->call(OrderTools::class, 'orders_create', []));
+    }
+
+    public function testCall_CallToolResultWithIsError_IsARefusal(): void
+    {
+        try {
+            $this->call(OrderTools::class, 'orders_refused', []);
+            self::fail('A ToolException was expected.');
+        } catch (ToolException $e) {
+            self::assertNotInstanceOf(InvalidArgumentsException::class, $e);
+            self::assertSame('Order 7 is already shipped.', $e->getMessage());
+        }
+    }
+
+    public function testCall_CallToolResultWithStructuredContent_ReturnsIt(): void
+    {
+        self::assertSame(['id' => 7], $this->call(OrderTools::class, 'orders_structured', []));
+    }
+
     public function testDefinition_MetaKeyNotBoolean_IsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -143,6 +234,7 @@ final class AttributeToolAdapterTest extends TestCase
         $module = match ($class) {
             WeatherTools::class => 'weather',
             PingTool::class => 'monitor',
+            OrderTools::class => 'orders',
             default => 'everblock',
         };
         foreach ((new AttributeReader())->read($class, $module, static function (string $message): void {
@@ -153,6 +245,14 @@ final class AttributeToolAdapterTest extends TestCase
             }
         }
         self::fail(sprintf('No tool %s in %s.', $name, $class));
+    }
+
+    /**
+     * @return class-string
+     */
+    private function classOf(string $name): string
+    {
+        return str_starts_with($name, 'weather') ? WeatherTools::class : OrderTools::class;
     }
 
     /**
