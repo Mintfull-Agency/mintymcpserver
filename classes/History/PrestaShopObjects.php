@@ -621,6 +621,9 @@ final class PrestaShopObjects implements ShopObjects
             if ([] === $states) {
                 return ['snapshot' => null, 'reason' => DeletionPolicy::REASON_SNAPSHOT_FAILED];
             }
+            if (DeletionPolicy::isHeavyObject($class, (array) reset($states)['fields'])) {
+                return ['snapshot' => null, 'reason' => DeletionPolicy::REASON_NOT_LIGHT];
+            }
 
             $rows = $this->deletedRows()->linkedRows($class, $id);
             if (null === $rows) {
