@@ -202,10 +202,16 @@ final class McpHttpHandler
      */
     private function maybePurge(): void
     {
-        if (1 === random_int(1, 200)) {
+        if (1 !== random_int(1, 200)) {
+            return;
+        }
+        // The request has been handled: a failed purge must not turn its answer into an error.
+        try {
             $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
             ModuleLogger::purgeFiles($this->settings->logRetentionDays());
             $this->changes->purgeOld();
+        } catch (\Throwable $e) {
+            $this->logger->error('Retention purge failed: ' . $e->getMessage());
         }
     }
 }
