@@ -216,7 +216,7 @@ class MintyMcpServer extends Module
         $idShop = isset($params['idShop']) ? (int) $params['idShop'] : null;
         $this->reportWrite(static function (ChangeRecording $recording) use ($key, $multilingual, $idShopGroup, $idShop): void {
             // Only the file, class and function of each frame: never the arguments (the values).
-            $writer = ConfigurationWriter::moduleOf(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), _PS_MODULE_DIR_);
+            $writer = ConfigurationWriter::hookedModuleOf(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), _PS_MODULE_DIR_);
             $recording->configurationWillChange($key, $multilingual, $idShopGroup, $idShop, $writer);
         });
     }

@@ -39,21 +39,44 @@ final class ConfigurationWriterTest extends TestCase
             ['file' => '/var/www/html/classes/Hook.php', 'class' => 'Ps_accounts', 'function' => 'hookActionObjectStockAvailableUpdateAfter'],
             ['file' => '/var/www/html/modules/mintymcpserver/classes/Stock/StockGateway.php', 'class' => 'StockAvailableCore', 'function' => 'update'],
         ], 'ps_accounts'];
+        yield 'token refreshed through Hook::exec() and coreCallHook()' => [[
+            ...self::hookFrames(),
+            ['file' => '/var/www/html/modules/othermodule/src/TokenStore.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
+            ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Othermodule\TokenStore', 'function' => 'refresh'],
+            ['file' => '/var/www/html/src/Adapter/Hook/HookDispatcher.php', 'class' => 'HookCore', 'function' => 'coreCallHook'],
+            ['file' => '/var/www/html/modules/mintymcpserver/classes/Catalog/Writer.php', 'class' => 'HookCore', 'function' => 'exec'],
+        ], 'othermodule'];
         yield 'key written by a tool of this module' => [[
             ...self::hookFrames(),
             ['file' => '/var/www/html/modules/mintymcpserver/classes/ShopAdmin/MenuWriter.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
-        ], 'mintymcpserver'];
-        yield 'global value, through updateGlobalValue()' => [[
+            ['file' => '/var/www/html/modules/mintymcpserver/classes/Mcp/ToolRegistry.php', 'class' => 'MenuWriter', 'function' => 'save'],
+            ['file' => '/var/www/html/modules/mintymcpserver/controllers/front/mcp.php', 'class' => 'ToolRegistry', 'function' => 'call'],
+        ], null];
+        yield 'key written on purpose by the tool of an extension module' => [[
+            ...self::hookFrames(),
+            ['file' => '/var/www/html/modules/mymod/src/Mcp/ApiKeyTool.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
+            ['file' => '/var/www/html/modules/mintymcpserver/classes/Mcp/ToolRegistry.php', 'class' => 'Mymod\Mcp\ApiKeyTool', 'function' => '{closure}'],
+            ['file' => '/var/www/html/modules/mintymcpserver/controllers/front/mcp.php', 'class' => 'ToolRegistry', 'function' => 'call'],
+            ['file' => '/var/www/html/classes/controller/Controller.php', 'class' => 'MintymcpserverMcpModuleFrontController', 'function' => 'postProcess'],
+            ['file' => '/var/www/html/classes/Dispatcher.php', 'class' => 'ControllerCore', 'function' => 'run'],
+        ], null];
+        yield 'global value written by another module from a hook' => [[
             ...self::hookFrames(),
             ['file' => '/var/www/html/classes/Configuration.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
             ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Configuration', 'function' => 'updateGlobalValue'],
+            ['file' => '/var/www/html/classes/Hook.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
         ], 'othermodule'];
+        yield 'global value written by another module outside any hook' => [[
+            ...self::hookFrames(),
+            ['file' => '/var/www/html/classes/Configuration.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
+            ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Configuration', 'function' => 'updateGlobalValue'],
+        ], null];
         yield 'core service, through the Symfony adapter, called by the tool' => [[
             ...self::hookFrames(),
             ['file' => '/var/www/html/src/Adapter/Configuration.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
             ['file' => '/var/www/html/src/Core/Domain/Something.php', 'class' => 'PrestaShop\PrestaShop\Adapter\Configuration', 'function' => 'set'],
             ['file' => '/var/www/html/modules/mintymcpserver/classes/Catalog/Writer.php', 'class' => 'Some\Handler', 'function' => 'handle'],
-        ], 'mintymcpserver'];
+        ], null];
         yield 'core alone' => [[
             ...self::hookFrames(),
             ['file' => '/var/www/html/classes/SpecificPrice.php', 'class' => 'ConfigurationCore', 'function' => 'updateGlobalValue'],
@@ -63,7 +86,8 @@ final class ConfigurationWriterTest extends TestCase
         yield 'frame without a file' => [[
             ...self::hookFrames(),
             ['class' => 'ConfigurationCore', 'function' => 'updateValue'],
-            ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
+            ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Othermodule\Repo', 'function' => 'save'],
+            ['file' => '/var/www/html/classes/Hook.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
         ], 'othermodule'];
     }
 
@@ -71,15 +95,18 @@ final class ConfigurationWriterTest extends TestCase
      * @param list<array{file?: string, class?: string, function?: string}> $frames
      */
     #[DataProvider('provideStacks')]
-    public function testModuleOf_Stack_IsTheInnermostModule(array $frames, ?string $expected): void
+    public function testHookedModuleOf_Stack_IsTheInnermostModuleCalledByAHook(array $frames, ?string $expected): void
     {
-        self::assertSame($expected, ConfigurationWriter::moduleOf($frames, self::MODULES));
+        self::assertSame($expected, ConfigurationWriter::hookedModuleOf($frames, self::MODULES));
     }
 
-    public function testModuleOf_WindowsPaths_AreNormalised(): void
+    public function testHookedModuleOf_WindowsPaths_AreNormalised(): void
     {
-        $frames = [['file' => 'C:\www\modules\othermodule\src\Repo.php', 'class' => 'Configuration', 'function' => 'updateValue']];
+        $frames = [
+            ['file' => 'C:\www\modules\othermodule\src\Repo.php', 'class' => 'Configuration', 'function' => 'updateValue'],
+            ['file' => 'C:\www\classes\Hook.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
+        ];
 
-        self::assertSame('othermodule', ConfigurationWriter::moduleOf($frames, 'C:\www\modules\\'));
+        self::assertSame('othermodule', ConfigurationWriter::hookedModuleOf($frames, 'C:\www\modules\\'));
     }
 }

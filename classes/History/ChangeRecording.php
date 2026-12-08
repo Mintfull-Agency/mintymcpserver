@@ -230,8 +230,9 @@ final class ChangeRecording
     }
 
     /**
-     * @param string|null $writtenBy technical name of the module whose code wrote the key
-     *                               (ConfigurationWriter), null when unknown or the core alone
+     * @param string|null $writtenBy technical name of the module that wrote the key from one of its
+     *                               hooks (ConfigurationWriter::hookedModuleOf()), null when unknown,
+     *                               the core alone or a tool's own write
      */
     public function configurationWillChange(string $key, bool $multilingual, ?int $idShopGroup, ?int $idShop, ?string $writtenBy = null): void
     {
