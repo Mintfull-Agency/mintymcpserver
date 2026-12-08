@@ -1125,6 +1125,7 @@ class McpAdminController extends AbstractAdminController
         return [
             'products' => $this->trans('Products', [], self::DOMAIN),
             'customers' => $this->trans('Customers', [], self::DOMAIN),
+            'customer_service' => $this->trans('Customer service', [], self::DOMAIN),
             'cart_rules' => $this->trans('Promotions', [], self::DOMAIN),
             'orders' => $this->trans('Orders', [], self::DOMAIN),
             'stats' => $this->trans('Statistics', [], self::DOMAIN),

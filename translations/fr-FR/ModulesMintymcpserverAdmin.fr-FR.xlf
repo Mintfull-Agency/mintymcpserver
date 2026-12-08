@@ -314,6 +314,10 @@
         <source>Change %id% is undone. The undo is change %undo%: undo it to put the values back.</source>
         <target state="final">La modification %id% est annulée. L'annulation est la modification %undo% : annulez-la pour remettre les valeurs.</target>
       </trans-unit>
+      <trans-unit id="5b5e6eb720051afc9d6d76e6386b98a1" approved="yes">
+        <source>Change customer service threads (status, read, private notes)</source>
+        <target state="final">Modifier les fils du service client (statut, lu, notes privées)</target>
+      </trans-unit>
       <trans-unit id="fe9f0df7d958378704298ae73f9a063b" approved="yes">
         <source>Change page layouts</source>
         <target state="final">Modifier les mises en page</target>
@@ -549,6 +553,10 @@
       <trans-unit id="ce26601dac0dea138b7295f02b7620a7" approved="yes">
         <source>Customer</source>
         <target state="final">Client</target>
+      </trans-unit>
+      <trans-unit id="2273d1167a6212812d95dc8fadbae78e" approved="yes">
+        <source>Customer service</source>
+        <target state="final">Service client</target>
       </trans-unit>
       <trans-unit id="e6d0e1c8fc6a4fcf47869df87e04cd88" approved="yes">
         <source>Customers</source>
@@ -1226,6 +1234,10 @@
         <source>Read customer groups</source>
         <target state="final">Consulter les groupes de clients</target>
       </trans-unit>
+      <trans-unit id="62aa9cb7975f606cdf0449b736eda969" approved="yes">
+        <source>Read customer service threads (messages need personal data)</source>
+        <target state="final">Consulter le service client (les messages demandent les données personnelles)</target>
+      </trans-unit>
       <trans-unit id="a8405260a9577ec83d30782bd43fd25d" approved="yes">
         <source>Read customers (personal data masked)</source>
         <target state="final">Lire les clients (données personnelles masquées)</target>
@@ -1313,6 +1325,10 @@
       <trans-unit id="ed4e8f506bbe310f5d0f7bc26ca8c1f9" approved="yes">
         <source>Replace that file with the downloaded one. If it already lists other servers, copy only the block below into its "mcpServers" section instead.</source>
         <target state="final">Remplacez ce fichier par celui téléchargé. S'il contient déjà d'autres serveurs, copiez plutôt le bloc ci-dessous dans sa section « mcpServers ».</target>
+      </trans-unit>
+      <trans-unit id="c72c8f70b058c610ceef49010f62cc4d" approved="yes">
+        <source>Reply to customers by e-mail (customer service)</source>
+        <target state="final">Répondre aux clients par e-mail (service client)</target>
       </trans-unit>
       <trans-unit id="8eea62084ca7e541d918e823422bd82e" approved="yes">
         <source>Result</source>

@@ -203,6 +203,9 @@ final class McpServerFactory
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\OrderStatusTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CarrierTools::create($db, $logger));
 
+        // [providers:customer-service] (keep this marker: tools of this group are registered below it)
+        $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CustomerServiceTools::create($db, $logger));
+
         // [providers:catalog-structure] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\AttributeTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\FeatureTools::create($db, $logger));
