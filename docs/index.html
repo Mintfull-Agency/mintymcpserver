@@ -949,12 +949,12 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <caption>Tools of the "Products and categories" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
 <tr id="tool-products_search"><th scope="row"><code>products_search</code></th><td>Searches products by name, reference, EAN13, UPC, MPN or id, with a maximum stock filter.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-product_get"><th scope="row"><code>product_get</code></th><td>Full detail of a product: type, prices excluding and including tax, stock, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-product_get"><th scope="row"><code>product_get</code></th><td>Full detail of a product: type, prices excluding and including tax, ecotax, unit price, stock, out-of-stock behaviour and labels, page of the product while disabled, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-categories_list"><th scope="row"><code>categories_list</code></th><td>Category tree of the shop, to pick ids.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-tax_rules_groups_list"><th scope="row"><code>tax_rules_groups_list</code></th><td>Tax rules groups usable on products, with their rate in the default country.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-manufacturers_list"><th scope="row"><code>manufacturers_list</code></th><td>Lists the brands of the shop.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
-<tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price, stock, status, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding or including tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
+<tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>.</td><td><code>products.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-combinations_list"><th scope="row"><code>combinations_list</code></th><td>Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, cost price, minimal quantity, low stock, availability date, default, stock and images.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-combinations_generate"><th scope="row"><code>combinations_generate</code></th><td>Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
@@ -974,7 +974,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <caption>Tools of the "Bulk catalog and texts per language" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
 <tr id="tool-catalog_find_products"><th scope="row"><code>catalog_find_products</code></th><td>Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none enabled, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-catalog_update_products"><th scope="row"><code>catalog_update_products</code></th><td>Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with <code>max_changes</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-catalog_update_products"><th scope="row"><code>catalog_update_products</code></th><td>Applies an action to every product of a filter (add or remove a category, main category, enable, disable with an optional redirect such as 301 to each main category, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with <code>max_changes</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-catalog_create_category"><th scope="row"><code>catalog_create_category</code></th><td>Creates a category with the same name in every language, or returns the one that already exists under this parent with this name.</td><td><code>categories.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-catalog_set_product_features"><th scope="row"><code>catalog_set_product_features</code></th><td>Gives a feature value in bulk to products found by id, reference or EAN, 500 lines per call.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-catalog_get_product_texts"><th scope="row"><code>catalog_get_product_texts</code></th><td>Reads the native texts of 50 products at most in one language (name, summary, description, meta, URL).</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
@@ -1242,7 +1242,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-seo_get_settings"><th scope="row"><code>seo_get_settings</code></th><td>SEO and URL settings of the shop, domains, languages, presence of <code>robots.txt</code>, <code>llms.txt</code> and sitemap, with warnings.</td><td><code>seo.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-seo_list_meta_pages"><th scope="row"><code>seo_list_meta_pages</code></th><td>Built-in pages of the shop (home, contact, search...) with their title, description and friendly URL.</td><td><code>seo.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-seo_update_meta_page"><th scope="row"><code>seo_update_meta_page</code></th><td>Changes the title, the description or the friendly URL of a configurable page, on this shop only.</td><td><code>seo.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
-<tr id="tool-seo_audit_products"><th scope="row"><code>seo_audit_products</code></th><td>Products whose SEO fields have issues, per language (missing, too long or duplicate meta, thin description).</td><td><code>seo.read</code>, <code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-seo_audit_products"><th scope="row"><code>seo_audit_products</code></th><td>Products whose SEO fields have issues, per language (missing, too long or duplicate meta, thin description), and disabled products whose page answers 404 or 410.</td><td><code>seo.read</code>, <code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-seo_audit_categories"><th scope="row"><code>seo_audit_categories</code></th><td>Categories whose SEO fields have issues, and categories displayed without an active product.</td><td><code>seo.read</code>, <code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-seo_audit_cms_pages"><th scope="row"><code>seo_audit_cms_pages</code></th><td>CMS pages whose SEO fields or content have issues, and pages closed to indexing.</td><td><code>seo.read</code>, <code>cms.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-seo_audit_brands"><th scope="row"><code>seo_audit_brands</code></th><td>Brands whose SEO fields have issues, without a logo, or disabled but used by products.</td><td><code>seo.read</code>, <code>brands.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
@@ -1548,7 +1548,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_get",
    "title": "Get a product",
-   "description": "Full detail of a product: type, prices excluding and including tax, stock, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL.",
+   "description": "Full detail of a product: type, prices excluding and including tax, ecotax, unit price, stock, out-of-stock behaviour and labels, page of the product while disabled, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1612,7 +1612,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_create",
    "title": "Create a product",
-   "description": "Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding tax, categories, related products, tags.",
+   "description": "Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding or including tax, categories, related products, tags.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1628,7 +1628,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_update",
    "title": "Update a product",
-   "description": "Changes only the given fields of a product (price, stock, status, texts, categories, related products, tags, standard or virtual type).",
+   "description": "Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1820,7 +1820,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "catalog_update_products",
    "title": "Catalog: update products in bulk",
-   "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with max_changes.",
+   "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable with an optional redirect such as 301 to each main category, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with max_changes.",
    "group": "catalog",
    "group_label": "Bulk catalog and texts per language",
    "rights": [
@@ -4432,7 +4432,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "seo_audit_products",
    "title": "SEO: audit products",
-   "description": "Products whose SEO fields have issues, per language (missing, too long or duplicate meta, thin description).",
+   "description": "Products whose SEO fields have issues, per language (missing, too long or duplicate meta, thin description), and disabled products whose page answers 404 or 410.",
    "group": "seo",
    "group_label": "SEO and AI visibility",
    "rights": [
