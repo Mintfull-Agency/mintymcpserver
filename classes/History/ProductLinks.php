@@ -17,7 +17,9 @@ namespace Mintfull\MintyMcpServer\History;
  *   and so must be recreated from their texts on undo;
  * - carriers: ['ids' => list<id_carrier_reference>] ticked for the product on the shop of the change
  *   (product_carrier is per shop), only the references that still have a carrier (deleted = 0): the
- *   core ignores the others. [] = none ticked, the product accepts every carrier.
+ *   core ignores the others. [] = none ticked, the product accepts every carrier;
+ * - combination_images: ['images' => [id_product_attribute => list<id_image>]], the images each
+ *   combination of the product shows (product_attribute_image, global), combinations without any left out.
  */
 final class ProductLinks
 {
@@ -26,8 +28,9 @@ final class ProductLinks
     public const ACCESSORIES = 'accessories';
     public const FEATURES = 'features';
     public const CARRIERS = 'carriers';
+    public const COMBINATION_IMAGES = 'combination_images';
 
-    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS];
+    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS, self::COMBINATION_IMAGES];
 
     /** Class of the object the links belong to, as in the history records. */
     public const PRODUCT_CLASS = 'Product';
@@ -110,6 +113,18 @@ final class ProductLinks
                 ksort($custom);
 
                 return ['values' => $values, 'custom' => $custom];
+
+            case self::COMBINATION_IMAGES:
+                $images = [];
+                foreach (is_array($links['images'] ?? null) ? $links['images'] : [] as $idCombination => $imageIds) {
+                    $list = self::ids(is_array($imageIds) ? $imageIds : []);
+                    if ((int) $idCombination > 0 && [] !== $list) {
+                        $images[(int) $idCombination] = $list;
+                    }
+                }
+                ksort($images);
+
+                return ['images' => $images];
         }
 
         return [];
@@ -129,8 +144,9 @@ final class ProductLinks
 
     /**
      * What a revert shows: one entry per part that differs (the whole list for categories, related
-     * products and carriers, a language for tags, a feature for features). "now" is the state after
-     * the change, "restored" the state the revert puts back.
+     * products and carriers, a language for tags, a feature for features, a combination for the
+     * images of the combinations). "now" is the state after the change, "restored" the state the
+     * revert puts back.
      *
      * Feature values are given by id; a custom value as "custom: <text>" in $idLang (the value
      * itself is recreated with a new id on undo).
@@ -138,7 +154,7 @@ final class ProductLinks
      * @param array<mixed> $before
      * @param array<mixed> $after
      *
-     * @return list<array{field: string, id_lang: int|null, id_feature?: int, now: list<int|string>, restored: list<int|string>}>
+     * @return list<array{field: string, id_lang: int|null, id_feature?: int, id_combination?: int, now: list<int|string>, restored: list<int|string>}>
      */
     public static function changes(string $kind, array $before, array $after, int $idLang): array
     {
@@ -177,6 +193,18 @@ final class ProductLinks
                     }
                 }
                 break;
+
+            case self::COMBINATION_IMAGES:
+                $combinations = array_unique(array_merge(array_keys($before['images']), array_keys($after['images'])));
+                sort($combinations);
+                foreach ($combinations as $idCombination) {
+                    $old = $before['images'][$idCombination] ?? [];
+                    $new = $after['images'][$idCombination] ?? [];
+                    if ($old !== $new) {
+                        $changes[] = ['field' => $kind, 'id_lang' => null, 'id_combination' => (int) $idCombination, 'now' => $new, 'restored' => $old];
+                    }
+                }
+                break;
         }
 
         return $changes;
@@ -185,8 +213,8 @@ final class ProductLinks
     /**
      * The ids a link set points to, by kind of target, to check they still exist before putting
      * them back: categories, products (related products), predefined feature values, carrier
-     * references. Tags are recreated from their names, custom feature values from their texts:
-     * never missing.
+     * references, images (images of the combinations). Tags are recreated from their names,
+     * custom feature values from their texts: never missing.
      *
      * @param array<mixed> $links
      *
@@ -199,6 +227,7 @@ final class ProductLinks
         return match ($kind) {
             self::CATEGORIES, self::ACCESSORIES, self::CARRIERS => $links['ids'],
             self::FEATURES => self::predefinedValues($links),
+            self::COMBINATION_IMAGES => self::imageIds($links),
             default => [],
         };
     }
@@ -222,6 +251,46 @@ final class ProductLinks
         sort($ids);
 
         return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $links normalized combination images
+     *
+     * @return list<int>
+     */
+    public static function imageIds(array $links): array
+    {
+        $ids = [] === ($links['images'] ?? []) ? [] : array_merge(...array_values($links['images']));
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * What putting the combination images back writes: the images of each combination that
+     * differs, in combination order ([] removes them all).
+     *
+     * @param array<mixed> $current
+     * @param array<mixed> $wanted
+     *
+     * @return array<int, list<int>> by combination id
+     */
+    public static function combinationImageWrites(array $current, array $wanted): array
+    {
+        $current = self::normalize(self::COMBINATION_IMAGES, $current);
+        $wanted = self::normalize(self::COMBINATION_IMAGES, $wanted);
+        $combinations = array_unique(array_merge(array_keys($current['images']), array_keys($wanted['images'])));
+        sort($combinations);
+        $writes = [];
+        foreach ($combinations as $idCombination) {
+            $images = $wanted['images'][$idCombination] ?? [];
+            if (($current['images'][$idCombination] ?? []) !== $images) {
+                $writes[(int) $idCombination] = $images;
+            }
+        }
+
+        return $writes;
     }
 
     /**

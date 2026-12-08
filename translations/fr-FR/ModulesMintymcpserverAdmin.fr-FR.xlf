@@ -410,6 +410,10 @@
         <source>Combination</source>
         <target state="final">Déclinaison</target>
       </trans-unit>
+      <trans-unit id="91021b8d882cbb9b9a3216188edc076a" approved="yes">
+        <source>Combination images</source>
+        <target state="final">Images des déclinaisons</target>
+      </trans-unit>
       <trans-unit id="05056c88b61208a512cf2261e13e6cd9" approved="yes">
         <source>Comma or line separated addresses or CIDR ranges. Leave empty to accept any address.</source>
         <target state="final">Adresses ou plages CIDR séparées par des virgules ou des retours à la ligne. Laisser vide pour accepter toutes les adresses.</target>

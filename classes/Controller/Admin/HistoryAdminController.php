@@ -250,6 +250,7 @@ final class HistoryAdminController extends AbstractAdminController
                 $fields[array_key_last($fields)] = [
                     'name' => $this->linkKindLabel((string) $field['field'])
                         . (isset($field['id_feature']) ? ' #' . (int) $field['id_feature'] : '')
+                        . (isset($field['id_combination']) ? ' #' . (int) $field['id_combination'] : '')
                         . (null === $idLang ? '' : ' (' . ($languages[(int) $idLang] ?? (int) $idLang) . ')'),
                     'now' => self::displayLinks($field['now'] ?? null),
                     'restored' => self::displayLinks($field['restored'] ?? null),
@@ -432,6 +433,7 @@ final class HistoryAdminController extends AbstractAdminController
             ProductLinks::ACCESSORIES => $this->trans('Related products', [], self::DOMAIN),
             ProductLinks::FEATURES => $this->trans('Features', [], self::DOMAIN),
             ProductLinks::CARRIERS => $this->trans('Carriers', [], self::DOMAIN),
+            ProductLinks::COMBINATION_IMAGES => $this->trans('Combination images', [], self::DOMAIN),
             default => $kind,
         };
     }
