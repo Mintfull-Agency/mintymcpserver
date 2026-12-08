@@ -7,7 +7,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-194 MCP tools declared (173 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 191 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 89 read, 105 write, 37 accept `dry_run`, 77 record their writes in the history.
+199 MCP tools declared (178 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 196 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 90 read, 109 write, 40 accept `dry_run`, 81 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -239,8 +239,9 @@ Continuous integration (GitHub Actions) runs the syntax check, the `vendor/` fre
 
 ## Known limitations
 
-- Combination stock and prices, and cart rule restrictions (countries, carriers, groups, product selection) are managed in the back office.
-- The product type only switches between standard and virtual; switching to or from combinations or packs is done in the back office.
+- Cart rule restrictions (countries, carriers, groups, product selection) are managed in the back office.
+- The product type switches between standard and virtual with `product_update`, and between standard and combinations by generating or deleting all the combinations; packs, and virtual products with combinations, are managed in the back office.
+- Combinations: the eco-tax, the supplier references and the shops a combination is on are managed in the back office. Deleting combinations cannot be undone.
 - Main menu items cannot be removed through MCP yet.
 - Invoice and credit slip PDFs are not returned.
 - Order line tools (`order_add_product`, `order_update_product`, `order_delete_product`) are only offered on PrestaShop 8.1 to 9.1.
