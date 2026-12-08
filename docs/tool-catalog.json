@@ -150,6 +150,7 @@
   "order_cancel": {"group": "orders", "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs confirm_paid=true."},
   "order_edit_options": {"group": "orders", "description": "What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund)."},
   "order_documents_list": {"group": "orders", "description": "Invoices, delivery slips, credit slips and payments of an order, without the PDFs."},
+  "orders_export_documents": {"group": "orders", "description": "Zip archive of the PDF invoices, delivery slips and credit slips of up to 50 orders, with the files other modules add, behind a download link valid one hour; next_cursor walks hundreds of orders."},
   "order_set_carrier": {"group": "orders", "description": "Changes the carrier of a shipment; PrestaShop recalculates the shipping costs and the totals."},
   "order_set_address": {"group": "orders", "description": "Replaces the delivery or invoice address with another address of the customer; taxes and totals recalculated."},
   "order_add_payment": {"group": "orders", "description": "Records a payment received for an order, without changing its status."},

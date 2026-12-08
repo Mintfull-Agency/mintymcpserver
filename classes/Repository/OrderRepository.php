@@ -72,6 +72,44 @@ class OrderRepository
     }
 
     /**
+     * Orders of a document export, by increasing id from $afterId so that a cursor walks them all
+     * once, even while new orders arrive.
+     *
+     * @param array{date_from?: ?string, date_to?: ?string, valid?: ?bool} $filters
+     * @param list<int>|null $ids only these orders
+     *
+     * @return list<array{id_order: int, reference: string}>
+     */
+    public function forExport(array $filters, ?array $ids, int $idShop, int $afterId, int $limit): array
+    {
+        $where = ' WHERE o.`id_order` > ' . (int) $afterId . OrderScope::restriction($idShop, 'o');
+        if (null !== $ids) {
+            if ([] === $ids) {
+                return [];
+            }
+            $where .= ' AND o.`id_order` IN (' . implode(',', array_map('intval', $ids)) . ')';
+        }
+        if (!empty($filters['date_from'])) {
+            $where .= ' AND o.`date_add` >= \'' . pSQL($filters['date_from']) . '\'';
+        }
+        if (!empty($filters['date_to'])) {
+            $where .= ' AND o.`date_add` <= \'' . pSQL($filters['date_to']) . '\'';
+        }
+        if (isset($filters['valid'])) {
+            $where .= ' AND o.`valid` = ' . ($filters['valid'] ? 1 : 0);
+        }
+
+        $rows = $this->db->executeS(
+            'SELECT o.`id_order`, o.`reference` FROM `' . _DB_PREFIX_ . 'orders` o' . $where
+            . ' ORDER BY o.`id_order` ASC LIMIT ' . max(1, (int) $limit)
+        );
+
+        return is_array($rows)
+            ? array_values(array_map(static fn (array $row): array => ['id_order' => (int) $row['id_order'], 'reference' => (string) $row['reference']], $rows))
+            : [];
+    }
+
+    /**
      * @return list<int>
      */
     public function idsByReference(string $reference, int $idShop): array

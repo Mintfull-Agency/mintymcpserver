@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Extension;
 
+use Mintfull\MintyMcpServer\Export\OrderDocuments;
 use Mintfull\MintyMcpServer\Extension\Attribute\AttributeExtensions;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
@@ -110,9 +111,31 @@ final class ExtensionLoader
     }
 
     /**
-     * @param \Closure(string): array<string, mixed> $paramsFor hook parameters for one module
+     * Lets the modules hooked on actionMintyMcpServerOrderDocuments add their files for one order of an export.
+     * A module that throws is logged and noted as missing for this order; the others still run.
      */
-    private function runPerModule(string $hookName, \Closure $paramsFor): void
+    public function collectOrderDocuments(object $order, OrderDocuments $documents, int $idShop): void
+    {
+        $this->runPerModule(
+            McpServerFactory::HOOK_ORDER_DOCUMENTS,
+            static fn (string $module): array => [
+                'order' => $order,
+                'documents' => $documents->from($module),
+                'id_shop' => $idShop,
+                'api_version' => McpServerFactory::EXTENSION_API_VERSION,
+            ],
+            static function (string $module, \Throwable $e) use ($documents): void {
+                $documents->from($module)->addMissing('Documents of ' . $module, 'The module failed: ' . $e->getMessage());
+            }
+        );
+        $documents->from('mintymcpserver');
+    }
+
+    /**
+     * @param \Closure(string): array<string, mixed> $paramsFor hook parameters for one module
+     * @param (\Closure(string, \Throwable): void)|null $onFailure called after a module failure is logged
+     */
+    private function runPerModule(string $hookName, \Closure $paramsFor, ?\Closure $onFailure = null): void
     {
         try {
             $modules = ($this->hookedModules)($hookName);
@@ -132,6 +155,9 @@ final class ExtensionLoader
                     'module' => $module['module'],
                     'file' => $e->getFile() . ':' . $e->getLine(),
                 ]);
+                if (null !== $onFailure) {
+                    $onFailure($module['module'], $e);
+                }
             }
         }
     }

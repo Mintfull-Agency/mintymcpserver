@@ -13,7 +13,7 @@ A complete, minimal module serves as a template: [`docs/examples/mintymcpexample
 
 - The rights hook always runs before the tools hook: a tool can require a right declared just before.
 - Both hooks run **module by module**. If your module throws an exception, it is logged (Advanced Parameters > Logs and `var/logs/mintymcpserver-YYYY-MM-DD.log`) with the module name, your module is skipped, and the server and the other modules keep working.
-- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.0'`). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering.
+- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.1'`: 1.1 added the order documents hook). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering.
 - Classes and methods marked `@api` in the code are the public contract. Everything else may change without notice.
 
 ## Step 1: register the module on the hooks
@@ -200,6 +200,42 @@ How the server publishes them:
 - **History**: `meta: ['minty/undoable' => false]` keeps a write out of the history, `true` forces it in (see History above).
 - **Errors**: a tool that cannot be published is logged with the module name and skipped, the others stay available. Each error is logged once per module version (again after an upgrade or a cache clear).
 
+## Add files to an order export (optional, since 1.1)
+
+`orders_export_documents` builds a zip archive with a folder per order (PDF invoice, delivery slip, credit slips). For each order, it runs `actionMintyMcpServerOrderDocuments` module by module, so that your module adds its own files: print files of a product customizer, certificates, shipping labels...
+
+| Parameter | Content |
+|---|---|
+| `$params['order']` | The `\Order` |
+| `$params['documents']` | `Export\OrderDocuments`, the folder of this order in the archive |
+| `$params['id_shop']` | Shop of the connection |
+| `$params['api_version']` | `'1.1'` or later |
+
+```php
+public function hookActionMintyMcpServerOrderDocuments(array $params): void
+{
+    if (version_compare($params['api_version'] ?? '0', '1.1', '<')) {
+        return;
+    }
+    $order = $params['order'];
+    $documents = $params['documents'];
+    foreach ($this->printFilesOf((int) $order->id) as $line => $file) {
+        if (null === $file) {
+            $documents->addMissing('Print files of line ' . $line, 'Not generated yet by the customizer.');
+            continue;
+        }
+        $documents->addFile('line-' . $line . '/print.zip', $file);
+    }
+}
+```
+
+- `addFile($name, $contents)`: the file goes into the folder of the order (sub-folders allowed, unsafe characters replaced, a name already used gets a suffix). Limits: 64 MB per file, 256 MB and 1,000 files per archive; past them the file is listed as missing with the reason, and `addFile` returns `false`.
+- `addLink($label, $url)`: an http(s) link instead of a file, for a document kept elsewhere or too heavy to copy. It is listed in the answer and in `manifest.json`; it must open without the back-office session.
+- `addMissing($document, $reason)`: a document this order should have but that is not available yet. The assistant reports it to the user.
+- Everything is credited to your module (`source`) in the answer. If your module throws, the error is logged, the order gets a missing entry "Documents of <module>" and the export goes on.
+- The hook runs inside an MCP call, once per order (up to 50 orders per call): keep it fast, and fetch remote files with a short timeout.
+- Your files hold customer data: the tool already requires `orders.read` and `personal_data.read`, so the connection is allowed to see them.
+
 ## What the server guarantees
 
 - Effective rights = administrator settings ∩ token rights ∩ employee profile, recomputed on every call, for your rights as for the built-in ones.
@@ -215,7 +251,8 @@ With the "Compact list of tools" setting (on by default for a new installation, 
 
 | Element | Use |
 |---|---|
-| `McpServerFactory::HOOK_REGISTER_RIGHTS`, `HOOK_REGISTER_TOOLS`, `EXTENSION_API_VERSION` | Hook names and contract version |
+| `McpServerFactory::HOOK_REGISTER_RIGHTS`, `HOOK_REGISTER_TOOLS`, `HOOK_ORDER_DOCUMENTS`, `EXTENSION_API_VERSION` | Hook names and contract version |
+| `Export\OrderDocuments::addFile()`, `addLink()`, `addMissing()`, `idOrder()`, `reference()` | Files of an order export |
 | `Security\RightRegistrar::register(ExtensionRight)` | Declare a right |
 | `Security\ExtensionRight`, `Security\RightInterface`, `Security\Capability` | Module rights, common interface, built-in rights |
 | `Mcp\ToolRegistry::addProvider()`, `add()`, `addPrompt()` | Add tools and prompts |

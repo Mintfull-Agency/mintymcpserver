@@ -114,6 +114,8 @@ class MintyMcpServer extends Module
         if (!$this->keepLogFiles) {
             \Mintfull\MintyMcpServer\Log\ModuleLogger::purgeAllFiles();
         }
+        // Order document archives not downloaded or not expired yet.
+        \Mintfull\MintyMcpServer\Export\ExportStore::createDefault()->removeDirectory();
         $result = $this->runSqlFile(__DIR__ . '/sql/uninstall.php');
         $result = (new ModuleSettings())->uninstall() && $result;
         foreach (\Mintfull\MintyMcpServer\Translation\TranslationGuidelines::configurationKeys() as $key) {
@@ -337,6 +339,10 @@ class MintyMcpServer extends Module
             McpServerFactory::HOOK_REGISTER_TOOLS => [
                 'Minty MCP Server: register tools',
                 'Receives the MCP tool registry ($params["registry"]) so that modules can add tool providers.',
+            ],
+            McpServerFactory::HOOK_ORDER_DOCUMENTS => [
+                'Minty MCP Server: order documents',
+                'Receives an order ($params["order"]) and its export folder ($params["documents"]) so that modules can add their files to orders_export_documents.',
             ],
         ];
 
