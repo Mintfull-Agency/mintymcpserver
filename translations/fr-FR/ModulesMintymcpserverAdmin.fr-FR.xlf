@@ -274,6 +274,10 @@
         <source>Cancel orders</source>
         <target state="final">Annuler des commandes</target>
       </trans-unit>
+      <trans-unit id="1d6af794b2599c1407a83029a09d1ecf" approved="yes">
+        <source>Carriers</source>
+        <target state="final">Transporteurs</target>
+      </trans-unit>
       <trans-unit id="48bc4d0ad8c02bb7d116b43d907570e2" approved="yes">
         <source>Cart rule</source>
         <target state="final">Bon de réduction</target>

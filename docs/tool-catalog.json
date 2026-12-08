@@ -31,7 +31,7 @@
   "shop_run_write_tool": {"group": "compact", "description": "Runs a write tool found by shop_search_tools; annotated as destructive so that the client asks for confirmation; refuses a read tool."},
 
   "products_search": {"group": "products", "description": "Searches products by name, reference, EAN13, UPC, MPN or id, with a maximum stock filter."},
-  "product_get": {"group": "products", "description": "Full detail of a product: type, prices excluding and including tax, stock, categories, related products, texts and tags per language, images, combinations, suppliers with their references, URL."},
+  "product_get": {"group": "products", "description": "Full detail of a product: type, prices excluding and including tax, stock, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL."},
   "categories_list": {"group": "products", "description": "Category tree of the shop, to pick ids."},
   "tax_rules_groups_list": {"group": "products", "description": "Tax rules groups usable on products, with their rate in the default country."},
   "manufacturers_list": {"group": "products", "description": "Lists the brands of the shop."},
@@ -43,8 +43,8 @@
   "category_update": {"group": "products", "description": "Changes the given fields of a category; id_parent moves it with its subcategories."},
   "category_delete": {"group": "products", "description": "Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone."},
 
-  "catalog_find_products": {"group": "catalog", "description": "Selects products by brand, category, supplier, text, feature, price, stock or presence of a photo, to check a selection, with their MPN and default supplier reference."},
-  "catalog_update_products": {"group": "catalog", "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN), 1,000 products at most."},
+  "catalog_find_products": {"group": "catalog", "description": "Selects products by brand, category, supplier, text, feature, price, stock, presence of a photo or carriers ticked (none, or a given carrier), to check a selection, with their MPN, default supplier reference and carriers."},
+  "catalog_update_products": {"group": "catalog", "description": "Applies an action to every product of a filter (add or remove a category, main category, enable, disable, set the brand, copy a supplier reference into the MPN, add, remove, replace or clear the carriers ticked on the shop), 1,000 products at most per call, or up to 10,000 over several calls with max_changes."},
   "catalog_create_category": {"group": "catalog", "description": "Creates a category with the same name in every language, or returns the one that already exists under this parent with this name."},
   "catalog_set_product_features": {"group": "catalog", "description": "Gives a feature value in bulk to products found by id, reference or EAN, 500 lines per call."},
   "catalog_get_product_texts": {"group": "catalog", "description": "Reads the native texts of 50 products at most in one language (name, summary, description, meta, URL)."},
@@ -155,7 +155,7 @@
   "order_return_state_create": {"group": "statuses", "description": "Creates a product return status."},
   "order_return_state_update": {"group": "statuses", "description": "Changes the given fields of a return status."},
   "order_return_state_delete": {"group": "statuses", "description": "Deletes a return status; the five native statuses and those used by returns are refused."},
-  "carriers_list": {"group": "statuses", "description": "Carriers of the shop: transit time, status, free shipping, cost calculation, tracking URL, zones."},
+  "carriers_list": {"group": "statuses", "description": "Carriers of the shop: transit time, status, free shipping, cost calculation, tracking URL, zones. The carriers of each product are set with catalog_update_products."},
 
   "stats_sales_summary": {"group": "sales", "description": "Key figures of a period (30 days by default) compared with the previous period: revenue, orders, average cart, customers."},
   "stats_sales_timeseries": {"group": "sales", "description": "Revenue, orders, average cart and customers per day, ISO week or month."},

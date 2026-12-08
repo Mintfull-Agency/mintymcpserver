@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Catalog;
 
 use Mintfull\MintyMcpServer\Catalog\CatalogWriter;
 use Mintfull\MintyMcpServer\Catalog\PartialWrite;
+use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFilter;
 use Mintfull\MintyMcpServer\Catalog\ProductFinder;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
@@ -31,7 +32,13 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertSame(Capability::PRODUCTS_UPDATE, $update->capability);
         self::assertFalse($update->readOnly);
         self::assertTrue($update->destructive);
-        self::assertSame(['filter', 'action', 'category_id', 'manufacturer_id', 'supplier_id', 'overwrite_mpn', 'dry_run'], array_keys($update->properties));
+        self::assertSame(
+            ['filter', 'action', 'category_id', 'manufacturer_id', 'supplier_id', 'overwrite_mpn', 'carriers', 'max_changes', 'dry_run'],
+            array_keys($update->properties)
+        );
+        // The two PrestaShop rules the agent must tell the merchant before a carrier change.
+        self::assertStringContainsString('a product with no carrier ticked accepts every carrier of the shop', $update->description);
+        self::assertStringContainsString('a disabled carrier is offered nowhere, even on the products where it is ticked', $update->description);
 
         $create = $this->tool($provider, 'catalog_create_category');
         self::assertSame(Capability::CATEGORIES_CREATE, $create->capability);
@@ -434,6 +441,205 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertCount(1, $result['notes']);
         self::assertStringContainsString('60 products have no reference', $result['notes'][0]);
         self::assertStringContainsString(',50 and 10 more)', $result['notes'][0]);
+    }
+
+    public function testUpdateProducts_SetCarriersDryRun_ShowsEachChangeAndWritesNothing(): void
+    {
+        $carriers = $this->carriers([10 => [], 11 => [2], 12 => [1]]);
+        $carriers->expects(self::never())->method('set');
+
+        $result = ($this->tool($this->carrierProvider($this->finder([10, 11, 12]), $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'set_carriers', 'carriers' => ['home delivery']]),
+            $this->context()
+        );
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame([['id' => 1, 'name' => 'Home delivery', 'active' => true]], $result['carriers']);
+        self::assertSame(2, $result['would_change']);
+        self::assertSame(1, $result['unchanged']);
+        self::assertArrayNotHasKey('remaining', $result);
+        self::assertSame([
+            ['id' => 10, 'from' => [], 'to' => ['Home delivery']],
+            ['id' => 11, 'from' => ['Colissimo'], 'to' => ['Home delivery']],
+        ], $result['sample_carriers']);
+        self::assertCount(1, $result['notes']);
+        self::assertStringContainsString('1 products had no carrier ticked', $result['notes'][0]);
+    }
+
+    public function testUpdateProducts_SetCarriers_WritesOnTheContextShopOnlyAndGivesThePreviousCarriers(): void
+    {
+        // A product of several shops: carriers are per shop, so the other shops need not be managed.
+        \Shop::$multistore = true;
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->expects(self::once())->method('productShops')->with([])->willReturn([]);
+        $carriers = $this->carriers([10 => [], 11 => [2], 12 => [1]]);
+        $carriers->expects(self::once())->method('set')->with(1, [10, 11], [1]);
+
+        $result = ($this->tool($this->carrierProvider($this->finder([10, 11, 12]), $writer, $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'set_carriers', 'carriers' => [1], 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(2, $result['changed']);
+        self::assertSame([10, 11], $result['changed_product_ids']);
+        self::assertSame([
+            ['carrier_ids' => [], 'product_ids' => [10]],
+            ['carrier_ids' => [12], 'product_ids' => [11]],
+        ], $result['previous_carriers']);
+    }
+
+    public function testUpdateProducts_RemoveCarriers_NeverUnticksTheLastCarrier(): void
+    {
+        $carriers = $this->carriers([10 => [1, 2], 11 => [2]]);
+        $carriers->expects(self::once())->method('remove')->with(1, [10], [2]);
+
+        $result = ($this->tool($this->carrierProvider($this->finder([10, 11]), $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['carrier_ids' => [12]], 'action' => 'remove_carriers', 'carriers' => ['Colissimo'], 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([10], $result['changed_product_ids']);
+        self::assertStringContainsString('(ids 11)', $result['notes'][0]);
+    }
+
+    public function testUpdateProducts_ClearCarriers_UnticksThemAll(): void
+    {
+        $carriers = $this->carriers([10 => [1, 2], 11 => []]);
+        $carriers->expects(self::never())->method('shopCarriers');
+        $carriers->expects(self::once())->method('set')->with(1, [10], []);
+
+        $result = ($this->tool($this->carrierProvider($this->finder([10, 11]), $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 11]], 'action' => 'clear_carriers', 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([], $result['carriers']);
+        self::assertSame([['carrier_ids' => [1, 12], 'product_ids' => [10]]], $result['previous_carriers']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidCarrierArguments(): iterable
+    {
+        yield 'add without carriers' => [['action' => 'add_carriers'], 'add_carriers needs carriers'];
+        yield 'set with an empty list' => [['action' => 'set_carriers', 'carriers' => []], 'set_carriers needs carriers'];
+        yield 'clear with carriers' => [['action' => 'clear_carriers', 'carriers' => [1]], 'clear_carriers takes no carriers'];
+    }
+
+    /**
+     * @dataProvider invalidCarrierArguments
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function testUpdateProducts_CarrierArgumentsNotFittingTheAction_AreRefusedBeforeAnyQuery(array $arguments, string $message): void
+    {
+        $finder = $this->createMock(ProductFinder::class);
+        $finder->expects(self::never())->method('page');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage($message);
+        ($this->tool($this->carrierProvider($finder, $this->createStub(CatalogWriter::class), $this->carriers([])), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]]] + $arguments),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_CarrierActionOverHistoryLimit_IsRefusedAndPointsToMaxChanges(): void
+    {
+        $ids = range(1, ChangeRecording::MAX_OBJECTS + 1);
+        $carriers = $this->carriers(array_fill_keys($ids, []));
+        $carriers->expects(self::never())->method('set');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage(sprintf('set_carriers would change %d products', ChangeRecording::MAX_OBJECTS + 1));
+        try {
+            ($this->tool($this->carrierProvider($this->finder($ids), $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+                new Args(['filter' => ['has_carriers' => false], 'action' => 'set_carriers', 'carriers' => [1]]),
+                $this->context()
+            );
+        } catch (InvalidArgumentsException $e) {
+            self::assertStringContainsString('Give max_changes ' . ChangeRecording::MAX_OBJECTS, (string) $e->hint());
+            throw $e;
+        }
+    }
+
+    public function testUpdateProducts_InSteps_ChangesTheFirstProductsAndCountsTheOthers(): void
+    {
+        // 2800 products with no carrier ticked: more than one call may match, and the history keeps 500 per call.
+        $ids = range(1, 2800);
+        $finder = $this->createMock(ProductFinder::class);
+        $finder->expects(self::once())->method('page')->with(1, 1, self::anything(), 10001)->willReturn($ids);
+        $carriers = $this->carriers(array_fill_keys($ids, []));
+        $carriers->expects(self::once())->method('set')->with(1, range(1, ChangeRecording::MAX_OBJECTS), [1]);
+
+        $result = ($this->tool($this->carrierProvider($finder, $this->createStub(CatalogWriter::class), $carriers), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['has_carriers' => false], 'action' => 'set_carriers', 'carriers' => ['Home delivery'], 'max_changes' => 1000, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(2800, $result['matched']);
+        self::assertSame(ChangeRecording::MAX_OBJECTS, $result['changed']);
+        self::assertSame(2800 - ChangeRecording::MAX_OBJECTS, $result['remaining']);
+        // The notes describe the whole selection, so that one dry run covers every step.
+        self::assertStringContainsString('2800 products had no carrier ticked', $result['notes'][0]);
+    }
+
+    public function testUpdateProducts_InStepsForAnActionNotRecorded_TakesMaxChangesAsIs(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn([10, 11, 12]);
+        $writer->expects(self::once())->method('setActive')->with(1, [10, 11], true);
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['active' => false], 'action' => 'activate', 'max_changes' => 2, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([10, 11], $result['changed_product_ids']);
+        self::assertSame(1, $result['remaining']);
+    }
+
+    public function testUpdateProducts_InStepsOverTheLargerMaximum_IsRefused(): void
+    {
+        $finder = $this->createMock(ProductFinder::class);
+        $finder->expects(self::once())->method('page')->with(1, 1, self::anything(), 10001)->willReturn(range(1, 10001));
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('More than 10000 products match, even over several calls');
+        ($this->tool($this->provider($finder, $this->createStub(CatalogWriter::class)), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['active' => false], 'action' => 'activate', 'max_changes' => 500]),
+            $this->context()
+        );
+    }
+
+    /**
+     * Home delivery (id 1, reference 1) and Colissimo (id 12, reference 2) on the shop.
+     *
+     * @param array<int, list<int>> $ticked references ticked by product
+     *
+     * @return ProductCarrierRepository&\PHPUnit\Framework\MockObject\MockObject
+     */
+    private function carriers(array $ticked): ProductCarrierRepository
+    {
+        $known = [
+            1 => ['id' => 1, 'id_reference' => 1, 'name' => 'Home delivery', 'active' => true],
+            2 => ['id' => 12, 'id_reference' => 2, 'name' => 'Colissimo', 'active' => true],
+        ];
+        $carriers = $this->createMock(ProductCarrierRepository::class);
+        $carriers->method('shopCarriers')->willReturn(array_values($known));
+        $carriers->method('referencesOfIds')->willReturnCallback(static fn (array $ids): array => array_intersect_key([1 => 1, 12 => 2], array_flip($ids)));
+        $carriers->method('references')->willReturnCallback(
+            static fn (int $idShop, array $ids): array => array_intersect_key($ticked, array_flip($ids)) + array_fill_keys($ids, [])
+        );
+        $carriers->method('carriers')->willReturnCallback(static fn (int $idShop, array $references): array => array_intersect_key($known, array_flip($references)));
+
+        return $carriers;
+    }
+
+    private function carrierProvider(ProductFinder $finder, CatalogWriter $writer, ProductCarrierRepository $carriers): CatalogTools
+    {
+        return new CatalogTools($finder, $writer, $this->createStub(ModuleLogger::class), $carriers);
     }
 
     /**

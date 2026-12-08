@@ -136,6 +136,9 @@ final class FakeShopObjects implements ShopObjects
     /** @var bool what mayManageShops() answers */
     public bool $managesShops = true;
 
+    /** @var list<int>|null shops the employee manages; when set, mayManageShops() answers from it ([] asked = every shop) */
+    public ?array $managedShopIds = null;
+
     /** @var array<string, list<int>> what authorityShops() answers, by "class:id" ([] by default: every shop) */
     public array $authority = [];
 
@@ -162,6 +165,10 @@ final class FakeShopObjects implements ShopObjects
 
     public function mayManageShops(array $shopIds, int $idEmployee): bool
     {
+        if (null !== $this->managedShopIds) {
+            return [] !== $shopIds && [] === array_diff($shopIds, $this->managedShopIds);
+        }
+
         return $this->managesShops;
     }
 

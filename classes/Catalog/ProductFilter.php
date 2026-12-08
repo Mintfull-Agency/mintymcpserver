@@ -14,7 +14,7 @@ final class ProductFilter
 {
     public const CRITERIA = [
         'product_ids', 'references', 'eans', 'manufacturer_ids', 'supplier_ids', 'category_ids', 'name_contains',
-        'description_contains', 'features', 'price_min', 'price_max', 'in_stock', 'active', 'has_images',
+        'description_contains', 'features', 'price_min', 'price_max', 'in_stock', 'active', 'has_images', 'carrier_ids', 'has_carriers',
     ];
 
     /**
@@ -25,6 +25,7 @@ final class ProductFilter
      * @param list<int> $supplierIds
      * @param list<int> $categoryIds
      * @param list<array{feature: string, value: string}> $features
+     * @param list<int> $carrierIds carriers ticked on the product (any of them), by id
      */
     private function __construct(
         public readonly array $productIds,
@@ -41,6 +42,8 @@ final class ProductFilter
         public readonly ?bool $inStock,
         public readonly ?bool $active,
         public readonly ?bool $hasImages,
+        public readonly array $carrierIds,
+        public readonly ?bool $hasCarriers,
     ) {
     }
 
@@ -76,6 +79,8 @@ final class ProductFilter
             self::flag($filters['in_stock'] ?? null, 'in_stock'),
             self::flag($filters['active'] ?? null, 'active'),
             self::flag($filters['has_images'] ?? null, 'has_images'),
+            self::ids($filters['carrier_ids'] ?? null, 'carrier_ids'),
+            self::flag($filters['has_carriers'] ?? null, 'has_carriers'),
         );
     }
 
@@ -85,7 +90,7 @@ final class ProductFilter
             && [] === $this->supplierIds && [] === $this->categoryIds && '' === $this->nameContains
             && '' === $this->descriptionContains && [] === $this->features && null === $this->priceMin
             && null === $this->priceMax && null === $this->inStock && null === $this->active
-            && null === $this->hasImages;
+            && null === $this->hasImages && [] === $this->carrierIds && null === $this->hasCarriers;
     }
 
     /**

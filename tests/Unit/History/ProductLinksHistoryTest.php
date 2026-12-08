@@ -194,6 +194,54 @@ final class ProductLinksHistoryTest extends TestCase
         self::assertSame([], $this->shop->restoredLinks);
     }
 
+    public function testRevert_CarriersChanged_PutsTheListBackOnTheShopOfTheChange(): void
+    {
+        // set_carriers gave Home delivery only to a product that had none ticked (every carrier accepted).
+        $this->shop->links[7] = [ProductLinks::CARRIERS => ['ids' => []]];
+        $this->recording->productLinksWillChange(7, ProductLinks::CARRIERS);
+        $this->shop->links[7][ProductLinks::CARRIERS] = ['ids' => [1]];
+        $records = $this->recording->records();
+        self::assertCount(1, $records);
+        self::assertSame(['ids' => []], $records[0]->payload['before']);
+        self::assertSame(['ids' => [1]], $records[0]->payload['after']);
+        self::assertSame('Product:7:carriers', $records[0]->objectRef());
+
+        $this->reverter->revert($this->store->add(1, $records), 1, 5, 1);
+
+        self::assertSame(['ids' => []], $this->shop->productLinks(7, ProductLinks::CARRIERS, 1));
+        self::assertSame(['7:carriers'], $this->shop->restoredLinks);
+    }
+
+    public function testPreview_CarriersOfAProductOfSeveralShops_OnlyNeedTheShopOfTheChange(): void
+    {
+        $this->shop->links[7] = [
+            ProductLinks::CARRIERS => ['ids' => [1, 2]],
+            ProductLinks::CATEGORIES => ['ids' => [2, 9]],
+        ];
+        $this->shop->shops['Product:7'] = [1, 2];
+        $this->shop->managedShopIds = [1];
+
+        $carriers = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::CARRIERS, ['ids' => [1]], ['ids' => [1, 2]])]), 5);
+        // Categories are shared by every shop of the product: shop 2 is needed too.
+        $categories = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::CATEGORIES, ['ids' => [2]], ['ids' => [2, 9]])]), 5);
+
+        self::assertTrue($carriers['can_revert']);
+        self::assertSame([['field' => 'carriers', 'id_lang' => null, 'now' => [1, 2], 'restored' => [1]]], $carriers['objects'][0]['fields']);
+        self::assertSame(ChangeReverter::BLOCKER_SHOPS, $categories['blocker']);
+    }
+
+    public function testPreview_CarrierDeletedSince_IsRefused(): void
+    {
+        $this->shop->links[7] = [ProductLinks::CARRIERS => ['ids' => []]];
+        $this->shop->missingTargets = [2];
+        $set = $this->store->add(1, [self::links(ProductLinks::CARRIERS, ['ids' => [2]], ['ids' => []])]);
+
+        $preview = $this->reverter->preview($set);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame(['reason' => 'link_target_deleted', 'field' => 'carriers', 'ids' => [2]], $preview['objects'][0]['conflicts'][0]);
+    }
+
     public function testPreview_CategoryDeletedSince_IsRefused(): void
     {
         $this->shop->links[7] = [ProductLinks::CATEGORIES => ['ids' => [2]]];

@@ -6,7 +6,7 @@ namespace Mintfull\MintyMcpServer\History;
 
 /**
  * The links of a product that live in their own tables, written by SQL or static core helpers
- * (so no ObjectModel hook sees them): categories, tags, related products, features.
+ * (so no ObjectModel hook sees them): categories, tags, related products, features, carriers.
  *
  * Pure helpers on a link set, so that every rule is unit tested. A link set, as ShopObjects reads it:
  * - categories: ['ids' => list<id_category>, 'positions' => [id_category => position]];
@@ -14,7 +14,10 @@ namespace Mintfull\MintyMcpServer\History;
  * - tags: ['lang' => [id_lang => list<name>]];
  * - features: ['values' => [id_feature => list<id_feature_value>], 'custom' => [id_feature_value => [id_lang => text]]],
  *   'custom' holding the texts of the product's own (custom) values, which are deleted with the link
- *   and so must be recreated from their texts on undo.
+ *   and so must be recreated from their texts on undo;
+ * - carriers: ['ids' => list<id_carrier_reference>] ticked for the product on the shop of the change
+ *   (product_carrier is per shop), only the references that still have a carrier (deleted = 0): the
+ *   core ignores the others. [] = none ticked, the product accepts every carrier.
  */
 final class ProductLinks
 {
@@ -22,8 +25,9 @@ final class ProductLinks
     public const TAGS = 'tags';
     public const ACCESSORIES = 'accessories';
     public const FEATURES = 'features';
+    public const CARRIERS = 'carriers';
 
-    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES];
+    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS];
 
     /** Class of the object the links belong to, as in the history records. */
     public const PRODUCT_CLASS = 'Product';
@@ -57,6 +61,7 @@ final class ProductLinks
                 return ['ids' => $ids, 'positions' => $positions];
 
             case self::ACCESSORIES:
+            case self::CARRIERS:
                 return ['ids' => self::ids($links['ids'] ?? [])];
 
             case self::TAGS:
@@ -123,9 +128,9 @@ final class ProductLinks
     }
 
     /**
-     * What a revert shows: one entry per part that differs (the whole list for categories and
-     * related products, a language for tags, a feature for features). "now" is the state after the
-     * change, "restored" the state the revert puts back.
+     * What a revert shows: one entry per part that differs (the whole list for categories, related
+     * products and carriers, a language for tags, a feature for features). "now" is the state after
+     * the change, "restored" the state the revert puts back.
      *
      * Feature values are given by id; a custom value as "custom: <text>" in $idLang (the value
      * itself is recreated with a new id on undo).
@@ -143,6 +148,7 @@ final class ProductLinks
         switch ($kind) {
             case self::CATEGORIES:
             case self::ACCESSORIES:
+            case self::CARRIERS:
                 if ($before['ids'] !== $after['ids']) {
                     $changes[] = ['field' => $kind, 'id_lang' => null, 'now' => $after['ids'], 'restored' => $before['ids']];
                 }
@@ -178,8 +184,9 @@ final class ProductLinks
 
     /**
      * The ids a link set points to, by kind of target, to check they still exist before putting
-     * them back: categories, products (related products), predefined feature values. Tags are
-     * recreated from their names, custom feature values from their texts: never missing.
+     * them back: categories, products (related products), predefined feature values, carrier
+     * references. Tags are recreated from their names, custom feature values from their texts:
+     * never missing.
      *
      * @param array<mixed> $links
      *
@@ -190,7 +197,7 @@ final class ProductLinks
         $links = self::normalize($kind, $links);
 
         return match ($kind) {
-            self::CATEGORIES, self::ACCESSORIES => $links['ids'],
+            self::CATEGORIES, self::ACCESSORIES, self::CARRIERS => $links['ids'],
             self::FEATURES => self::predefinedValues($links),
             default => [],
         };

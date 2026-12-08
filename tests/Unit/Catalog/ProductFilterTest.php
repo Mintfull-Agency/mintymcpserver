@@ -25,6 +25,8 @@ class ProductFilterTest extends TestCase
             'in_stock' => true,
             'active' => false,
             'has_images' => false,
+            'carrier_ids' => [12, '3'],
+            'has_carriers' => true,
         ]);
 
         self::assertSame([3, 4], $filter->productIds);
@@ -39,7 +41,11 @@ class ProductFilterTest extends TestCase
         self::assertTrue($filter->inStock);
         self::assertFalse($filter->active);
         self::assertFalse($filter->hasImages);
+        self::assertSame([12, 3], $filter->carrierIds);
+        self::assertTrue($filter->hasCarriers);
         self::assertFalse($filter->isEmpty());
+        self::assertFalse(ProductFilter::fromArray(['has_carriers' => false])->isEmpty());
+        self::assertFalse(ProductFilter::fromArray(['carrier_ids' => [12]])->isEmpty());
         self::assertFalse(ProductFilter::fromArray(['has_images' => false])->isEmpty());
         self::assertFalse(ProductFilter::fromArray(['eans' => ['3760123456789']])->isEmpty());
     }
@@ -75,6 +81,8 @@ class ProductFilterTest extends TestCase
             'flag as text' => [['in_stock' => 'yes']],
             'feature without value' => [['features' => [['feature' => 'Skin type']]]],
             'name as list' => [['name_contains' => ['a']]],
+            'carrier name instead of id' => [['carrier_ids' => ['Colissimo']]],
+            'has_carriers as text' => [['has_carriers' => 'no']],
         ];
     }
 }

@@ -12,7 +12,7 @@ namespace Mintfull\MintyMcpServer\History;
  * database at the first write of each object, the state AFTER once the call is over. Only the
  * fields that changed are kept.
  *
- * The links of a product (categories, tags, related products, features) are written by SQL or by
+ * The links of a product (categories, tags, related products, features, carriers) are written by SQL or by
  * static core helpers, which run no hook: the module's writers report them with
  * productLinksWillChange() before they write, and so do the writers that update product fields by
  * SQL with objectIdWillChange().

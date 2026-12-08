@@ -13,6 +13,10 @@ use StockAvailable;
  */
 class ProductFinder
 {
+    public function __construct(private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository())
+    {
+    }
+
     /**
      * @return list<int> product ids, in id order
      */
@@ -48,9 +52,12 @@ class ProductFinder
     }
 
     /**
+     * Carriers are those ticked on the product for this shop; all_carriers is true when none is: the
+     * product then accepts every carrier of the shop.
+     *
      * @param list<int> $productIds
      *
-     * @return list<array{id: int, name: string, reference: string, mpn: string, supplier_reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool}>
+     * @return list<array{id: int, name: string, reference: string, mpn: string, supplier_reference: string, brand: string, default_category: string, price_tax_excl: float, quantity: int, active: bool, carriers: list<array{id: int, name: string, active: bool}>, all_carriers: bool}>
      */
     public function describe(int $idShop, int $idLang, array $productIds): array
     {
@@ -71,6 +78,7 @@ class ProductFinder
             ->where('p.id_product IN (' . implode(',', $productIds) . ')')
             ->orderBy('p.id_product ASC');
         $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS($query);
+        $carriers = $this->carriers->ticked($idShop, $productIds);
 
         return array_map(static fn (array $row): array => [
             'id' => (int) $row['id_product'],
@@ -83,6 +91,8 @@ class ProductFinder
             'price_tax_excl' => round((float) $row['price'], 2),
             'quantity' => (int) $row['quantity'],
             'active' => (bool) $row['active'],
+            'carriers' => $carriers[(int) $row['id_product']] ?? [],
+            'all_carriers' => [] === ($carriers[(int) $row['id_product']] ?? []),
         ], is_array($rows) ? array_values($rows) : []);
     }
 
@@ -142,6 +152,18 @@ class ProductFinder
         }
         if (null !== $filter->active) {
             $query->where('ps.active = ' . ($filter->active ? 1 : 0));
+        }
+        // Carriers ticked on the product for this shop, through their reference (an edited carrier keeps it):
+        // the rows of carriers deleted since are ignored, as the core does.
+        $ticked = 'SELECT 1 FROM `' . _DB_PREFIX_ . 'product_carrier` pc'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'carrier` live ON (live.id_reference = pc.id_carrier_reference AND live.deleted = 0)'
+            . ' WHERE pc.id_product = p.id_product AND pc.id_shop = ' . $idShop;
+        if ([] !== $filter->carrierIds) {
+            $query->where('EXISTS (' . $ticked . ' AND pc.id_carrier_reference IN (SELECT c.id_reference FROM `' . _DB_PREFIX_ . 'carrier` c'
+                . ' WHERE c.id_carrier IN (' . implode(',', $filter->carrierIds) . ')))');
+        }
+        if (null !== $filter->hasCarriers) {
+            $query->where(($filter->hasCarriers ? '' : 'NOT ') . 'EXISTS (' . $ticked . ')');
         }
         if (null !== $filter->hasImages) {
             $query->where(($filter->hasImages ? '' : 'NOT ') . 'EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'image_shop` ims WHERE ims.id_product = p.id_product AND ims.id_shop = ' . $idShop . ')');
