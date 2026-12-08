@@ -12,6 +12,8 @@ use Mintfull\MintyMcpServer\CustomerService\ThreadStatus;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -20,11 +22,13 @@ final class CustomerThreadServiceTest extends TestCase
 {
     private CustomerThreadRepository&MockObject $repository;
     private CustomerThreadWriter&MockObject $writer;
+    private ModuleLogger&MockObject $logger;
 
     protected function setUp(): void
     {
         $this->repository = $this->createMock(CustomerThreadRepository::class);
         $this->writer = $this->createMock(CustomerThreadWriter::class);
+        $this->logger = $this->createMock(ModuleLogger::class);
     }
 
     public function testSearch_WithoutPersonalData_MasksTheCustomerAndGivesNoMessageText(): void
@@ -194,6 +198,46 @@ final class CustomerThreadServiceTest extends TestCase
         self::assertCount(1, $result['warnings']);
     }
 
+    public function testReply_MailThrows_ReportsNotSentAndLogsWithoutPersonalData(): void
+    {
+        $this->repository->method('find')->willReturn($this->thread());
+        $this->writer->method('addEmployeeMessage')->willReturn(31);
+        $this->writer->method('sendReply')->willThrowException(new \RuntimeException('SMTP connection refused for <jane@example.test>'));
+        $this->writer->expects(self::never())->method('close');
+        $this->logger->expects(self::once())->method('error')->with(
+            self::callback(static fn (string $message): bool => str_contains($message, 'thread 7') && str_contains($message, 'SMTP connection refused for <[e-mail]>')
+                && !str_contains($message, 'jane@example.test') && !str_contains($message, 'Secret reply')),
+            ['id_customer_thread' => 7],
+            4
+        );
+
+        $result = $this->service()->reply(7, 'Secret reply', false, false, 1, 1, 4, '127.0.0.1', true);
+
+        self::assertSame([false, 'open', null, 31], [$result['email_sent'], $result['status'], $result['sent_to'], $result['id_customer_message']]);
+        self::assertStringContainsString('Do not reply again', $result['warnings'][0]);
+    }
+
+    public function testUpdate_StatusSetInTheMeantime_ReportsNoChange(): void
+    {
+        $this->repository->method('find')->willReturn($this->thread());
+        $this->repository->method('updateStatus')->willReturn(0);
+
+        $result = $this->service()->update(7, ThreadStatus::CLOSED, null, 1, 1);
+
+        self::assertFalse($result['updated']);
+    }
+
+    public function testUpdate_StatementFails_IsAToolErrorAndIsLogged(): void
+    {
+        $this->repository->method('find')->willReturn($this->thread());
+        $this->repository->method('updateStatus')->willThrowException(new \RuntimeException('Lock wait timeout'));
+        $this->logger->expects(self::once())->method('error');
+
+        $this->expectException(ToolException::class);
+
+        $this->service()->update(7, ThreadStatus::CLOSED, null, 1, 1);
+    }
+
     public function testReply_UnknownThread_IsNotFoundAndSendsNothing(): void
     {
         $this->repository->method('find')->willReturn(null);
@@ -272,7 +316,7 @@ final class CustomerThreadServiceTest extends TestCase
     public function testUpdate_NewStatus_WritesItAndReturnsThePreviousOne(): void
     {
         $this->repository->method('find')->willReturn($this->thread());
-        $this->repository->expects(self::once())->method('updateStatus')->with(7, 1, ThreadStatus::PENDING1)->willReturn(true);
+        $this->repository->expects(self::once())->method('updateStatus')->with(7, 1, ThreadStatus::PENDING1)->willReturn(1);
         $this->repository->expects(self::never())->method('markCustomerMessages');
 
         $result = $this->service()->update(7, ThreadStatus::PENDING1, null, 1, 1);
@@ -337,7 +381,7 @@ final class CustomerThreadServiceTest extends TestCase
 
     private function service(): CustomerThreadService
     {
-        return new CustomerThreadService($this->repository, $this->writer);
+        return new CustomerThreadService($this->repository, $this->writer, $this->logger);
     }
 
     private function givenList(string $lastText = 'Where is my parcel?'): void

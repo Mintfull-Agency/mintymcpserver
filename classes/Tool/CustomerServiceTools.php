@@ -40,7 +40,7 @@ final class CustomerServiceTools implements ToolProviderInterface
 
     public static function create(\Db $db, ModuleLogger $logger): self
     {
-        return new self(new CustomerThreadService(new CustomerThreadRepository($db), new CustomerThreadWriter()), new LanguageResolver());
+        return new self(new CustomerThreadService(new CustomerThreadRepository($db), new CustomerThreadWriter(), $logger), new LanguageResolver());
     }
 
     public function getTools(): array

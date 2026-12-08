@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Support\Money;
 use Mintfull\MintyMcpServer\Support\PersonalDataMasker;
 
@@ -33,6 +34,7 @@ class CustomerThreadService
     public function __construct(
         private readonly CustomerThreadRepository $threads,
         private readonly CustomerThreadWriter $writer,
+        private readonly ModuleLogger $logger,
     ) {
     }
 
@@ -62,6 +64,8 @@ class CustomerThreadService
      */
     public function get(int $idThread, int $idShop, int $idLang, int $messageLimit, bool $revealPersonalData, bool $withOrder): array
     {
+        // customer_thread_get requires personal_data.read, so $revealPersonalData is always true through
+        // the tool: the masked branches below are kept as defence in depth.
         $thread = $this->load($idThread, $idShop, $idLang);
         $messages = $this->threads->messages($idThread, $messageLimit);
         $idCustomer = (int) $thread['id_customer'];
@@ -163,7 +167,18 @@ class CustomerThreadService
         }
 
         $warnings = [];
-        $sent = $this->writer->sendReply($thread, $message);
+        try {
+            $sent = $this->writer->sendReply($thread, $message);
+        } catch (\Throwable $e) {
+            // The reply is already saved: an exception would make the assistant retry and duplicate it.
+            // Logged without the address nor the text (personal data).
+            // Mailer errors often quote the recipient: e-mail addresses are removed from the message.
+            $error = (string) preg_replace('/[^\s<>"\'(),;:]+@[^\s<>"\'(),;:]+/', '[e-mail]', $e->getMessage());
+            $this->logger->error(sprintf('Customer service: the reply e-mail of thread %d could not be sent: %s', $idThread, $error), [
+                'id_customer_thread' => $idThread,
+            ], $idEmployee);
+            $sent = false;
+        }
         $status = (string) $thread['status'];
         if ($sent) {
             if ($this->writer->close($idThread)) {
@@ -227,10 +242,18 @@ class CustomerThreadService
 
         $changes = [];
         if (null !== $status && $status->value !== $previous) {
-            if (!$this->threads->updateStatus($idThread, $idShop, $status)) {
+            try {
+                $changed = $this->threads->updateStatus($idThread, $idShop, $status);
+            } catch (\RuntimeException $e) {
+                $this->logger->error(sprintf('Customer service: the status of thread %d could not be changed: %s', $idThread, $e->getMessage()), [
+                    'id_customer_thread' => $idThread,
+                ]);
                 throw new ToolException('PrestaShop could not change the thread status (database error).', 'Nothing was changed. Retry in a moment.');
             }
-            $changes[] = sprintf('status: %s -> %s', $previous, $status->value);
+            // 0 rows: the status was set in the meantime (another employee): nothing to report as changed.
+            if ($changed > 0) {
+                $changes[] = sprintf('status: %s -> %s', $previous, $status->value);
+            }
         }
         $marked = 0;
         if (null !== $read) {

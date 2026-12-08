@@ -211,19 +211,30 @@ class CustomerThreadRepository
     /**
      * Same statement as the back office ("Mark as handled", "Re-open"...): the status alone, the
      * date of the last message (date_upd) left as it is.
+     *
+     * @return int number of threads changed: 0 when the thread already had this status (not an error)
+     *
+     * @throws \RuntimeException when the statement fails
      */
-    public function updateStatus(int $idThread, int $idShop, ThreadStatus $status): bool
+    public function updateStatus(int $idThread, int $idShop, ThreadStatus $status): int
     {
-        return $this->db->update(
+        if (!$this->db->update(
             'customer_thread',
             ['status' => $status->value],
             '`id_customer_thread` = ' . $idThread . ' AND `id_shop` = ' . $idShop,
             1
-        );
+        )) {
+            throw new \RuntimeException($this->db->getMsgError());
+        }
+
+        return (int) $this->db->Affected_Rows();
     }
 
     /**
      * Read flag of the customer's messages (employee messages are not "unread" for the shop).
+     *
+     * No id_shop here (customer_message has none): callers check first that the thread belongs to the
+     * shop of the connection (CustomerThreadService::load()), as for every other write on a thread.
      *
      * @return int number of messages changed
      */
