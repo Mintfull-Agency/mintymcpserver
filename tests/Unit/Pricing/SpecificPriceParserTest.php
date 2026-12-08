@@ -91,6 +91,30 @@ final class SpecificPriceParserTest extends TestCase
         self::assertSame(0, $terms->idShop);
     }
 
+    public function testParse_UpdateChangingTheTypeWithoutTheReduction_IsRefused(): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('reduction is required when reduction_type changes (now 20 %).');
+
+        // 20 % must not silently become 20 in the currency.
+        $this->parser->parse(new Args(['reduction_type' => 'amount']), 1, 1, self::row([]));
+    }
+
+    public function testParse_UpdateChangingTheTypeWithTheReduction_TakesBoth(): void
+    {
+        $terms = $this->parser->parse(new Args(['reduction_type' => 'amount', 'reduction' => 5]), 1, 1, self::row([]));
+
+        self::assertSame('amount', $terms->reductionType);
+        self::assertSame(5.0, $terms->reduction);
+    }
+
+    public function testParse_UpdateGivingTheSameType_KeepsTheReduction(): void
+    {
+        $terms = $this->parser->parse(new Args(['reduction_type' => 'percentage']), 1, 1, self::row([]));
+
+        self::assertSame(20.0, $terms->reduction);
+    }
+
     public function testParse_UpdateClearingADate_OpensIt(): void
     {
         $terms = $this->parser->parse(new Args(['date_from' => '']), 1, 1, self::row(['from' => '2026-12-01 00:00:00']));

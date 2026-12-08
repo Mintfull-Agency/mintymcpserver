@@ -39,6 +39,8 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
     private ProductFinder&MockObject $finder;
     private SpecificPriceTools $tools;
 
+    private const NOW = '2026-12-08 12:00:00';
+
     /** @var array<int, list<array<string, mixed>>> */
     private array $sameTarget = [];
 
@@ -70,6 +72,7 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $reader->method('currentPrice')->willReturn(['tax_excl' => 29.0, 'tax_incl' => 34.8]);
         $reader->method('priorities')->willReturn(['id_customer', 'id_group', 'id_currency', 'id_country', 'id_shop']);
         $reader->method('defaultCurrency')->willReturn(1);
+        $reader->method('now')->willReturn(self::NOW);
         $lookups = $this->createStub(PriceRuleRepository::class);
         $lookups->method('groupOnShop')->willReturn(true);
         $this->finder = $this->createMock(ProductFinder::class);
@@ -128,12 +131,36 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
             ->with(3, 14, self::callback(static fn (SpecificPriceTerms $terms): bool => 20.0 === $terms->price && 10.0 === $terms->reduction))
             ->willReturn(40);
 
-        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'combination_id' => 14, 'price' => 20, 'reduction_type' => 'percentage', 'reduction' => 10]);
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'combination_id' => 14, 'price' => 20, 'reduction_type' => 'percentage', 'reduction' => 10, 'dry_run' => false]);
 
         self::assertTrue($result['created']);
         self::assertSame(40, $result['id_specific_price']);
         self::assertEqualsWithDelta(['tax_excl' => 18.0, 'tax_incl' => 21.6], $result['prices']['price_with_this_specific_price'], 0.001);
         self::assertArrayHasKey('price_before', $result['prices']);
+    }
+
+    public function testCreate_WithoutDryRun_OnlyPreviews(): void
+    {
+        $this->writer->expects(self::never())->method('create');
+
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'percentage', 'reduction' => 10]);
+
+        self::assertTrue($result['dry_run']);
+        self::assertArrayNotHasKey('created', $result);
+    }
+
+    public function testCreate_DateToAlreadyPast_IsWarned(): void
+    {
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'percentage', 'reduction' => 10, 'date_to' => '2026-12-07']);
+
+        self::assertStringContainsString('date_to (2026-12-07 23:59:59) is already past', $result['date_warning']);
+    }
+
+    public function testCreate_DateToToCome_IsNotWarned(): void
+    {
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'percentage', 'reduction' => 10, 'date_to' => '2026-12-08']);
+
+        self::assertArrayNotHasKey('date_warning', $result);
     }
 
     public function testCreate_CombinationOfAnotherProduct_IsNotFound(): void
@@ -162,7 +189,7 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $this->expectException(ConflictException::class);
         $this->expectExceptionMessage('(#30)');
 
-        $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 5, 'date_from' => '2026-12-01', 'date_to' => '2026-12-31']);
+        $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 5, 'date_from' => '2026-12-01', 'date_to' => '2026-12-31', 'dry_run' => false]);
     }
 
     public function testCreate_OverlapInDryRun_IsReported(): void
@@ -180,7 +207,7 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $this->sameTarget = [3 => [self::row(31, 3, ['id_specific_price_rule' => '2'])]];
         $this->writer->expects(self::once())->method('create')->willReturn(41);
 
-        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 5]);
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 5, 'dry_run' => false]);
 
         self::assertTrue($result['created']);
         self::assertStringContainsString('#2', $result['price_rules']);
@@ -240,11 +267,21 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $this->writer->expects(self::once())->method('update')
             ->with(30, self::callback(static fn (SpecificPriceTerms $terms): bool => 25.0 === $terms->reduction && 'percentage' === $terms->reductionType && 1 === $terms->idShop));
 
-        $result = $this->call($this->tools, 'specific_price_update', ['specific_price_id' => 30, 'reduction' => 25]);
+        $result = $this->call($this->tools, 'specific_price_update', ['specific_price_id' => 30, 'reduction' => 25, 'dry_run' => false]);
 
         self::assertTrue($result['updated']);
         self::assertSame(20.0, $result['previous']['reduction']);
         self::assertEqualsWithDelta(['tax_excl' => 21.75, 'tax_incl' => 26.1], $result['prices']['price_with_this_specific_price'], 0.001);
+    }
+
+    public function testUpdate_WithoutDryRun_OnlyPreviews(): void
+    {
+        $this->writer->expects(self::never())->method('update');
+
+        $result = $this->call($this->tools, 'specific_price_update', ['specific_price_id' => 30, 'reduction' => 25]);
+
+        self::assertTrue($result['dry_run']);
+        self::assertArrayNotHasKey('updated', $result);
     }
 
     public function testDelete_DefaultsToDryRun(): void
@@ -355,6 +392,26 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         self::assertEqualsWithDelta(['tax_excl' => 49.0, 'tax_incl' => 58.8], $result['product']['regular_price'], 0.001);
         self::assertSame('id_customer', $result['product']['priorities'][0]);
         self::assertNull($result['next_offset']);
+    }
+
+    public function testList_CombinationOfAnotherProduct_IsNotFound(): void
+    {
+        $this->prices->expects(self::never())->method('search');
+
+        $this->expectException(NotFoundException::class);
+        $this->expectExceptionMessage('Product #7 has no combination #14');
+
+        $this->call($this->tools, 'specific_prices_list', ['product_id' => 7, 'combination_id' => 14]);
+    }
+
+    public function testList_RunningNow_ComparesWithThePhpTimeOfTheShop(): void
+    {
+        $this->prices->expects(self::once())->method('search')
+            ->with(1, self::anything(), self::callback(static fn (array $filter): bool => true === $filter['running_now'] && self::NOW === $filter['now']))
+            ->willReturn([]);
+        $this->prices->method('searchCount')->willReturn(0);
+
+        $this->call($this->tools, 'specific_prices_list', ['running_now' => true]);
     }
 
     public function testList_CombinationWithoutProduct_IsRefused(): void

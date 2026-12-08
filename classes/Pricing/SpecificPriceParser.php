@@ -46,6 +46,14 @@ class SpecificPriceParser
             throw new InvalidArgumentsException('price is a fixed price tax excluded, or -1 to keep the price of the product.', null, ['price' => 'invalid']);
         }
         $type = $this->reductionType($args, $current);
+        if (null !== $current && $type !== (string) $current['reduction_type'] && !$args->has('reduction')) {
+            // The number alone would change meaning: 20 % would become 20 in the currency.
+            throw new InvalidArgumentsException(
+                sprintf('reduction is required when reduction_type changes (now %s %s).', self::shownReduction($current), 'percentage' === (string) $current['reduction_type'] ? '%' : 'in the currency'),
+                'Give the new reduction with its type: reduction_type "amount" and reduction 5 for 5 off, "percentage" and 20 for -20 %.',
+                ['reduction' => 'required']
+            );
+        }
         $reduction = (float) $args->float('reduction', null === $current ? 0.0 : self::shownReduction($current), 0);
         if ('percentage' === $type && $reduction > 100) {
             throw new InvalidArgumentsException('A percentage reduction is at most 100 (20 = 20 %).', null, ['reduction' => 'above 100']);

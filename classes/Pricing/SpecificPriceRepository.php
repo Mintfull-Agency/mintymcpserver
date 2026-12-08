@@ -19,7 +19,7 @@ class SpecificPriceRepository extends SqlReader
     private const NULL_DATE = '0000-00-00 00:00:00';
 
     /**
-     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string} $filter
+     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string, now?: string} $filter
      *
      * @return list<array<string, mixed>> raw rows, with product_name, product_reference and group_name
      */
@@ -27,7 +27,7 @@ class SpecificPriceRepository extends SqlReader
     {
         return $this->rows(
             'SELECT sp.*, pl.`name` AS product_name, p.`reference` AS product_reference, gl.`name` AS group_name, '
-            . self::runningSql('sp') . ' AS running_now'
+            . self::runningSql('sp', self::now($filter['now'] ?? null)) . ' AS running_now'
             . $this->from($idShop, $idLang, $filter)
             . ' ORDER BY sp.`id_product`, sp.`id_product_attribute`, sp.`from_quantity`, sp.`id_specific_price`'
             . ' LIMIT ' . max(0, $offset) . ', ' . max(1, $limit)
@@ -35,7 +35,7 @@ class SpecificPriceRepository extends SqlReader
     }
 
     /**
-     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string} $filter
+     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string, now?: string} $filter
      */
     public function searchCount(int $idShop, int $idLang, array $filter): int
     {
@@ -43,13 +43,15 @@ class SpecificPriceRepository extends SqlReader
     }
 
     /**
+     * @param string|null $now see PriceReader::now(); null: the PHP time now
+     *
      * @return array<string, mixed>|null the raw row, with product_name, product_reference and group_name
      */
-    public function find(int $idSpecificPrice, int $idLang): ?array
+    public function find(int $idSpecificPrice, int $idLang, ?string $now = null): ?array
     {
         return $this->row(
             'SELECT sp.*, pl.`name` AS product_name, p.`reference` AS product_reference, gl.`name` AS group_name, '
-            . self::runningSql('sp') . ' AS running_now'
+            . self::runningSql('sp', self::now($now)) . ' AS running_now'
             . ' FROM ' . self::table('specific_price') . ' sp'
             . self::joins($idLang, 'IF(sp.`id_shop` > 0, sp.`id_shop`, p.`id_shop_default`)')
             . ' WHERE sp.`id_specific_price` = ' . $idSpecificPrice
@@ -221,7 +223,7 @@ class SpecificPriceRepository extends SqlReader
     }
 
     /**
-     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string} $filter
+     * @param array{product_id?: int|null, combination_id?: int|null, running_now?: bool, group_id?: int|null, ending_within_days?: int|null, source?: string, now?: string} $filter
      */
     private function from(int $idShop, int $idLang, array $filter): string
     {
@@ -235,8 +237,9 @@ class SpecificPriceRepository extends SqlReader
         if (null !== $idCombination) {
             $where[] = 'sp.`id_product_attribute` IN (0, ' . (int) $idCombination . ')';
         }
+        $now = self::now($filter['now'] ?? null);
         if ($filter['running_now'] ?? false) {
-            $where[] = self::runningSql('sp') . ' = 1';
+            $where[] = self::runningSql('sp', $now) . ' = 1';
         }
         $idGroup = $filter['group_id'] ?? null;
         if (null !== $idGroup) {
@@ -244,7 +247,8 @@ class SpecificPriceRepository extends SqlReader
         }
         $days = $filter['ending_within_days'] ?? null;
         if (null !== $days) {
-            $where[] = 'sp.`to` <> \'' . self::NULL_DATE . '\' AND sp.`to` >= NOW() AND sp.`to` <= DATE_ADD(NOW(), INTERVAL ' . (int) $days . ' DAY)';
+            $until = (new \DateTimeImmutable($now))->modify('+' . (int) $days . ' days')->format('Y-m-d H:i:s');
+            $where[] = 'sp.`to` <> \'' . self::NULL_DATE . '\' AND sp.`to` >= \'' . $now . '\' AND sp.`to` <= \'' . $until . '\'';
         }
         $source = $filter['source'] ?? 'all';
         if ('manual' === $source) {
@@ -263,8 +267,27 @@ class SpecificPriceRepository extends SqlReader
             . ' LEFT JOIN ' . self::table('group_lang') . ' gl ON gl.`id_group` = sp.`id_group` AND gl.`id_lang` = ' . $idLang;
     }
 
-    private static function runningSql(string $alias): string
+    /**
+     * PrestaShop compares the dates of a specific price with the PHP time of the shop (its timezone),
+     * not with the clock of MySQL, which may run in another timezone.
+     */
+    private static function runningSql(string $alias, string $now): string
     {
-        return 'IF((' . $alias . '.`from` = \'' . self::NULL_DATE . '\' OR ' . $alias . '.`from` <= NOW()) AND (' . $alias . '.`to` = \'' . self::NULL_DATE . '\' OR ' . $alias . '.`to` >= NOW()), 1, 0)';
+        return 'IF((' . $alias . '.`from` = \'' . self::NULL_DATE . '\' OR ' . $alias . '.`from` <= \'' . $now . '\') AND (' . $alias . '.`to` = \'' . self::NULL_DATE . '\' OR ' . $alias . '.`to` >= \'' . $now . '\'), 1, 0)';
+    }
+
+    /**
+     * A "Y-m-d H:i:s" date safe to put in SQL.
+     */
+    private static function now(?string $now): string
+    {
+        if (null === $now) {
+            return date('Y-m-d H:i:s');
+        }
+        if (1 !== preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $now)) {
+            throw new \InvalidArgumentException(sprintf('Not a date: %s', $now));
+        }
+
+        return $now;
     }
 }

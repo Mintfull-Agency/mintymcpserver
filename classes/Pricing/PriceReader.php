@@ -58,6 +58,15 @@ class PriceReader
     /**
      * Forgets prices computed earlier in the call (after a write, the next read gives the new price).
      */
+    /**
+     * The time PrestaShop compares the dates of specific prices with: PHP's, in the shop timezone
+     * (PrestaShop sets it from PS_TIMEZONE), never MySQL NOW().
+     */
+    public function now(): string
+    {
+        return date('Y-m-d H:i:s');
+    }
+
     public function flush(): void
     {
         \SpecificPrice::flushCache();
