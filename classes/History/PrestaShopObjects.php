@@ -16,6 +16,9 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Pricing\SpecificPriceParser;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Shipping\CarrierEditor;
+use Mintfull\MintyMcpServer\Shipping\CarrierReader;
+use Mintfull\MintyMcpServer\Shipping\CarrierWriter;
 
 /**
  * ShopObjects on the real PrestaShop classes.
@@ -27,6 +30,8 @@ final class PrestaShopObjects implements ShopObjects
     private const LABEL_FIELDS = ['name', 'meta_title', 'title', 'reference', 'code'];
 
     private ?DeletedObjectRepository $deletedRows = null;
+
+    private ?CarrierEditor $carrierEditor = null;
 
     public function __construct(
         private readonly ModuleLogger $logger = new ModuleLogger(),
@@ -1003,4 +1008,25 @@ final class PrestaShopObjects implements ShopObjects
 
         return $rows;
     }
+
+    // ---- Carriers ----
+
+    public function carrierState(int $idReference, int $idShop): ?array
+    {
+        $reader = new CarrierReader(\Db::getInstance());
+        $id = $reader->liveVersion($idReference);
+
+        return null === $id ? null : $reader->state($id, $idShop);
+    }
+
+    public function restoreCarrier(int $idReference, array $state, int $idShop): void
+    {
+        if (null === $this->carrierEditor) {
+            $reader = new CarrierReader(\Db::getInstance());
+            $this->carrierEditor = new CarrierEditor($reader, new CarrierWriter($reader));
+        }
+        $this->carrierEditor->restore($idReference, $state, $idShop);
+    }
+
+    // ---- end of carriers ----
 }

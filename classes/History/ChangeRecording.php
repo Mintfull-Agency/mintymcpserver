@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\History;
 
+use Mintfull\MintyMcpServer\Shipping\CarrierState;
+
 /**
  * What one tool call changes, collected while it runs.
  *
@@ -112,6 +114,31 @@ final class ChangeRecording
      * @var array<string, array{name: string, id: int, before: list<int>, after: list<int>|null}>
      */
     private array $modules = [];
+
+    // ---- Carriers ----
+    /**
+     * Carriers reported by CarrierEditor, by id_reference: the settings of the version in use before the call.
+     *
+     * @var array<int, array{reference: int, before: array<string, mixed>}>
+     */
+    private array $carriers = [];
+
+    /**
+     * Classes (short names) a writer of the call reports itself, as one change of its own
+     * (CarrierEditor::SELF_REPORTED): their ObjectModel writes are not recorded one by one.
+     *
+     * @var list<string>
+     */
+    private array $selfReported = [];
+
+    /**
+     * Configuration keys written by the core as a side effect of a write reported otherwise (the
+     * default carrier follows a new carrier version): not recorded during this call.
+     *
+     * @var list<string>
+     */
+    private array $ignoredKeys = [];
+    // ---- end of carriers ----
 
     public function __construct(
         public readonly string $tool,
@@ -248,6 +275,7 @@ final class ChangeRecording
         $upper = strtoupper($key);
         if ((str_starts_with($upper, self::IGNORED_KEY_PREFIX) && !str_starts_with($upper, self::TRACKED_KEY_PREFIX))
             || 1 === preg_match(self::SIDE_EFFECT_KEYS, $key)
+            || in_array($upper, $this->ignoredKeys, true)
         ) {
             return;
         }
@@ -337,6 +365,39 @@ final class ChangeRecording
     }
 
     // ---- end of product links ----
+
+    // ---- Carriers ----
+
+    /**
+     * CarrierEditor is about to change a carrier: the settings of its version in use are read once,
+     * at the first call for that id_reference, and compared with those of the version in use at
+     * the end of the call (it may be a new version).
+     */
+    public function carrierWillChange(int $idReference): void
+    {
+        if ($idReference <= 0 || isset($this->carriers[$idReference]) || !$this->hasRoom()) {
+            return;
+        }
+        $before = $this->shop->carrierState($idReference, $this->idShop);
+        if (null !== $before) {
+            $this->carriers[$idReference] = ['reference' => $idReference, 'before' => $before];
+        }
+    }
+
+    /**
+     * @param list<string> $classes short class names
+     */
+    public function reportsItself(array $classes): void
+    {
+        $this->selfReported = array_values(array_unique(array_merge($this->selfReported, $classes)));
+    }
+
+    public function ignoresConfiguration(string $key): void
+    {
+        $this->ignoredKeys = array_values(array_unique(array_merge($this->ignoredKeys, [strtoupper($key)])));
+    }
+
+    // ---- end of carriers ----
 
     // Stock (phase 2) ---------------------------------------------------------------------------
 
@@ -486,6 +547,13 @@ final class ChangeRecording
                 $records[] = $record;
             }
         }
+        // ---- Carriers ----
+        foreach ($this->carriers as $entry) {
+            $record = $this->carrierRecord($entry);
+            if (null !== $record) {
+                $records[] = $record;
+            }
+        }
 
         // ---- Product links ----
         // After the objects: undone first, before the product or the feature values they point to.
@@ -532,6 +600,33 @@ final class ChangeRecording
     }
 
     // ---- end of product links ----
+
+    // ---- Carriers ----
+
+    /**
+     * @param array{reference: int, before: array<string, mixed>} $entry
+     */
+    private function carrierRecord(array $entry): ?ChangeRecord
+    {
+        $after = $this->shop->carrierState($entry['reference'], $this->idShop);
+        if (null === $after) {
+            return null;
+        }
+        $changed = CarrierState::changedKeys($entry['before'], $after);
+        if ([] === $changed) {
+            return null;
+        }
+
+        return new ChangeRecord(ChangeOperation::CARRIER, 'Carrier', $entry['reference'], (string) ($after['name'] ?? ''), [
+            'id_carrier_before' => (int) ($entry['before']['id_carrier'] ?? 0),
+            'id_carrier_after' => (int) ($after['id_carrier'] ?? 0),
+            'changed' => $changed,
+            'before' => $entry['before'],
+            'after' => $after,
+        ]);
+    }
+
+    // ---- end of carriers ----
 
     /**
      * @param array{operation: ChangeOperation, class: string, id: int, before: array{fields: array<string, string|null>, lang: array<string, array<int, string|null>>}|null, label: string, owner: string, snapshot?: array<string, mixed>, reason?: string|null} $object
@@ -759,6 +854,9 @@ final class ChangeRecording
         foreach ($this->modules as $module) {
             $records[] = new ChangeRecord(ChangeOperation::MODULE, 'Module', $module['id'], $module['name'], ['name' => $module['name']]);
         }
+        foreach ($this->carriers as $entry) {
+            $records[] = new ChangeRecord(ChangeOperation::CARRIER, 'Carrier', $entry['reference'], (string) ($entry['before']['name'] ?? ''), []);
+        }
 
         return $records;
     }
@@ -837,7 +935,9 @@ final class ChangeRecording
     {
         $class = get_class($object);
         $short = substr((string) strrchr('\\' . $class, '\\'), 1);
-        if (in_array($short, self::IGNORED_CLASSES, true) || str_starts_with($short, 'MintyMcpServer') || str_starts_with($class, 'Mintfull\\')) {
+        if (in_array($short, self::IGNORED_CLASSES, true) || in_array($short, $this->selfReported, true)
+            || str_starts_with($short, 'MintyMcpServer') || str_starts_with($class, 'Mintfull\\')
+        ) {
             return null;
         }
         $id = property_exists($object, 'id') ? (int) $object->id : 0;
@@ -851,7 +951,7 @@ final class ChangeRecording
     private function hasRoom(): bool
     {
         // Product links, stock lines and modules count too: a bulk change of 1000 products stays bounded.
-        if (count($this->objects) + count($this->configuration) + count($this->links) + count($this->stock) + count($this->modules) < self::MAX_OBJECTS) {
+        if (count($this->objects) + count($this->configuration) + count($this->links) + count($this->stock) + count($this->modules) + count($this->carriers) < self::MAX_OBJECTS) {
             return true;
         }
         $this->truncated = true;

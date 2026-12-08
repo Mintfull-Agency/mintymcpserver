@@ -135,6 +135,14 @@ final class ChangeSetPresenter
 
             return ['module' => ['name' => (string) ($record->payload['name'] ?? $record->label), 'shops' => $shops]];
         }
+        // ---- Carriers ----
+        if (ChangeOperation::CARRIER === $record->operation) {
+            return ['carrier' => [
+                'id_reference' => $record->objectId,
+                'id_carrier_before' => (int) ($record->payload['id_carrier_before'] ?? 0),
+                'id_carrier_after' => (int) ($record->payload['id_carrier_after'] ?? 0),
+            ]];
+        }
 
         return [];
     }

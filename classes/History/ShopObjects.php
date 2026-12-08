@@ -172,4 +172,26 @@ interface ShopObjects
      * @param list<int> $shops
      */
     public function deleteFromShops(object $object, array $shops, int $idShop): bool;
+
+    // ---- Carriers ----
+
+    /**
+     * The settings (Shipping\CarrierState) of the version in use of a carrier, by id_reference, on
+     * that shop; null when no version of it is in use any more.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function carrierState(int $idReference, int $idShop): ?array;
+
+    /**
+     * Applies recorded settings to the version in use of a carrier, as any edit (it may copy the
+     * carrier to a new id_carrier, by the rule of the PrestaShop version).
+     *
+     * @param array<string, mixed> $state
+     *
+     * @throws \RuntimeException when no version is in use, or the settings could not be written
+     */
+    public function restoreCarrier(int $idReference, array $state, int $idShop): void;
+
+    // ---- end of carriers ----
 }

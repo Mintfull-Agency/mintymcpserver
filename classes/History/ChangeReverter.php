@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\History;
 
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Shipping\CarrierState;
 use Mintfull\MintyMcpServer\ShopAdmin\CacheClearer;
 use Mintfull\MintyMcpServer\ShopAdmin\ModuleImpact;
 use Mintfull\MintyMcpServer\ShopAdmin\ModuleRepository;
@@ -393,6 +394,10 @@ class ChangeReverter
             case ChangeOperation::MODULE: // Modules (phase 2)
                 $step = $this->planModule($record, $idEmployee, $step);
                 break;
+
+            case ChangeOperation::CARRIER: // ---- Carriers ----
+                $step = $this->planCarrier($idShop, $record, $idEmployee, $step);
+                break;
         }
 
         return $step;
@@ -489,6 +494,12 @@ class ChangeReverter
                 $this->undoModule($record);
                 break;
 
+            case ChangeOperation::CARRIER: // ---- Carriers ----
+                // Applied to the version in use, as an edit: CarrierEditor reports it to the
+                // recording itself, so this undo can be undone too.
+                $this->shop->restoreCarrier($record->objectId, self::carrierSide($record, 'before'), $idShop);
+                break;
+
             case ChangeOperation::DELETE_UNDOABLE:
                 // --- Deletions that can be undone (phase 2) ---
                 // add() runs actionObjectAddAfter: the recreation is recorded as a creation, so the
@@ -497,6 +508,66 @@ class ChangeReverter
                 break;
         }
     }
+
+    // ---- Carriers ----
+
+    /**
+     * Undo of a carrier change: the settings before it, applied to the version in use now (it may be
+     * a newer id_carrier). Conflict when one of the settings changed has moved since.
+     *
+     * @param array<string, mixed> $step
+     *
+     * @return array<string, mixed>
+     */
+    private function planCarrier(int $idShop, ChangeRecord $record, ?int $idEmployee, array $step): array
+    {
+        $step['action'] = 'restore_carrier';
+        $before = self::carrierSide($record, 'before');
+        $after = self::carrierSide($record, 'after');
+        $current = $this->shop->carrierState($record->objectId, $idShop);
+        if (null === $current) {
+            $step['conflicts'][] = ['reason' => 'deleted_since'];
+
+            return $step;
+        }
+        $changed = array_values(array_filter(
+            is_array($record->payload['changed'] ?? null) ? $record->payload['changed'] : [],
+            static fn (mixed $key): bool => is_string($key) && in_array($key, CarrierState::SETTINGS, true)
+        ));
+        foreach ($changed as $key) {
+            $step['fields'][] = [
+                'field' => $key,
+                'id_lang' => null,
+                'now' => CarrierState::display($key, $current[$key] ?? null),
+                'restored' => CarrierState::display($key, $before[$key] ?? null),
+            ];
+        }
+        foreach (CarrierState::changedKeys(CarrierState::with($current, CarrierState::only($after, $changed)), $current) as $key) {
+            $step['conflicts'][] = ['reason' => 'field_changed_since', 'field' => $key];
+        }
+        $shops = is_array($current['shops'] ?? null) ? array_map('intval', $current['shops']) : [];
+        if ([] !== $shops && !in_array($idShop, $shops, true)) {
+            $step['conflicts'][] = ['reason' => 'not_on_this_shop'];
+
+            return $step;
+        }
+        // The settings of a carrier are shared by its shops: the carrier tools require them all managed.
+        if (null !== $idEmployee && !$this->shop->mayManageShops($shops, $idEmployee)) {
+            $step['blocker'] = self::BLOCKER_SHOPS;
+        }
+
+        return $step;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function carrierSide(ChangeRecord $record, string $side): array
+    {
+        return CarrierState::normalize(is_array($record->payload[$side] ?? null) ? $record->payload[$side] : []);
+    }
+
+    // ---- end of carriers ----
 
     // ---- Product links ----
 

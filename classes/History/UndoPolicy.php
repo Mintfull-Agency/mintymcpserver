@@ -15,6 +15,8 @@ use Mintfull\MintyMcpServer\Security\Capability;
  * clear, the reverts themselves (recorded by ChangeReverter), and any tool declared undoable: false.
  * Stock is recorded as the quantity each line moved by, and undone by the opposite stock movement
  * (ChangeOperation::STOCK); module switches are reported by ModuleSwitcher (ChangeOperation::MODULE).
+ * Carrier and shipping tools sit in the orders group but are declared undoable: true: a carrier
+ * change is reported by CarrierEditor as one ChangeOperation::CARRIER record.
  */
 final class UndoPolicy
 {

@@ -44,6 +44,14 @@ enum ChangeOperation: string
      */
     case DELETE_UNDOABLE = 'delete_undoable';
 
+    // ---- Carriers ----
+    /**
+     * The settings of a carrier changed (Shipping\CarrierState, by id_reference): an edit may have
+     * copied it to a new id_carrier, as the back office does. Undone by applying the settings
+     * before the change to the version in use, never by reviving the old version.
+     */
+    case CARRIER = 'carrier';
+
     public function isUndoable(): bool
     {
         return self::DELETE !== $this;

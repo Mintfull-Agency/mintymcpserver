@@ -278,6 +278,10 @@
         <source>Cancel orders</source>
         <target state="final">Annuler des commandes</target>
       </trans-unit>
+      <trans-unit id="914419aa32f04011357d3b604a86d7eb" approved="yes">
+        <source>Carrier</source>
+        <target state="final">Transporteur</target>
+      </trans-unit>
       <trans-unit id="1d6af794b2599c1407a83029a09d1ecf" approved="yes">
         <source>Carriers</source>
         <target state="final">Transporteurs</target>
@@ -1614,6 +1618,10 @@
         <source>The old links are put back</source>
         <target state="final">Les anciens liens sont remis</target>
       </trans-unit>
+      <trans-unit id="e8e5d6085f4dc75a3a80b1fd244dca58" approved="yes">
+        <source>The old settings are put back on the carrier in use (a new version of it if orders use it)</source>
+        <target state="final">Les anciens réglages sont remis sur le transporteur en service (une nouvelle version s'il est utilisé par des commandes)</target>
+      </trans-unit>
       <trans-unit id="f2535aa7443bcbdae4a0c438b885b1a8" approved="yes">
         <source>The old value is put back</source>
         <target state="final">L'ancienne valeur est remise</target>
@@ -1886,6 +1894,10 @@
         <source>Update brands</source>
         <target state="final">Modifier les marques</target>
       </trans-unit>
+      <trans-unit id="592ff6ad22be95720f73afdb1b0144a7" approved="yes">
+        <source>Update carriers and shipping costs</source>
+        <target state="final">Modifier les transporteurs et les frais de port</target>
+      </trans-unit>
       <trans-unit id="dfff92b24e8774b326408f1b6b1f533e" approved="yes">
         <source>Update cart rules</source>
         <target state="final">Modifier les bons de réduction</target>
@@ -1921,6 +1933,10 @@
       <trans-unit id="e6daf960d8aa69d30038e6977242cb6d" approved="yes">
         <source>Update products</source>
         <target state="final">Modifier les produits</target>
+      </trans-unit>
+      <trans-unit id="1ee0c1634db13738c79c8f93c9725e0e" approved="yes">
+        <source>Update shipping preferences (free shipping, handling, default carrier)</source>
+        <target state="final">Modifier les préférences de livraison (port gratuit, frais de manutention, transporteur par défaut)</target>
       </trans-unit>
       <trans-unit id="05f8b341927fecb41c5a66980f2a764b" approved="yes">
         <source>Update suppliers</source>
@@ -2037,6 +2053,10 @@
       <trans-unit id="770d850345e31be0c33bd14f0e6f7275" approved="yes">
         <source>and %count% more</source>
         <target state="final">et %count% de plus</target>
+      </trans-unit>
+      <trans-unit id="4c2079d8b029f2b8cdf874ba27e509c8" approved="yes">
+        <source>carrier settings changed</source>
+        <target state="final">réglages du transporteur modifiés</target>
       </trans-unit>
       <trans-unit id="8977dfac2f8e04cb96e66882235f5aba" approved="yes">
         <source>changed</source>
