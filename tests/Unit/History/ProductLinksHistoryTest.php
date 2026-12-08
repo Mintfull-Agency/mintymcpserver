@@ -314,6 +314,55 @@ final class ProductLinksHistoryTest extends TestCase
         self::assertSame(['active' => ['before' => '1', 'after' => '0']], $records[0]->payload['fields']);
     }
 
+    public function testRecords_CombinationImages_ShowOneChangePerCombination(): void
+    {
+        $this->shop->links[7] = [ProductLinks::COMBINATION_IMAGES => ['images' => [46 => [91, 90], 47 => [90]]]];
+        $this->recording->productLinksWillChange(7, ProductLinks::COMBINATION_IMAGES);
+        $this->shop->links[7][ProductLinks::COMBINATION_IMAGES] = ['images' => [46 => [90, 91], 47 => [], 48 => [92]]];
+        $record = $this->recording->records()[0];
+
+        self::assertSame(['images' => [46 => [90, 91], 47 => [90]]], $record->payload['before']);
+        self::assertSame(['images' => [46 => [90, 91], 48 => [92]]], $record->payload['after']);
+        $preview = $this->reverter->preview($this->store->add(1, [$record]));
+        self::assertTrue($preview['can_revert']);
+        self::assertSame([
+            ['field' => 'combination_images', 'id_lang' => null, 'id_combination' => 47, 'now' => [], 'restored' => [90]],
+            ['field' => 'combination_images', 'id_lang' => null, 'id_combination' => 48, 'now' => [92], 'restored' => []],
+        ], $preview['objects'][0]['fields']);
+    }
+
+    public function testPreview_CombinationImageDeletedSince_IsRefused(): void
+    {
+        $this->shop->links[7] = [ProductLinks::COMBINATION_IMAGES => ['images' => [46 => [91]]]];
+        $this->shop->missingTargets = [90];
+        $set = $this->store->add(1, [self::links(ProductLinks::COMBINATION_IMAGES, ['images' => [46 => [90]]], ['images' => [46 => [91]]])]);
+
+        $preview = $this->reverter->preview($set);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame(['reason' => 'link_target_deleted', 'field' => 'combination_images', 'ids' => [90]], $preview['objects'][0]['conflicts'][0]);
+    }
+
+    public function testCombinationImageWrites_OnlyTheCombinationsThatDiffer(): void
+    {
+        $writes = ProductLinks::combinationImageWrites(
+            ['images' => [46 => [90, 91], 47 => [90], 48 => [92]]],
+            ['images' => [46 => [91, 90], 47 => [91], 49 => [90]]]
+        );
+
+        self::assertSame([47 => [91], 48 => [], 49 => [90]], $writes);
+        self::assertSame([90, 91, 92], ProductLinks::targets(ProductLinks::COMBINATION_IMAGES, ['images' => [46 => [92, 90], 47 => [90, 91]]]));
+    }
+
+    public function testPayload_CombinationImagesThroughTheStoreCodec_CompareEqual(): void
+    {
+        $links = ['images' => [47 => [91], 46 => [90, 91]]];
+        $decoded = ChangeStore::decode(ChangeStore::encode(['before' => ProductLinks::normalize(ProductLinks::COMBINATION_IMAGES, $links)]));
+
+        self::assertIsArray($decoded);
+        self::assertTrue(ProductLinks::equals(ProductLinks::COMBINATION_IMAGES, $links, $decoded['before']));
+    }
+
     public function testPayload_ThroughTheStoreCodec_ComparesEqual(): void
     {
         $links = ['values' => [4 => [41, 40]], 'custom' => [41 => [2 => 'B', 1 => 'A']]];
