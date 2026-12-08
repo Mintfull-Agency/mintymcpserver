@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Seo;
 
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
+
 /**
  * Audits of the search engine fields stored in the shop (products, categories, CMS pages,
  * brands) and of product completeness for answer engines. Read only: corrections go through
@@ -17,7 +19,7 @@ class SeoAuditService
     public const PRODUCT_CHECKS = [
         'meta_title_missing', 'meta_title_too_long', 'meta_title_duplicate',
         'meta_description_missing', 'meta_description_too_short', 'meta_description_too_long', 'meta_description_duplicate',
-        'link_rewrite_duplicate', 'description_missing', 'description_too_short',
+        'link_rewrite_duplicate', 'description_missing', 'description_too_short', 'disabled_without_redirect',
     ];
     public const CATEGORY_CHECKS = [
         'meta_title_missing', 'meta_title_too_long', 'meta_title_duplicate',
@@ -49,14 +51,19 @@ class SeoAuditService
     }
 
     /**
+     * disabled_without_redirect is only judged on disabled products ($active false), once per product: on
+     * the first language audited, since the redirect is the same in every language.
+     *
      * @param array<int, string> $languages ISO code by language id
      * @param list<string> $checks
+     * @param string $redirectDefault what the shop gives disabled products set to "default" (PS_PRODUCT_REDIRECTION_DEFAULT)
      *
      * @return array{entries: list<array<string, mixed>>, total: int, counts: array<string, int>}
      */
-    public function auditProducts(int $idShop, array $languages, bool $active, array $checks, int $limit, int $offset): array
+    public function auditProducts(int $idShop, array $languages, bool $active, array $checks, int $limit, int $offset, string $redirectDefault = ProductRedirect::SHOP_FALLBACK): array
     {
         $page = self::page($checks, $limit, $offset);
+        $firstLanguage = true;
         foreach ($languages as $idLang => $iso) {
             $dupes = [];
             foreach (['meta_title', 'meta_description', 'link_rewrite'] as $column) {
@@ -71,11 +78,13 @@ class SeoAuditService
                         TextChecks::metaTitle($row['meta_title'], isset($dupes['meta_title'][TextChecks::duplicateKey($row['meta_title'])])),
                         TextChecks::metaDescription($row['meta_description'], isset($dupes['meta_description'][TextChecks::duplicateKey($row['meta_description'])])),
                         self::linkRewrite($row['link_rewrite'], isset($dupes['link_rewrite'][TextChecks::duplicateKey($row['link_rewrite'])])),
-                        TextChecks::bodyText($row['description'], TextChecks::CONTENT_MIN_WORDS)
+                        TextChecks::bodyText($row['description'], TextChecks::CONTENT_MIN_WORDS),
+                        $firstLanguage && !$active ? self::redirect($row['redirect_type'], $redirectDefault) : []
                     );
                     self::add($page, ['id_product' => $row['id'], 'name' => $row['name'], 'language' => $iso], $issues);
                 }
             } while (count($rows) === self::BATCH);
+            $firstLanguage = false;
         }
 
         return self::result($page);
@@ -213,6 +222,21 @@ class SeoAuditService
             'average_score' => 0 === $audited ? null : (int) round($sum / $audited),
             'audited' => $audited,
         ];
+    }
+
+    /**
+     * A disabled product whose page answers 404 or 410: its URL drops out of search engines and its
+     * links are lost, where a 301 to its category or a replacement would pass them on.
+     *
+     * @return list<array{check: string, value: string}>
+     */
+    private static function redirect(string $type, string $shopDefault): array
+    {
+        $effective = ProductRedirect::effective($type, $shopDefault);
+
+        return in_array($effective, ProductRedirect::ERROR_TYPES, true)
+            ? [['check' => 'disabled_without_redirect', 'value' => ProductRedirect::DEFAULT === $type ? $effective . ' (shop default)' : $effective]]
+            : [];
     }
 
     /**
