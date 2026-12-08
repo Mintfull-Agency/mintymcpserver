@@ -7,7 +7,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-199 MCP tools declared (178 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 196 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 90 read, 109 write, 40 accept `dry_run`, 81 record their writes in the history.
+204 MCP tools declared (183 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 201 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 91 read, 113 write, 44 accept `dry_run`, 85 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -15,7 +15,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 - **No other module required**: the MCP endpoint, the OAuth 2.1 authorization server and the back-office screens all ship in this module.
 - **Connect without copying keys**: add the shop as a custom connector in your AI assistant, log in with your back-office account, receive a code by e-mail, choose what it may do.
 - **Rights you control**: effective right = shop settings ∩ rights granted to the connection ∩ the employee's PrestaShop profile, recomputed on every call. Tools the caller may not use are not even listed.
-- **Broad coverage**: products, categories, bulk catalog edits and texts per language, product photos, attributes, features, brands, suppliers, taxes, attachments, cart rules and catalog price rules, stock, customers, addresses and groups, orders, refunds, order statuses and carriers, customer service threads and replies, statistics and sales, CMS pages, PrettyBlocks content (when the `prettyblocks` module is active), SEO and AI visibility, public page checks, modules, main menu, theme and cache.
+- **Broad coverage**: products, categories, bulk catalog edits and texts per language, product photos, attributes, features, brands, suppliers, taxes, attachments, cart rules, catalog price rules and specific prices (sales, group and tier prices), stock, customers, addresses and groups, orders, refunds, order statuses and carriers, statistics and sales, CMS pages, PrettyBlocks content (when the `prettyblocks` module is active), SEO and AI visibility, public page checks, modules, main menu, theme and cache.
 - **Prompts**: `seo_audit`, `seo_aeo_audit`, `shop_modules_review`, `shop_storefront_menu`, `shop_cache_maintenance`, `translate_prettyblocks`, `catalog_import_features`.
 - **Safe writes**: risky or bulk writes accept `dry_run` (on by default for most of them); every write goes through PrestaShop's ObjectModels or core commands, so native validation and `actionObject*` hooks run as in the back office.
 - **Change history with undo**: `changes_list`, `change_revert` and `changes_revert_batch`, plus a **History** screen in the back office.
