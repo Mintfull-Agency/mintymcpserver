@@ -74,6 +74,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Combination\\CombinationGateway' => $baseDir . '/classes/Combination/CombinationGateway.php',
     'Mintfull\\MintyMcpServer\\Combination\\CombinationPlanner' => $baseDir . '/classes/Combination/CombinationPlanner.php',
     'Mintfull\\MintyMcpServer\\Combination\\CombinationRepository' => $baseDir . '/classes/Combination/CombinationRepository.php',
+    'Mintfull\\MintyMcpServer\\Combination\\GenerationFailed' => $baseDir . '/classes/Combination/GenerationFailed.php',
     'Mintfull\\MintyMcpServer\\Config\\ModuleSettings' => $baseDir . '/classes/Config/ModuleSettings.php',
     'Mintfull\\MintyMcpServer\\Controller\\Admin\\AbstractAdminController' => $baseDir . '/classes/Controller/Admin/AbstractAdminController.php',
     'Mintfull\\MintyMcpServer\\Controller\\Admin\\AdminShopContext' => $baseDir . '/classes/Controller/Admin/AdminShopContext.php',

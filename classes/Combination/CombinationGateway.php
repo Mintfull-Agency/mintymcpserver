@@ -32,7 +32,7 @@ class CombinationGateway
      *
      * @return list<int> ids of the combinations created, in order
      *
-     * @throws ToolException when one cannot be saved (the ones before it stay, and are named)
+     * @throws GenerationFailed when one cannot be saved (the ones before it stay, and are named)
      */
     public function generate(int $idProduct, array $combinations, array $shops): array
     {
@@ -55,16 +55,20 @@ class CombinationGateway
                 $created[] = (int) $combination->id;
             }
         } catch (\Throwable $e) {
-            throw new ToolException(
+            throw new GenerationFailed(
                 sprintf('PrestaShop could not save combination %d of %d (%s).', count($created) + 1, count($combinations), $e->getMessage()),
                 [] === $created
                     ? 'Nothing was created. Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.'
-                    : sprintf('Combinations %s were created before the error: list them with combinations_list, then retry (they are skipped).', implode(', ', $created))
+                    : sprintf('Combinations %s were created before the error: list them with combinations_list, then retry (they are skipped).', implode(', ', $created)),
+                $created
             );
         } finally {
             \SpecificPriceRule::enableAnyApplication();
+            // Also after an error: the combinations created before it get the catalog price rules.
+            if ([] !== $created) {
+                \SpecificPriceRule::applyAllRules([$idProduct]);
+            }
         }
-        \SpecificPriceRule::applyAllRules([$idProduct]);
 
         return $created;
     }
@@ -159,8 +163,43 @@ class CombinationGateway
             throw new ToolException(sprintf('PrestaShop could not make combination #%d the default one (database error).', $idCombination));
         }
         \Product::updateDefaultAttribute($idProduct);
+        // The core writes the default of the context shop into the cache of other shops too.
+        $this->syncDefaultCache($idProduct, $idShopDefault);
         \Cache::clean('objectmodel_Combination_*');
         \Hook::exec('actionUpdateDefaultCombinationAfter', ['id_product' => $idProduct, 'id_product_attribute' => $idCombination, 'id_shop' => $idShop]);
+    }
+
+    /**
+     * Puts the cached default combination of the product (product_shop on each of its shops, and
+     * product for its default shop) on the default combination of that shop, 0 when it has none:
+     * Product::updateDefaultAttribute() writes the default of the context shop only, sometimes into
+     * other shops too, so their cache could point to a combination they do not have, or a deleted one.
+     */
+    public function syncDefaultCache(int $idProduct, int $idShopDefault): void
+    {
+        $db = \Db::getInstance();
+        $rows = $db->executeS('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'product_shop` WHERE `id_product` = ' . $idProduct);
+        $shops = array_map(static fn (array $row): int => (int) $row['id_shop'], is_array($rows) ? array_values($rows) : []);
+        ChangeCapture::active()?->objectIdWillChange('Product', $idProduct);
+        $defaults = [];
+        foreach (array_values(array_unique(array_merge($shops, [$idShopDefault]))) as $idShop) {
+            $defaults[$idShop] = (int) $db->getValue(
+                'SELECT `id_product_attribute` FROM `' . _DB_PREFIX_ . 'product_attribute_shop`'
+                . ' WHERE `id_product` = ' . $idProduct . ' AND `id_shop` = ' . (int) $idShop . ' AND `default_on` = 1',
+                false
+            );
+        }
+        $ok = true;
+        foreach ($shops as $idShop) {
+            $ok = $db->update('product_shop', ['cache_default_attribute' => $defaults[$idShop]], '`id_product` = ' . $idProduct . ' AND `id_shop` = ' . (int) $idShop) && $ok;
+        }
+        // The common table follows the default shop; else the first shop given that still has one.
+        $global = $defaults[$idShopDefault] ?: (int) (array_values(array_filter(array_map(static fn (int $id): int => $defaults[$id], $shops)))[0] ?? 0);
+        $ok = $db->update('product', ['cache_default_attribute' => $global], '`id_product` = ' . $idProduct) && $ok;
+        if (!$ok) {
+            throw new ToolException('PrestaShop could not refresh the default combination of the product (database error).', 'The combinations were deleted. Open the product in the back office and save its default combination.');
+        }
+        \Cache::clean('objectmodel_Product_' . $idProduct . '_*');
     }
 
     /**

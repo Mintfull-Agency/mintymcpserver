@@ -89,6 +89,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Combination\\CombinationGateway' => __DIR__ . '/../..' . '/classes/Combination/CombinationGateway.php',
         'Mintfull\\MintyMcpServer\\Combination\\CombinationPlanner' => __DIR__ . '/../..' . '/classes/Combination/CombinationPlanner.php',
         'Mintfull\\MintyMcpServer\\Combination\\CombinationRepository' => __DIR__ . '/../..' . '/classes/Combination/CombinationRepository.php',
+        'Mintfull\\MintyMcpServer\\Combination\\GenerationFailed' => __DIR__ . '/../..' . '/classes/Combination/GenerationFailed.php',
         'Mintfull\\MintyMcpServer\\Config\\ModuleSettings' => __DIR__ . '/../..' . '/classes/Config/ModuleSettings.php',
         'Mintfull\\MintyMcpServer\\Controller\\Admin\\AbstractAdminController' => __DIR__ . '/../..' . '/classes/Controller/Admin/AbstractAdminController.php',
         'Mintfull\\MintyMcpServer\\Controller\\Admin\\AdminShopContext' => __DIR__ . '/../..' . '/classes/Controller/Admin/AdminShopContext.php',

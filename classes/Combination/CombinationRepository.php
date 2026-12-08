@@ -154,6 +154,24 @@ class CombinationRepository
         return $combinations;
     }
 
+    /**
+     * Attribute groups the combinations of the product use, in any shop.
+     *
+     * @return list<int>
+     */
+    public function combinationGroups(int $idProduct): array
+    {
+        $rows = $this->db->executeS(
+            'SELECT DISTINCT a.`id_attribute_group` FROM `' . _DB_PREFIX_ . 'product_attribute` pa'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'product_attribute_combination` pac ON (pac.`id_product_attribute` = pa.`id_product_attribute`)'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'attribute` a ON (a.`id_attribute` = pac.`id_attribute`)'
+            . ' WHERE pa.`id_product` = ' . (int) $idProduct
+            . ' ORDER BY a.`id_attribute_group` ASC'
+        );
+
+        return array_map(static fn (array $row): int => (int) $row['id_attribute_group'], is_array($rows) ? array_values($rows) : []);
+    }
+
     public function countOnShop(int $idProduct, int $idShop): int
     {
         return (int) $this->db->getValue(

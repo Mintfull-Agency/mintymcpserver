@@ -108,12 +108,29 @@ final class CombinationPlanner
     public static function plan(array $groups, array $existing, int $idShop, int $max = self::MAX_NEW): array
     {
         $total = self::count($groups);
+        $groupOf = [];
+        foreach ($groups as $idGroup => $values) {
+            foreach ($values as $value) {
+                $groupOf[$value] = $idGroup;
+            }
+        }
         $byKey = [];
+        $inProduct = 0;
         foreach ($existing as $id => $combination) {
-            $byKey[self::key($combination['attribute_ids'])] = $id;
+            $key = self::key($combination['attribute_ids']);
+            if (isset($byKey[$key])) {
+                continue;
+            }
+            $byKey[$key] = $id;
+            // Part of the requested product: one value of each group given, and nothing else.
+            $ids = array_values(array_unique(array_map('intval', $combination['attribute_ids'])));
+            $covered = array_map(static fn (int $value): ?int => $groupOf[$value] ?? null, $ids);
+            if (count($ids) === count($groups) && !in_array(null, $covered, true) && count(array_unique($covered)) === count($groups)) {
+                ++$inProduct;
+            }
         }
         // Checked on the total first: a huge product of values is refused before it is built.
-        if ($total - count($byKey) > $max) {
+        if ($total - $inProduct > $max) {
             throw new InvalidArgumentsException(
                 sprintf('These values make %d combinations: at most %d new ones can be generated in one call.', $total, $max),
                 'Generate them in several calls, with fewer values of one group each time (the combinations already there are skipped). Nothing was created.'

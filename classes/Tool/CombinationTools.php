@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\CatalogStructure\ShopScope;
 use Mintfull\MintyMcpServer\Combination\CombinationGateway;
 use Mintfull\MintyMcpServer\Combination\CombinationPlanner;
 use Mintfull\MintyMcpServer\Combination\CombinationRepository;
+use Mintfull\MintyMcpServer\Combination\GenerationFailed;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
@@ -246,12 +247,15 @@ final class CombinationTools implements ToolProviderInterface
         }
 
         $groups = CombinationPlanner::byGroup($values);
-        $plan = CombinationPlanner::plan($groups, $this->combinations->existingCombinations($idProduct), $ctx->idShop);
+        $existing = $this->combinations->existingCombinations($idProduct);
+        $plan = CombinationPlanner::plan($groups, $existing, $ctx->idShop);
+        // A product typed otherwise that already has combinations (data written outside the back
+        // office) gets its type fixed; its stock is then already the sum of its combinations.
         $typeChange = self::TYPE_COMBINATIONS !== $product['product_type'];
         if ($typeChange && [] !== $plan['create']) {
             // The type is global: as for the other shared fields of a product, every shop of it must be managed.
             ShopAuthority::assertManagesAll($this->combinations->productShops($idProduct), $ctx->employee, 'product');
-            $stock = $this->combinations->productLevelStock($idProduct);
+            $stock = [] === $existing ? $this->combinations->productLevelStock($idProduct) : [];
             if ([] !== $stock) {
                 throw new ConflictException(
                     sprintf('Product #%d still holds %d in stock: once it has combinations, its stock is the sum of theirs.', $idProduct, array_sum(array_column($stock, 'quantity'))),
@@ -274,6 +278,10 @@ final class CombinationTools implements ToolProviderInterface
             'already_there_ids' => array_slice($plan['existing'], 0, self::SAMPLE),
             'dry_run' => $dryRun,
         ];
+        $warning = $this->groupsWarning($idProduct, $existing, $groups);
+        if (null !== $warning) {
+            $report['warning'] = $warning;
+        }
         if ([] !== $plan['other_shops_only']) {
             $report['on_other_shops_only_ids'] = array_slice($plan['other_shops_only'], 0, self::SAMPLE);
             $report['note'] = 'Some of these combinations exist on other shops only: they are not created again nor added to this shop. Add them to this shop in the back office.';
@@ -288,6 +296,11 @@ final class CombinationTools implements ToolProviderInterface
         try {
             $created = $this->gateway->generate($idProduct, $plan['create'], [$ctx->idShop]);
         } catch (\Throwable $e) {
+            $partial = $e instanceof GenerationFailed ? $e->created : [];
+            if (0 === $defaultBefore && [] !== $partial) {
+                // The combinations created before the error get a default, as after a full run.
+                $this->gateway->setDefault($idProduct, $partial[0], $ctx->idShop, $product['id_shop_default']);
+            }
             if ($typeChange && [] === $this->combinations->existingCombinations($idProduct)) {
                 // Nothing was created: the product keeps its type.
                 $this->gateway->setProductType($idProduct, $ctx->idShop, $product['product_type'] ?: self::TYPE_STANDARD);
@@ -324,6 +337,10 @@ final class CombinationTools implements ToolProviderInterface
             );
         }
         $images = $args->intList('image_ids', 100);
+        if (null !== $images) {
+            $images = array_values(array_unique($images));
+            sort($images);
+        }
         if ([] === $shared && [] === $fields && null === $makeDefault && null === $images) {
             throw new InvalidArgumentsException('Nothing to change: give at least one field of the combination.');
         }
@@ -334,6 +351,9 @@ final class CombinationTools implements ToolProviderInterface
         }
         $product = $this->loadProduct($idProduct, $ctx, $ctx->idLang);
         $before = $this->loadCombinations($idProduct, [$idCombination], $ctx)[0];
+        $imagesBefore = array_map('intval', (array) $before['image_ids']);
+        sort($imagesBefore);
+        $imagesChange = null !== $images && $images !== $imagesBefore;
         if (null !== $images) {
             $unknown = array_values(array_diff($images, $this->combinations->productImages($idProduct, $ctx->idShop)));
             if ([] !== $unknown) {
@@ -344,7 +364,7 @@ final class CombinationTools implements ToolProviderInterface
             }
         }
         $others = [];
-        if ([] !== $shared || (null !== $images && $images !== $before['image_ids'])) {
+        if ([] !== $shared || $imagesChange) {
             $others = $this->scope->guardShared(
                 'product_attribute',
                 $idCombination,
@@ -363,7 +383,7 @@ final class CombinationTools implements ToolProviderInterface
             $this->gateway->setDefault($idProduct, $idCombination, $ctx->idShop, $product['id_shop_default']);
         }
         $this->gateway->update($idCombination, $ctx->idShop, $shared + $fields, $sharedNames + $names);
-        if (null !== $images && $images !== $before['image_ids']) {
+        if (null !== $images && $imagesChange) {
             $this->gateway->setImages($idProduct, $idCombination, $images);
         }
         $this->log(sprintf('Combination %d of product %d updated', $idCombination, $idProduct), $ctx, $idProduct);
@@ -408,6 +428,10 @@ final class CombinationTools implements ToolProviderInterface
             }
         }
 
+        if ([] !== $rows) {
+            // The core rules, on the dry run too: a value it refuses is reported before the go.
+            $this->gateway->assertValid($rows[0]['id_product_attribute'], $ctx->idShop, $fields, $names);
+        }
         $report = [
             'product' => $this->describeProduct($product),
             'matched' => count($rows),
@@ -472,8 +496,18 @@ final class CombinationTools implements ToolProviderInterface
         $existing = $this->combinations->existingCombinations($idProduct);
         $left = array_diff_key($existing, array_flip(array_column($rows, 'id_product_attribute')));
         $leftOnShop = array_filter($left, static fn (array $combination): bool => in_array($ctx->idShop, $combination['shops'], true));
-        $deletesDefault = [] !== array_filter($rows, static fn (array $row): bool => $row['default']);
         $toStandard = [] === $left && self::TYPE_COMBINATIONS === $product['product_type'];
+        if ($toStandard) {
+            // The type is global: as for generate, every shop of the product must be managed.
+            ShopAuthority::assertManagesAll($this->combinations->productShops($idProduct), $ctx->employee, 'product');
+        }
+        // Shops the combinations go from, and their default combination before.
+        $touched = [$ctx->idShop];
+        foreach ($rows as $row) {
+            $touched = array_merge($touched, $allShops ? $shopsOf[$row['id_product_attribute']] : []);
+        }
+        $touched = array_values(array_unique($touched));
+        sort($touched);
 
         $report = [
             'product' => $this->describeProduct($product),
@@ -497,14 +531,24 @@ final class CombinationTools implements ToolProviderInterface
             return $report;
         }
 
+        $defaultsBefore = [];
+        foreach ($touched as $idShop) {
+            $defaultsBefore[$idShop] = $this->combinations->defaultCombination($idProduct, $idShop);
+        }
+        $deleted = array_column($rows, 'id_product_attribute');
         foreach ($rows as $row) {
             $id = $row['id_product_attribute'];
             $this->gateway->delete($id, $allShops ? $shopsOf[$id] : [$ctx->idShop], $shopsOf[$id], $ctx->idShop);
         }
-        if ($deletesDefault && [] !== $leftOnShop && 0 === $this->combinations->defaultCombination($idProduct, $ctx->idShop)) {
-            // As the core CombinationDeleter: the first combination left becomes the default one.
-            $this->gateway->setDefault($idProduct, (int) min(array_keys($leftOnShop)), $ctx->idShop, $product['id_shop_default']);
+        foreach ($touched as $idShop) {
+            $leftThere = array_keys(array_filter($left, static fn (array $combination): bool => in_array($idShop, $combination['shops'], true)));
+            if (in_array($defaultsBefore[$idShop], $deleted, true) && [] !== $leftThere && 0 === $this->combinations->defaultCombination($idProduct, $idShop)) {
+                // As the core CombinationDeleter: the first combination left becomes the default one.
+                $this->gateway->setDefault($idProduct, (int) min($leftThere), $idShop, $product['id_shop_default']);
+            }
         }
+        // Also when no default changed: the cache of a shop may still point to a deleted combination.
+        $this->gateway->syncDefaultCache($idProduct, $product['id_shop_default']);
         if ($toStandard && [] === $this->combinations->existingCombinations($idProduct)) {
             $this->gateway->setProductType($idProduct, $ctx->idShop, self::TYPE_STANDARD);
         }
@@ -679,6 +723,33 @@ final class CombinationTools implements ToolProviderInterface
             'product_type' => '' === $product['product_type'] ? self::TYPE_STANDARD : $product['product_type'],
             'price_tax_excl' => Money::round($product['price']),
         ];
+    }
+
+    /**
+     * As the back office, values of some groups only make combinations of those groups: told
+     * when they differ from the groups the combinations of the product already use.
+     *
+     * @param array<int, array{attribute_ids: list<int>, shops: list<int>}> $existing
+     * @param array<int, list<int>> $groups
+     */
+    private function groupsWarning(int $idProduct, array $existing, array $groups): ?string
+    {
+        if ([] === $existing) {
+            return null;
+        }
+        $used = $this->combinations->combinationGroups($idProduct);
+        $chosen = array_map('intval', array_keys($groups));
+        sort($chosen);
+        if ($used === $chosen) {
+            return null;
+        }
+
+        return sprintf(
+            'The combinations of this product use the attribute groups %s, these values the groups %s: the new combinations will not have '
+            . 'the same attributes as the others (one value of each group given only). Add a value of each missing group if that is not intended.',
+            self::ids($used),
+            self::ids($chosen)
+        );
     }
 
     /**
