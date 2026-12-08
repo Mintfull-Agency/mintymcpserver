@@ -101,6 +101,34 @@ if (!class_exists('Shop')) {
     class Shop
     {
         public static bool $multistore = false;
+        /** Shop groups that share their orders: id_shop_group => ids of their shops. */
+        public static array $sharedOrderGroups = [];
+        /** id_shop => id_shop_group (1 when not set). */
+        public static array $groups = [];
+
+        public int $id = 0;
+
+        public function __construct(?int $id = null)
+        {
+            $this->id = (int) $id;
+        }
+
+        public function getGroup(): \stdClass
+        {
+            $group = new \stdClass();
+            $group->id = self::$groups[$this->id] ?? 1;
+            $group->share_order = isset(self::$sharedOrderGroups[$group->id]);
+
+            return $group;
+        }
+
+        /**
+         * @return list<int>
+         */
+        public static function getShops(bool $active = true, ?int $idShopGroup = null, bool $getAsListId = false): array
+        {
+            return self::$sharedOrderGroups[(int) $idShopGroup] ?? [];
+        }
 
         public static function isFeatureActive(): bool
         {
@@ -362,6 +390,16 @@ if (!class_exists('Db')) {
             $this->queries[] = $sql;
 
             return $this->value;
+        }
+
+        /** What getRow() returns (false: no row). */
+        public mixed $row = false;
+
+        public function getRow(string $sql, bool $useCache = true): mixed
+        {
+            $this->queries[] = $sql;
+
+            return $this->row;
         }
 
         /**
