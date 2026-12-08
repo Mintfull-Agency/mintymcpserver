@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Extension\Attribute;
+
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+
+/**
+ * Finds the modules that publish MCP tools with attributes: enabled, and whose isMcpCompliant()
+ * returns true (the convention of ps_mcp_server), then the classes of their files that use a
+ * tool attribute.
+ *
+ * Instantiating every module and reading their files is too slow for each MCP call: the result
+ * is cached per module and version in the PrestaShop cache directory. Upgrading a module or
+ * clearing the cache (Advanced Parameters > Performance) makes it read again.
+ *
+ * @internal
+ */
+final class ModuleScanner
+{
+    private const CACHE_FILE = 'mintymcpserver/attribute-tools.json';
+
+    /** Bigger files are generated code or data, never tool classes. */
+    private const MAX_FILE_SIZE = 512000;
+
+    /** Directories that never hold the module's own tool classes. */
+    private const SKIPPED_DIRECTORIES = ['vendor', 'node_modules', 'tests', 'test', 'translations', 'mails', 'views', 'upgrade', '.git'];
+
+    public function __construct(private readonly ModuleLogger $logger)
+    {
+    }
+
+    /**
+     * Modules come in installation order (id_module): when two of them publish the same tool name,
+     * the registry keeps the first one, and that must not change from one call to the next.
+     *
+     * @param bool $contextShopOnly true: only the modules enabled on the context shop; false: on any shop
+     *
+     * @return list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
+     */
+    public function modules(bool $contextShopOnly): array
+    {
+        // Outside PrestaShop (unit tests, tooling) there is no module to read.
+        if (!class_exists('Db') || !class_exists('Module') || !defined('_PS_MODULE_DIR_') || !defined('_DB_PREFIX_')) {
+            return [];
+        }
+
+        $idShop = $contextShopOnly && class_exists('Shop') ? (int) \Shop::getContextShopID() : 0;
+        $rows = \Db::getInstance()->executeS(
+            'SELECT m.`name`, m.`version`, MAX(ms.`id_shop` = ' . $idShop . ') AS in_shop
+            FROM `' . _DB_PREFIX_ . 'module` m
+            INNER JOIN `' . _DB_PREFIX_ . 'module_shop` ms ON ms.`id_module` = m.`id_module`
+            WHERE m.`active` = 1
+            GROUP BY m.`id_module`, m.`name`, m.`version`
+            ORDER BY m.`id_module`'
+        );
+
+        $cache = $this->readCache();
+        $fresh = [];
+        $modules = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $name = (string) ($row['name'] ?? '');
+            if ('mintymcpserver' === $name || 1 !== preg_match('/^[A-Za-z0-9_-]{1,64}\z/', $name)) {
+                continue;
+            }
+            $key = $name . '@' . (string) ($row['version'] ?? '');
+            $entry = $cache[$key] ?? $this->inspect($name);
+            if (null === $entry) {
+                continue;
+            }
+            $fresh[$key] = $entry;
+            if ($entry['compliant'] && (0 === $idShop || '1' === (string) ($row['in_shop'] ?? '0'))) {
+                $modules[] = ['module' => $name, 'label' => $entry['label'], 'dir' => _PS_MODULE_DIR_ . $name . '/', 'classes' => $entry['classes']];
+            }
+        }
+
+        if ($fresh != $cache) {
+            $this->writeCache($fresh);
+        }
+
+        return $modules;
+    }
+
+    /**
+     * Fully qualified names of the classes declared in a PHP source, anonymous classes aside.
+     *
+     * @return list<string>
+     */
+    public static function classesDeclaredIn(string $code): array
+    {
+        $tokens = \PhpToken::tokenize($code);
+        $count = count($tokens);
+        $namespace = '';
+        $classes = [];
+        for ($i = 0; $i < $count; ++$i) {
+            if ($tokens[$i]->is(T_NAMESPACE)) {
+                $namespace = '';
+                for ($j = $i + 1; $j < $count && !$tokens[$j]->is([';', '{']); ++$j) {
+                    if ($tokens[$j]->is([T_STRING, T_NAME_QUALIFIED])) {
+                        $namespace .= $tokens[$j]->text;
+                    }
+                }
+                $i = $j;
+                continue;
+            }
+            if (!$tokens[$i]->is(T_CLASS)) {
+                continue;
+            }
+            $previous = self::significant($tokens, $i, -1);
+            if (null !== $previous && $previous->is([T_DOUBLE_COLON, T_NEW])) {
+                continue;
+            }
+            $next = self::significant($tokens, $i, 1);
+            if (null !== $next && $next->is(T_STRING)) {
+                $classes[] = ('' === $namespace ? '' : $namespace . '\\') . $next->text;
+            }
+        }
+
+        return $classes;
+    }
+
+    /**
+     * @return array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}|null null when the module cannot be read
+     */
+    private function inspect(string $name): ?array
+    {
+        try {
+            $module = \Module::getInstanceByName($name);
+            if (!$module instanceof \Module || !method_exists($module, 'isMcpCompliant') || true !== $module->isMcpCompliant()) {
+                return ['compliant' => false, 'label' => $name, 'classes' => []];
+            }
+
+            return [
+                'compliant' => true,
+                'label' => is_string($module->displayName) && '' !== trim($module->displayName) ? $module->displayName : $name,
+                'classes' => $this->classesIn(_PS_MODULE_DIR_ . $name, $name),
+            ];
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('The module %s could not be checked for MCP tools declared with attributes: %s', $name, $e->getMessage()), [
+                'module' => $name,
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @return list<array{class: string, file: string}> file relative to the module directory
+     */
+    private function classesIn(string $directory, string $module): array
+    {
+        $files = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            static fn (\SplFileInfo $file): bool => $file->isDir()
+                ? !in_array(strtolower($file->getFilename()), self::SKIPPED_DIRECTORIES, true)
+                : 'php' === strtolower($file->getExtension()) && 'index.php' !== $file->getFilename()
+        ));
+
+        $classes = [];
+        foreach ($files as $file) {
+            /** @var \SplFileInfo $file */
+            $relative = substr($file->getPathname(), strlen($directory) + 1);
+            // The main file holds the Module subclass, which PrestaShop builds itself.
+            if ($module . '.php' === $relative || $file->getSize() > self::MAX_FILE_SIZE) {
+                continue;
+            }
+            $code = (string) file_get_contents($file->getPathname());
+            if (!AttributeReader::mayDeclareTools($code)) {
+                continue;
+            }
+            foreach (self::classesDeclaredIn($code) as $class) {
+                $classes[] = ['class' => $class, 'file' => $relative];
+            }
+        }
+        usort($classes, static fn (array $a, array $b): int => [$a['file'], $a['class']] <=> [$b['file'], $b['class']]);
+
+        return $classes;
+    }
+
+    /**
+     * @param list<\PhpToken> $tokens
+     */
+    private static function significant(array $tokens, int $from, int $step): ?\PhpToken
+    {
+        for ($i = $from + $step; isset($tokens[$i]); $i += $step) {
+            if (!$tokens[$i]->isIgnorable()) {
+                return $tokens[$i];
+            }
+        }
+
+        return null;
+    }
+
+    private static function cachePath(): ?string
+    {
+        return defined('_PS_CACHE_DIR_') ? rtrim((string) constant('_PS_CACHE_DIR_'), '/') . '/' . self::CACHE_FILE : null;
+    }
+
+    /**
+     * @return array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}>
+     */
+    private function readCache(): array
+    {
+        $path = self::cachePath();
+        if (null === $path || !is_file($path)) {
+            return [];
+        }
+        $data = json_decode((string) file_get_contents($path), true);
+
+        /** @var array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}> $data written by writeCache() */
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * @param array<string, array{compliant: bool, label: string, classes: list<array{class: string, file: string}>}> $entries
+     */
+    private function writeCache(array $entries): void
+    {
+        $path = self::cachePath();
+        if (null === $path) {
+            return;
+        }
+        $directory = dirname($path);
+        // Checked first: a PHP warning would be printed into the MCP response in debug mode.
+        $writable = is_dir($directory) ? is_writable($directory) : is_writable(dirname($directory)) && mkdir($directory, 0775);
+        $temporary = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (!$writable
+            || false === file_put_contents($temporary, json_encode($entries, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))
+            || !rename($temporary, $path)
+        ) {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+            // Not fatal: the modules are read again on the next call.
+            $this->logger->warning(sprintf('The list of modules with MCP tools declared with attributes could not be cached in %s.', $directory));
+        }
+    }
+}

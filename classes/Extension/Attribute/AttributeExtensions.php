@@ -1,0 +1,218 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Extension\Attribute;
+
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Security\ExtensionRight;
+use Mintfull\MintyMcpServer\Security\RightCatalog;
+use Mintfull\MintyMcpServer\Security\RightInterface;
+
+/**
+ * Publishes the tools other modules declare with MCP attributes (#[McpTool], #[PsMcpTool]),
+ * next to the ones added through the actionMintyMcpServerRegisterTools hook.
+ *
+ * Each such module gets two rights, declared for it and disabled until a super administrator
+ * enables them: "<module>.tools.read" for its read-only tools and "<module>.tools.write" for the
+ * others, both checked against the employee's permission on the Modules page and both flagged
+ * as revealing personal data. A tool can name
+ * another right in its meta ("minty/right"): a built-in one or one its module declares in the
+ * actionMintyMcpServerRegisterRights hook. A module hooked on actionMintyMcpServerRegisterTools
+ * is read through the hook only, so that its tools are not published twice.
+ *
+ * @internal
+ */
+final class AttributeExtensions
+{
+    /** Meta key naming the right a tool requires instead of the module's default one. */
+    public const META_RIGHT = 'minty/right';
+
+    /** Back-office tab of the default rights: the Modules page, view to read, edit to change. */
+    public const RIGHTS_TAB = 'AdminModulesSf';
+
+    private static ?self $shared = null;
+
+    /** @var array<string, list<AttributeTool>> tools read so far, by module */
+    private array $tools = [];
+
+    /**
+     * $modules lists the modules publishing attribute tools, on the context shop only (true) or on any shop (false).
+     *
+     * @param \Closure(bool): list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}> $modules
+     */
+    public function __construct(
+        private readonly ModuleLogger $logger,
+        private readonly \Closure $modules,
+        private readonly AttributeReader $reader = new AttributeReader(),
+    ) {
+    }
+
+    /**
+     * One instance per request: the rights and the tools are read at different moments.
+     */
+    public static function createDefault(): self
+    {
+        if (null === self::$shared) {
+            $logger = new ModuleLogger();
+            $scanner = new ModuleScanner($logger);
+            self::$shared = new self($logger, static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly));
+        }
+
+        return self::$shared;
+    }
+
+    /**
+     * Identifier of a module's default right: "<module>.tools.read" or "<module>.tools.write".
+     */
+    public static function defaultRightId(string $module, bool $readOnly): string
+    {
+        return strtolower($module) . ($readOnly ? '.tools.read' : '.tools.write');
+    }
+
+    /**
+     * Declares the default rights the attribute tools of each module need.
+     *
+     * @param list<string> $hookedModules modules hooked on actionMintyMcpServerRegisterTools, left to the hook
+     */
+    public function loadRights(RightCatalog $catalog, array $hookedModules): void
+    {
+        foreach ($this->listModules(false) as $module) {
+            if (in_array($module['module'], $hookedModules, true)) {
+                continue;
+            }
+            $kinds = [];
+            foreach ($this->toolsOf($module) as $tool) {
+                if (!isset($tool->meta[self::META_RIGHT])) {
+                    $kinds[$tool->readOnly ? 'read' : 'write'] = $tool->readOnly;
+                }
+            }
+            foreach ($kinds as $readOnly) {
+                try {
+                    $right = self::defaultRight($module['module'], $module['label'], $readOnly);
+                    if (!$catalog->has($right)) {
+                        $catalog->register($right, $module['module']);
+                    }
+                } catch (\Throwable $e) {
+                    $this->logger->error(sprintf('The right %s of the module %s could not be declared, its MCP tools are skipped: %s', self::defaultRightId($module['module'], $readOnly), $module['module'], $e->getMessage()), [
+                        'module' => $module['module'],
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds the attribute tools of the modules enabled on the context shop.
+     *
+     * @param list<string> $hookedModules modules hooked on actionMintyMcpServerRegisterTools, left to the hook
+     */
+    public function loadTools(ToolRegistry $registry, RightCatalog $catalog, array $hookedModules): void
+    {
+        foreach ($this->listModules(true) as $module) {
+            if (in_array($module['module'], $hookedModules, true)) {
+                continue;
+            }
+            foreach ($this->toolsOf($module) as $tool) {
+                try {
+                    $registry->add(AttributeToolAdapter::definition($tool, self::rightFor($tool, $catalog)));
+                } catch (\Throwable $e) {
+                    $this->logger->error(sprintf('The MCP tool %s::%s of the module %s is skipped: %s', $tool->class, $tool->method, $tool->module, $e->getMessage()), [
+                        'module' => $tool->module,
+                    ]);
+                }
+            }
+        }
+    }
+
+    private static function rightFor(AttributeTool $tool, RightCatalog $catalog): RightInterface
+    {
+        $id = $tool->meta[self::META_RIGHT] ?? self::defaultRightId($tool->module, $tool->readOnly);
+        if (!is_string($id)) {
+            throw new \InvalidArgumentException(sprintf('the meta key "%s" takes the identifier of a right', self::META_RIGHT));
+        }
+        $right = $catalog->get($id);
+        if (null === $right) {
+            throw new \InvalidArgumentException(sprintf('it requires the right "%s", which is neither built in nor declared by the module', $id));
+        }
+        if ($right instanceof ExtensionRight && $right->module() !== strtolower($tool->module)) {
+            throw new \InvalidArgumentException(sprintf('it requires the right "%s", which belongs to another module', $id));
+        }
+
+        return $right;
+    }
+
+    private static function defaultRight(string $module, string $label, bool $readOnly): ExtensionRight
+    {
+        // Plain text of limited length on the settings and consent pages: the module's name is free text.
+        $name = trim((string) preg_replace('/[\s<>\x00-\x1F\x7F]+/u', ' ', strip_tags($label)));
+        $name = '' === $name ? $module : mb_substr($name, 0, 80);
+
+        return new ExtensionRight(
+            self::defaultRightId($module, $readOnly),
+            self::RIGHTS_TAB,
+            $readOnly ? 'read' : 'update',
+            $readOnly ? sprintf('Use the read-only MCP tools of %s', $name) : sprintf('Use the MCP tools of %s that change the shop', $name),
+            $name,
+            // Nothing tells whether those tools return customers, orders or addresses: assume they may.
+            true
+        );
+    }
+
+    /**
+     * @return list<array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>}>
+     */
+    private function listModules(bool $contextShopOnly): array
+    {
+        try {
+            return ($this->modules)($contextShopOnly);
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('The modules with MCP tools declared with attributes could not be listed: %s', $e->getMessage()), [
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+
+            return [];
+        }
+    }
+
+    /**
+     * @param array{module: string, label: string, dir: string, classes: list<array{class: string, file: string}>} $module
+     *
+     * @return list<AttributeTool>
+     */
+    private function toolsOf(array $module): array
+    {
+        $name = $module['module'];
+        if (isset($this->tools[$name])) {
+            return $this->tools[$name];
+        }
+
+        $onError = function (string $message) use ($name): void {
+            $this->logger->error($message, ['module' => $name]);
+        };
+        $tools = [];
+        // Composer classes of the module (src/): PrestaShop only loads them when it builds the module.
+        $autoload = $module['dir'] . 'vendor/autoload.php';
+        if (is_file($autoload)) {
+            require_once $autoload;
+        }
+        foreach ($module['classes'] as $entry) {
+            $class = $entry['class'];
+            try {
+                if (!class_exists($class) && !str_contains($entry['file'], '..')) {
+                    require_once $module['dir'] . $entry['file'];
+                }
+                if (!class_exists($class, false)) {
+                    $onError(sprintf('The class %s of the module %s was not found in %s.', $class, $name, $entry['file']));
+                    continue;
+                }
+                array_push($tools, ...$this->reader->read($class, $name, $onError));
+            } catch (\Throwable $e) {
+                $onError(sprintf('The MCP tools of %s (module %s) could not be read: %s', $class, $name, $e->getMessage()));
+            }
+        }
+
+        return $this->tools[$name] = $tools;
+    }
+}

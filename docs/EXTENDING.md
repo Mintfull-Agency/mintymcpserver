@@ -1,6 +1,6 @@
 # Extending Minty MCP Server from another module
 
-A PrestaShop module can add its own **rights**, **tools** and **prompts** to Minty MCP Server. They go through the same checks as the built-in tools: administrator settings, token rights, the employee's PrestaShop profile, rate limiting, audit log and compact mode.
+A PrestaShop module can add its own **rights**, **tools** and **prompts** to Minty MCP Server, through two hooks or, for tools only, with the MCP attributes of `ps_mcp_server` and of the MCP PHP SDK (see [Alternative: declare tools with attributes](#alternative-declare-tools-with-attributes)). They go through the same checks as the built-in tools: administrator settings, token rights, the employee's PrestaShop profile, rate limiting, audit log and compact mode.
 
 A complete, minimal module serves as a template: [`docs/examples/mintymcpexample/`](examples/mintymcpexample/README.md).
 
@@ -147,6 +147,57 @@ public function getPrompts(): array
 ```
 
 Refer to your tools by their exact name: in compact mode, the server spots these names and adds, at the top of the prompt, the instruction to search for them and run them with the right runner.
+
+## Alternative: declare tools with attributes
+
+A module written for PrestaShop's official MCP server (`ps_mcp_server`) or for the MCP PHP SDK is published as is, without the hooks. The server reads:
+
+| Attribute | Libraries | Where |
+|---|---|---|
+| `#[PsMcpTool]`, `#[McpTool]` | ps_mcp_server, MCP PHP SDK (`Mcp\...`), php-mcp/server (`PhpMcp\...`) | public method, or class with `__invoke()` |
+| `#[PsMcpSchema]`, `#[Schema]` | same | method (`properties`, `required` or `definition`) or parameter |
+| `annotations: new PsMcpToolAnnotations(...)` / `ToolAnnotations` | same | inside the tool attribute |
+
+None of these libraries needs to be installed: the attributes are read, never built.
+
+```php
+// modules/mymodule/mymodule.php
+public function isMcpCompliant(): bool
+{
+    return true;
+}
+
+// modules/mymodule/src/Mcp/ReportTools.php
+final class ReportTools
+{
+    /**
+     * @param string $month Month as YYYY-MM.
+     */
+    #[PsMcpTool(
+        name: 'report_get',
+        description: 'Returns the sales report of one month.',
+        annotations: new PsMcpToolAnnotations(readOnlyHint: true),
+    )]
+    public function reportGet(string $month, AuthContext $context): array
+    {
+        // ...
+    }
+}
+```
+
+How the server publishes them:
+
+- **Discovery**: enabled modules whose `isMcpCompliant()` returns `true`, on the shop of the token. Every PHP file of the module is searched, except the main file, `index.php`, files over 500 KB and the `vendor`, `node_modules`, `tests`, `test`, `translations`, `mails`, `views` and `upgrade` directories. The module's `vendor/autoload.php` is loaded when it exists. The result is cached per module and version in the PrestaShop cache: after adding a tool without changing the version, clear the cache (Advanced Parameters > Performance).
+- **Hook first**: a module hooked on `actionMintyMcpServerRegisterTools` is read through the hook only, its attributes are ignored.
+- **Name**: `<module>_<name>` in snake case (`mymodule_report_get`), the method name when the attribute has none. The prefix is not repeated when the name already starts with it.
+- **Rights**: each module gets `<module>.tools.read` for its read-only tools and `<module>.tools.write` for the others, on the Modules page (view to read, edit to change). As every module right, they are disabled until a super administrator enables them in Settings. Both are flagged as revealing personal data: the server cannot tell what the tools return. A tool can require another right with `meta: ['minty/right' => 'orders.read']`: a built-in right or one its module declares in `actionMintyMcpServerRegisterRights`.
+- **Annotations**: without `readOnlyHint: true`, a tool is a write tool, destructive unless `destructiveHint: false` (defaults of the MCP specification). In compact mode, it goes through `shop_run_write_tool`.
+- **Arguments**: the schema is inferred from the parameter types (`int`, `float`, `string`, `bool`, `array`, backed enums), defaults and `@param` descriptions, then completed by the schema attributes. Parameters without a default are required. Values are converted as leniently as `Args` (`"12"` for an `int`, `"true"` for a `bool`). A parameter typed `AuthContext` receives the caller. Variadic parameters and parameters typed with another class are refused.
+- **Instance**: a static method is called as is; otherwise the class is built with `new` and no argument (a constructor with required arguments is refused).
+- **Answer**: an array is returned as JSON, a list or a scalar as `{"result": ...}`, a `ToolOutput` as is. An exception whose class ends with `ToolCallException` (`PsMcpToolCallException`...) is returned to the client with its message; any other becomes an internal error with a reference.
+- **Audit log**: only the argument names are logged, since they may hold personal data (an e-mail to search for). `meta: ['minty/log_arguments' => true]` logs the values.
+- **History**: `meta: ['minty/undoable' => false]` keeps a write out of the history, `true` forces it in (see History above).
+- **Errors**: a tool that cannot be published is logged with the module name and skipped, the others stay available.
 
 ## What the server guarantees
 
