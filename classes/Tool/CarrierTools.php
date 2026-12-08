@@ -37,7 +37,8 @@ final class CarrierTools implements ToolProviderInterface
                 'carriers_list',
                 'List carriers',
                 'Lists the carriers of this shop as Shipping > Carriers shows them (read only): id, name, transit time, enabled, free, how the cost '
-                . 'is computed, tracking URL, zones served and shops. Disabled carriers are included unless active is given.',
+                . 'is computed, tracking URL, zones served and shops. Disabled carriers are included unless active is given. The carriers ticked '
+                . 'on products are read and changed with catalog_find_products and catalog_update_products (add_carriers, set_carriers...).',
                 [
                     'active' => Schema::boolean('Only enabled (true) or only disabled (false) carriers.'),
                     'language' => Schema::language(),

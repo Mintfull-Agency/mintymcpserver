@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Service;
 
+use Mintfull\MintyMcpServer\Catalog\ProductCarrierPlan;
+use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
@@ -38,6 +40,7 @@ class ProductService
         private readonly ProductTypeSwitch $typeSwitch,
         private readonly StockWriter $stockWriter,
         private readonly StockService $stockReader,
+        private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository(),
     ) {
     }
 
@@ -136,6 +139,7 @@ class ProductService
             (int) $product->id_supplier,
             self::MAX_SUPPLIER_ROWS
         );
+        $carriers = $this->carriers->ticked($idShop, [$idProduct])[$idProduct] ?? [];
 
         return [
             'id_product' => (int) $product->id,
@@ -170,6 +174,9 @@ class ProductService
             'id_category_default' => (int) $product->id_category_default,
             'categories' => $this->catalog->productCategories($idProduct, $idShop, $idLang),
             'accessories' => $this->catalog->productAccessories($idProduct, $idShop, $idLang),
+            // Ticked on this shop; none of them enabled (none ticked, or only disabled ones): the product accepts every carrier of the shop.
+            'carriers' => $carriers,
+            'all_carriers' => ProductCarrierPlan::acceptsEveryCarrier($carriers),
             'translations' => $translations,
             'images' => $images,
             'has_combinations' => $hasCombinations,

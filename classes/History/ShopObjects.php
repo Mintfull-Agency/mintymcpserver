@@ -79,12 +79,12 @@ interface ShopObjects
 
     public function restoreConfiguration(string $key, ConfigurationValue $value, int $idShopGroup, int $idShop): bool;
 
-    // ---- Product links (categories, tags, related products, features) ----
+    // ---- Product links (categories, tags, related products, features, carriers) ----
 
     /**
      * The links of one kind (ProductLinks::KINDS) of a product, as ProductLinks describes them, or
      * null when the product does not exist. Categories, tags and features are global in PrestaShop;
-     * related products are those that belong to $idShop.
+     * related products are those that belong to $idShop, carriers those ticked on $idShop.
      *
      * @return array<string, mixed>|null
      */
@@ -98,8 +98,8 @@ interface ShopObjects
     public function restoreProductLinks(int $idProduct, string $kind, array $links, int $idShop): bool;
 
     /**
-     * The ids among $ids that no longer exist: categories, products (related products) or feature
-     * values, by kind of links.
+     * The ids among $ids that no longer exist: categories, products (related products), feature
+     * values or carrier references (no carrier left with it), by kind of links.
      *
      * @param list<int> $ids
      *

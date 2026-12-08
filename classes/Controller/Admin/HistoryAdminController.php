@@ -431,6 +431,7 @@ final class HistoryAdminController extends AbstractAdminController
             ProductLinks::TAGS => $this->trans('Tags', [], self::DOMAIN),
             ProductLinks::ACCESSORIES => $this->trans('Related products', [], self::DOMAIN),
             ProductLinks::FEATURES => $this->trans('Features', [], self::DOMAIN),
+            ProductLinks::CARRIERS => $this->trans('Carriers', [], self::DOMAIN),
             default => $kind,
         };
     }

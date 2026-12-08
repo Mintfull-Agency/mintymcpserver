@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\History;
 
 use Mintfull\MintyMcpServer\Catalog\CatalogWriter;
 use Mintfull\MintyMcpServer\Catalog\FeatureWriter;
+use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
 use Mintfull\MintyMcpServer\Cms\CmsReader;
 use Mintfull\MintyMcpServer\Cms\CmsWriter;
@@ -26,8 +27,10 @@ final class PrestaShopObjects implements ShopObjects
 
     private ?DeletedObjectRepository $deletedRows = null;
 
-    public function __construct(private readonly ModuleLogger $logger = new ModuleLogger())
-    {
+    public function __construct(
+        private readonly ModuleLogger $logger = new ModuleLogger(),
+        private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository(),
+    ) {
     }
 
     public function fields(string $class): ?array
@@ -267,7 +270,7 @@ final class PrestaShopObjects implements ShopObjects
         return $saved;
     }
 
-    // ---- Product links (categories, tags, related products, features) ----
+    // ---- Product links (categories, tags, related products, features, carriers) ----
 
     public function productLinks(int $idProduct, string $kind, int $idShop): ?array
     {
@@ -310,6 +313,10 @@ final class PrestaShopObjects implements ShopObjects
                 }
 
                 return ProductLinks::normalize($kind, ['lang' => $languages]);
+
+            case ProductLinks::CARRIERS:
+                // Per shop, through the references that still have a carrier, as the core reads them.
+                return ProductLinks::normalize($kind, ['ids' => $this->carriers->references($idShop, [$idProduct])[$idProduct] ?? []]);
 
             default:
                 $values = [];
@@ -356,6 +363,7 @@ final class PrestaShopObjects implements ShopObjects
             // The writer of product_create / product_update: only the links towards products of the shop.
             ProductLinks::ACCESSORIES => (new CatalogRepository(\Db::getInstance()))->replaceAccessories($idProduct, $links['ids'], $idShop),
             ProductLinks::TAGS => $this->restoreTags($idProduct, $current, $links),
+            ProductLinks::CARRIERS => $this->restoreCarriers($idProduct, $links, $idShop),
             default => $this->restoreFeatures($idProduct, $current, $links),
         };
         if ($done) {
@@ -368,6 +376,10 @@ final class PrestaShopObjects implements ShopObjects
     public function missingLinkTargets(string $kind, array $ids): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+        if (ProductLinks::CARRIERS === $kind) {
+            // A reference whose carriers were all deleted since: ticking it again would offer nothing.
+            return array_values(array_diff($ids, $this->carriers->liveReferences($ids)));
+        }
         [$table, $column] = match ($kind) {
             ProductLinks::CATEGORIES => ['category', 'id_category'],
             ProductLinks::ACCESSORIES => ['product', 'id_product'],
@@ -440,6 +452,24 @@ final class PrestaShopObjects implements ShopObjects
         }
         \SpecificPriceRule::applyAllRules([$idProduct]);
         \Cache::clean('Product::getProductCategories_' . $idProduct);
+
+        return true;
+    }
+
+    /**
+     * Through the writer of catalog_update_products, on the shop of the change only.
+     *
+     * @param array<string, mixed> $links normalized
+     */
+    private function restoreCarriers(int $idProduct, array $links, int $idShop): bool
+    {
+        try {
+            $this->carriers->set($idShop, [$idProduct], $links['ids']);
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('History: the carriers of product %d could not be put back: %s', $idProduct, $e->getMessage()), ['id_shop' => $idShop]);
+
+            return false;
+        }
 
         return true;
     }

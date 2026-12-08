@@ -348,12 +348,14 @@ class ChangeReverter
                 [$before, $after] = self::linksOf($record, $kind);
                 $step['action'] = 'restore_links';
                 // Categories, features and tags are global: the tools require every shop of the product
-                // managed (CatalogWriter::productShops()), so does the undo.
+                // managed (CatalogWriter::productShops()), so does the undo. The carriers ticked are per
+                // shop (product_carrier): only the shop of the change is written.
                 $productShops = $this->shop->shopsOf('Product', $record->objectId);
                 if ([] !== $productShops && !in_array($idShop, $productShops, true)) {
                     $step['conflicts'][] = ['reason' => 'not_on_this_shop'];
                 }
-                if (null !== $idEmployee && !$this->shop->mayManageShops($productShops, $idEmployee)) {
+                $written = ProductLinks::CARRIERS === $kind ? [$idShop] : $productShops;
+                if (null !== $idEmployee && !$this->shop->mayManageShops($written, $idEmployee)) {
                     $step['blocker'] = self::BLOCKER_SHOPS;
                 }
                 $step['fields'] = ProductLinks::changes($kind, $before, $after, (int) ($record->payload['id_lang'] ?? 0));
