@@ -89,6 +89,9 @@ enum Capability: string implements RightInterface
     case THEME_UPDATE = 'theme.update';
     case CACHE_READ = 'cache.read';
     case CACHE_CLEAR = 'cache.clear';
+    case CUSTOMER_SERVICE_READ = 'customer_service.read';
+    case CUSTOMER_SERVICE_UPDATE = 'customer_service.update';
+    case CUSTOMER_SERVICE_REPLY = 'customer_service.reply';
 
     public function id(): string
     {
@@ -138,6 +141,8 @@ enum Capability: string implements RightInterface
             self::MODULES_READ, self::MODULES_UPDATE, self::MENU_READ, self::MENU_UPDATE => 'AdminModulesSf',
             self::THEME_READ, self::THEME_UPDATE => 'AdminThemes',
             self::CACHE_READ, self::CACHE_CLEAR => 'AdminPerformance',
+            // Customers > Customer Service.
+            self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'AdminCustomerThreads',
         };
     }
 
@@ -146,13 +151,15 @@ enum Capability: string implements RightInterface
      */
     public function permission(): string
     {
+        // customer_service.reply: replying adds a message, which the back office allows with "add" and "edit"
+        // (the reply tool also requires customer_service.update for the second one).
         return match ($this) {
             self::PRODUCTS_CREATE, self::CATEGORIES_CREATE, self::CUSTOMERS_CREATE, self::ADDRESSES_CREATE,
             self::CART_RULES_CREATE, self::ORDERS_CREATE, self::CMS_CREATE, self::FEATURES_CREATE,
-            self::ATTRIBUTES_CREATE, self::BRANDS_CREATE, self::SUPPLIERS_CREATE, self::TAX_RULES_CREATE, self::PRICE_RULES_CREATE, self::ORDER_STATUSES_CREATE => 'create',
+            self::ATTRIBUTES_CREATE, self::BRANDS_CREATE, self::SUPPLIERS_CREATE, self::TAX_RULES_CREATE, self::PRICE_RULES_CREATE, self::ORDER_STATUSES_CREATE, self::CUSTOMER_SERVICE_REPLY => 'create',
             self::PRODUCTS_UPDATE, self::CATEGORIES_UPDATE, self::CUSTOMERS_UPDATE, self::ADDRESSES_UPDATE,
             self::CART_RULES_UPDATE, self::ORDERS_UPDATE, self::CMS_UPDATE, self::CONTENT_UPDATE, self::TRANSLATIONS_UPDATE,
-            self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE => 'update',
+            self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE, self::CUSTOMER_SERVICE_UPDATE => 'update',
             self::PRODUCTS_DELETE, self::CATEGORIES_DELETE, self::CUSTOMERS_DELETE, self::ADDRESSES_DELETE,
             self::CART_RULES_DELETE, self::ORDERS_DELETE, self::CMS_DELETE,
             self::FEATURES_DELETE, self::ATTRIBUTES_DELETE, self::BRANDS_DELETE, self::SUPPLIERS_DELETE, self::PRICE_RULES_DELETE, self::ORDER_STATUSES_DELETE, self::CACHE_CLEAR => 'delete',
@@ -192,6 +199,7 @@ enum Capability: string implements RightInterface
             self::ORDERS_REFUND, self::ORDER_STATUSES_READ, self::ORDER_STATUSES_CREATE, self::ORDER_STATUSES_UPDATE, self::ORDER_STATUSES_DELETE, self::CARRIERS_READ, self::CARTS_READ => 'orders',
             self::SEO_READ, self::SEO_UPDATE => 'seo',
             self::MODULES_READ, self::MODULES_UPDATE, self::MENU_READ, self::MENU_UPDATE, self::THEME_READ, self::THEME_UPDATE, self::CACHE_READ, self::CACHE_CLEAR => 'shop',
+            self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'customer_service',
         };
     }
 
@@ -275,6 +283,9 @@ enum Capability: string implements RightInterface
             self::THEME_UPDATE => 'Change page layouts',
             self::CACHE_READ => 'Read performance and cache settings',
             self::CACHE_CLEAR => 'Clear the cache',
+            self::CUSTOMER_SERVICE_READ => 'Read customer service threads (messages need personal data)',
+            self::CUSTOMER_SERVICE_UPDATE => 'Change customer service threads (status, read, private notes)',
+            self::CUSTOMER_SERVICE_REPLY => 'Reply to customers by e-mail (customer service)',
         };
     }
 
