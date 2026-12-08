@@ -159,6 +159,24 @@ final class HistorySecurityTest extends TestCase
         self::assertSame([], $recording->records());
     }
 
+    public function testConfigurationWillChange_CredentialOfAnotherOwnerWrittenFromAHook_MarksTheCallNotUndoable(): void
+    {
+        $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);
+
+        // A hook of ps_accounts writing a key that is not named after it.
+        $recording->configurationWillChange('MYMODULE_API_KEY', false, 1, 1, 'ps_accounts');
+
+        self::assertSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
+    }
+
+    public function testIsSecretKey_KeyNames_MatchOnlyCredentials(): void
+    {
+        self::assertTrue(ChangeRecording::isSecretKey('PS_ACCOUNTS_ACCESS_TOKEN'));
+        self::assertTrue(ChangeRecording::isSecretKey('MYMODULE_API_KEY'));
+        self::assertFalse(ChangeRecording::isSecretKey('MYCARRIER_FEE_SK'));
+        self::assertFalse(ChangeRecording::isSecretKey('PS_SHOP_NAME'));
+    }
+
     public function testConfigurationWillChange_OrdinaryKeyOfAnotherModule_IsStillRecorded(): void
     {
         $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);

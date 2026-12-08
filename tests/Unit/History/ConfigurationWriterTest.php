@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 final class ConfigurationWriterTest extends TestCase
 {
     private const MODULES = '/var/www/html/modules/';
+    private const CLASSES = '/var/www/html/classes/';
 
     /**
      * The frames above Configuration::updateValue(): the history hook of this module, run by Hook::exec().
@@ -89,6 +90,12 @@ final class ConfigurationWriterTest extends TestCase
             ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Othermodule\Repo', 'function' => 'save'],
             ['file' => '/var/www/html/classes/Hook.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
         ], 'othermodule'];
+        yield 'a module file named Hook.php is not the core dispatcher' => [[
+            ...self::hookFrames(),
+            ['file' => '/var/www/html/modules/othermodule/src/Repo.php', 'class' => 'ConfigurationCore', 'function' => 'updateValue'],
+            ['file' => '/var/www/html/modules/othermodule/classes/Hook.php', 'class' => 'Othermodule\Repo', 'function' => 'save'],
+            ['file' => '/var/www/html/modules/othermodule/othermodule.php', 'class' => 'Othermodule\Hook', 'function' => 'run'],
+        ], null];
     }
 
     /**
@@ -97,7 +104,7 @@ final class ConfigurationWriterTest extends TestCase
     #[DataProvider('provideStacks')]
     public function testHookedModuleOf_Stack_IsTheInnermostModuleCalledByAHook(array $frames, ?string $expected): void
     {
-        self::assertSame($expected, ConfigurationWriter::hookedModuleOf($frames, self::MODULES));
+        self::assertSame($expected, ConfigurationWriter::hookedModuleOf($frames, self::MODULES, self::CLASSES));
     }
 
     public function testHookedModuleOf_WindowsPaths_AreNormalised(): void
@@ -107,6 +114,6 @@ final class ConfigurationWriterTest extends TestCase
             ['file' => 'C:\www\classes\Hook.php', 'class' => 'Othermodule', 'function' => 'hookActionProductUpdate'],
         ];
 
-        self::assertSame('othermodule', ConfigurationWriter::hookedModuleOf($frames, 'C:\www\modules\\'));
+        self::assertSame('othermodule', ConfigurationWriter::hookedModuleOf($frames, 'C:\www\modules\\', 'C:\www\classes'));
     }
 }

@@ -49,9 +49,9 @@ final class ChangeRecording
         'Tag',
     ];
 
-    /** Internal settings of this module: never changed, nor put back, by a tool. */
     private const OWN_MODULE = 'mintymcpserver';
 
+    /** Internal settings of this module: never changed, nor put back, by a tool. */
     private const IGNORED_KEY_PREFIX = 'MINTYMCPSERVER_';
     private const TRACKED_KEY_PREFIX = 'MINTYMCPSERVER_TRANSLATION_';
 
@@ -230,6 +230,15 @@ final class ChangeRecording
     }
 
     /**
+     * Whether a configuration key looks like a credential. Cheap: lets the caller find the writing
+     * module (a debug_backtrace()) only for these keys.
+     */
+    public static function isSecretKey(string $key): bool
+    {
+        return 1 === preg_match(self::SECRET_KEYS, $key);
+    }
+
+    /**
      * @param string|null $writtenBy technical name of the module that wrote the key from one of its
      *                               hooks (ConfigurationWriter::hookedModuleOf()), null when unknown,
      *                               the core alone or a tool's own write
@@ -242,11 +251,15 @@ final class ChangeRecording
         ) {
             return;
         }
-        if (1 === preg_match(self::SECRET_KEYS, $key)) {
-            if (null !== $writtenBy && self::OWN_MODULE !== strtolower($writtenBy)) {
+        if (self::isSecretKey($key)) {
+            if (null !== $writtenBy && self::OWN_MODULE !== strtolower($writtenBy)
+                && str_starts_with($upper, strtoupper($writtenBy) . '_')
+            ) {
                 // Another module refreshing its own credential from a hook of the tool's write
-                // (ps_accounts renews its access token): its business, not the merchant's change,
-                // and an undo must leave the new token as it is. Neither kept nor a blocker.
+                // (ps_accounts renews PS_ACCOUNTS_ACCESS_TOKEN): its business, not the merchant's
+                // change, and an undo must leave the new token as it is. Neither kept nor a
+                // blocker. Only a key named after the module: a hook writing the credential of
+                // another module (or of the core) still blocks the undo.
                 return;
             }
             // Never kept: an undo of the rest of the call would leave this value as it is now,

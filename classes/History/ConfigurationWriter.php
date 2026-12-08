@@ -21,19 +21,21 @@ final class ConfigurationWriter
     private const WRITE_METHODS = ['updatevalue', 'updateglobalvalue', 'set'];
     private const HOOK_CLASSES = ['hook', 'hookcore'];
     private const HOOK_METHODS = ['exec', 'corecallhook', 'callhookon', 'execwithoutcache'];
-    private const HOOK_FILE = '/classes/Hook.php';
 
     /**
      * @param list<array{file?: string, class?: string, function?: string}> $frames as debug_backtrace() returns them, innermost first
+     * @param string $modulesDir _PS_MODULE_DIR_
+     * @param string $classDir   _PS_CLASS_DIR_, where the core's Hook.php is
      *
      * @return string|null the technical name of the module that wrote the key from one of its hooks,
      *                     or null: no module code wrote it (the core alone), no hook dispatch called
      *                     the writer (a tool's own write, whichever module the tool comes from), or
      *                     the stack holds no configuration write
      */
-    public static function hookedModuleOf(array $frames, string $modulesDir): ?string
+    public static function hookedModuleOf(array $frames, string $modulesDir, string $classDir): ?string
     {
-        $modulesDir = rtrim(str_replace('\\', '/', $modulesDir), '/') . '/';
+        $modulesDir = self::directory($modulesDir);
+        $hookFile = self::directory($classDir) . 'Hook.php';
         $start = null;
         foreach ($frames as $index => $frame) {
             if (self::isConfigurationWrite($frame)) {
@@ -59,7 +61,7 @@ final class ConfigurationWriter
             }
 
             // A side effect only when a hook dispatch, further out, called the writer's code.
-            return self::hasHookDispatch(array_slice($frames, $index + 1)) ? $name : null;
+            return self::hasHookDispatch(array_slice($frames, $index + 1), $hookFile) ? $name : null;
         }
 
         return null;
@@ -68,7 +70,7 @@ final class ConfigurationWriter
     /**
      * @param list<array{file?: string, class?: string, function?: string}> $frames
      */
-    private static function hasHookDispatch(array $frames): bool
+    private static function hasHookDispatch(array $frames, string $hookFile): bool
     {
         foreach ($frames as $frame) {
             $class = ltrim(strtolower($frame['class'] ?? ''), '\\');
@@ -76,13 +78,18 @@ final class ConfigurationWriter
             if (in_array($class, self::HOOK_CLASSES, true) && in_array($function, self::HOOK_METHODS, true)) {
                 return true;
             }
-            // A call made from Hook.php itself: the hook method of a module.
-            if (str_ends_with(str_replace('\\', '/', $frame['file'] ?? ''), self::HOOK_FILE)) {
+            // A call made from the core's Hook.php itself: the hook method of a module.
+            if ($hookFile === str_replace('\\', '/', $frame['file'] ?? '')) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static function directory(string $path): string
+    {
+        return rtrim(str_replace('\\', '/', $path), '/') . '/';
     }
 
     /**
