@@ -419,6 +419,7 @@ final class HistoryAdminController extends AbstractAdminController
             DeletionPolicy::CONFLICT_OWNER_DELETED => $this->trans('What it belonged to was deleted since', [], self::DOMAIN),
             DeletionPolicy::CONFLICT_LINKED_ROWS_EXIST => $this->trans('The ids of its conditions are taken again', [], self::DOMAIN),
             DeletionPolicy::CONFLICT_LINK_BLOCK_CHANGED => $this->trans('A footer link block that listed it was changed since', [], self::DOMAIN),
+            DeletionPolicy::CONFLICT_OVERLAPPING_PRICE => $this->trans('Another specific price for the same buyers, quantity and an overlapping period was written since', [], self::DOMAIN),
             default => $this->trans('%field% changed again since', ['%field%' => $field], self::DOMAIN),
         };
     }

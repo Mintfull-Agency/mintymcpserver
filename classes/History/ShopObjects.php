@@ -64,6 +64,17 @@ interface ShopObjects
     public function valueTaken(string $class, int $id, string $field, ?string $value): bool;
 
     /**
+     * Other objects that the object would clash with if it had these field values: a manual specific
+     * price for the same product, buyers and quantity at an overlapping time (PrestaShop would pick one
+     * by its dates only, or refuse the row on its unique key). Other classes: none.
+     *
+     * @param array<string, mixed> $fields raw values, as a snapshot or ObjectDiff::read() gives them
+     *
+     * @return list<int> their ids
+     */
+    public function clashingObjects(string $class, int $id, array $fields): array;
+
+    /**
      * What the history shows for the object: its name in that language, or its reference.
      */
     public function label(object $object, int $idLang): string;
@@ -141,7 +152,7 @@ interface ShopObjects
      *
      * @param array<string, mixed> $snapshot
      *
-     * @return list<array{reason: string, field?: string}>
+     * @return list<array{reason: string, field?: string, ids?: list<int>}>
      */
     public function recreateConflicts(string $class, int $id, array $snapshot): array;
 

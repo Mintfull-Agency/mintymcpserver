@@ -332,12 +332,25 @@ final class HistoryTools implements ToolProviderInterface
         }
 
         $recreation = self::recreationConflicts($preview);
+        $overlaps = self::overlappingPrices($preview);
+        // Another price written since: undoing later changes would not lift it, only changing that price would.
+        $overlapHint = 'Show the user the other specific price; if they want this one back, change or delete the other one first (specific_price_update, specific_price_delete), then undo again. Nothing was changed.';
         if ('changed_since' === $preview['blocker'] && '' !== $recreation) {
             return new ConflictException(
                 sprintf('A deleted object cannot be recreated: %s.', $recreation),
-                [] === $preview['later_change_ids']
-                    ? 'This happened outside MCP (back office). Show the user what stands in the way; nothing was changed.'
-                    : sprintf('Undo the later changes first (change_id %s, newest first), then this one.', implode(', ', $preview['later_change_ids'])),
+                match (true) {
+                    '' !== $overlaps => $overlapHint,
+                    [] === $preview['later_change_ids'] => 'This happened outside MCP (back office). Show the user what stands in the way; nothing was changed.',
+                    default => sprintf('Undo the later changes first (change_id %s, newest first), then this one.', implode(', ', $preview['later_change_ids'])),
+                },
+                $conflicts
+            );
+        }
+
+        if ('changed_since' === $preview['blocker'] && '' !== $overlaps) {
+            return new ConflictException(
+                sprintf('Putting the old values back would make specific prices overlap: %s. PrestaShop would pick one of them by its dates only.', $overlaps),
+                $overlapHint,
                 $conflicts
             );
         }
@@ -440,12 +453,42 @@ final class HistoryTools implements ToolProviderInterface
                     DeletionPolicy::CONFLICT_OWNER_DELETED => 'what it belonged to was deleted since',
                     DeletionPolicy::CONFLICT_LINKED_ROWS_EXIST => 'the ids of its conditions are taken again',
                     DeletionPolicy::CONFLICT_LINK_BLOCK_CHANGED => 'a footer link block that listed it was changed since',
+                    DeletionPolicy::CONFLICT_OVERLAPPING_PRICE => sprintf('specific price #%s was written since for the same buyers, quantity and an overlapping period', implode(', #', self::conflictIds($conflict))),
                     default => 'changed since',
                 });
             }
         }
 
         return implode('; ', $found);
+    }
+
+    /**
+     * Specific prices an undo would make overlap, or ''.
+     *
+     * @param array{objects: list<array<string, mixed>>} $preview
+     */
+    private static function overlappingPrices(array $preview): string
+    {
+        $found = [];
+        foreach ($preview['objects'] as $object) {
+            foreach (is_array($object['conflicts'] ?? null) ? $object['conflicts'] : [] as $conflict) {
+                if (is_array($conflict) && DeletionPolicy::CONFLICT_OVERLAPPING_PRICE === ($conflict['reason'] ?? null)) {
+                    $found[] = sprintf('%s %d with #%s', (string) $object['type'], (int) $object['id'], implode(', #', self::conflictIds($conflict)));
+                }
+            }
+        }
+
+        return implode('; ', $found);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function conflictIds(mixed $conflict): array
+    {
+        $ids = is_array($conflict) && is_array($conflict['ids'] ?? null) ? $conflict['ids'] : [];
+
+        return array_values(array_map('intval', $ids));
     }
 
     /**

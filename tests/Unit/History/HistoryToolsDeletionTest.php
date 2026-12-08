@@ -81,6 +81,25 @@ final class HistoryToolsDeletionTest extends TestCase
         }
     }
 
+    public function testRevert_OverlappingPriceWrittenSince_NamesTheOtherPrice(): void
+    {
+        $this->shop->clashes['Manufacturer:5'] = ['price=1' => [13]];
+        $this->store->add(1, [
+            new ChangeRecord(ChangeOperation::DELETE_UNDOABLE, 'Manufacturer', 5, 'Acme', [
+                'shops' => [],
+                'states' => [0 => ['fields' => ['price' => '1'], 'lang' => []]],
+            ]),
+        ], 'manufacturer_delete');
+
+        try {
+            ($this->revert->handler)(new Args(['change_id' => 1]), self::context());
+            self::fail('The undo should be refused.');
+        } catch (ConflictException $e) {
+            self::assertStringContainsString('Manufacturer 5 (specific price #13 was written since for the same buyers, quantity and an overlapping period)', $e->getMessage());
+            self::assertStringContainsString('change or delete the other one first', (string) $e->hint());
+        }
+    }
+
     private static function context(): AuthContext
     {
         // Recreating a brand needs the right to create brands, as manufacturer_create.

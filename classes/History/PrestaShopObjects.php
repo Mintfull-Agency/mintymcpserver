@@ -13,6 +13,7 @@ use Mintfull\MintyMcpServer\Cms\CmsWriter;
 use Mintfull\MintyMcpServer\Cms\LinkBlockContent;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Pricing\SpecificPriceParser;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 
@@ -128,6 +129,64 @@ final class PrestaShopObjects implements ShopObjects
         };
 
         return null !== $sql && (bool) \Db::getInstance()->getValue($sql, false);
+    }
+
+    public function clashingObjects(string $class, int $id, array $fields): array
+    {
+        $short = substr((string) strrchr('\\' . $class, '\\'), 1);
+        if ('SpecificPrice' !== $short || !self::isManualPrice($fields)) {
+            return [];
+        }
+        $rows = self::rows(\Db::getInstance()->executeS(
+            'SELECT * FROM `' . _DB_PREFIX_ . 'specific_price`'
+            // id_product 0: a price given to every product, as the create tools check.
+            . ' WHERE `id_product` IN (0, ' . (int) $fields['id_product'] . ')'
+            . ' AND `id_product_attribute` = ' . (int) $fields['id_product_attribute']
+            . ' AND `id_cart` = 0 AND `id_specific_price_rule` = 0 AND `id_specific_price` <> ' . $id
+            . ' LIMIT 500'
+        ));
+
+        return self::clashingPrices($fields, $rows);
+    }
+
+    /**
+     * Ids of the rows a manual specific price with these fields would overlap (same buyers, quantity
+     * and shop, periods that meet).
+     *
+     * @param array<string, mixed> $fields
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<int>
+     */
+    public static function clashingPrices(array $fields, array $rows): array
+    {
+        if (!self::isManualPrice($fields)) {
+            return [];
+        }
+        $terms = SpecificPriceParser::termsOf($fields);
+        $ids = [];
+        foreach ($rows as $row) {
+            if (0 === (int) ($row['id_specific_price_rule'] ?? 0) && 0 === (int) ($row['id_cart'] ?? 0) && $terms->overlaps($row)) {
+                $ids[] = (int) $row['id_specific_price'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private static function isManualPrice(array $fields): bool
+    {
+        foreach (['id_product', 'id_product_attribute', 'id_shop', 'id_currency', 'id_country', 'id_group', 'id_customer', 'from_quantity', 'price', 'reduction_type', 'reduction', 'reduction_tax'] as $key) {
+            if (!array_key_exists($key, $fields)) {
+                return false;
+            }
+        }
+
+        // A price of a cart or of a catalog price rule is never recreated nor edited by the history.
+        return 0 === (int) ($fields['id_cart'] ?? 0) && 0 === (int) ($fields['id_specific_price_rule'] ?? 0);
     }
 
     public function productsUsing(string $class, int $id): array
@@ -694,6 +753,10 @@ final class PrestaShopObjects implements ShopObjects
             if (null === $this->linkBlockToRestore($block, $id) && !$this->linkBlockNeedsNothing($block, $id)) {
                 $conflicts[] = ['reason' => DeletionPolicy::CONFLICT_LINK_BLOCK_CHANGED, 'field' => 'link_block ' . $block['id']];
             }
+        }
+        $clashes = $this->clashingObjects($class, $id, $state['fields']);
+        if ([] !== $clashes) {
+            $conflicts[] = ['reason' => DeletionPolicy::CONFLICT_OVERLAPPING_PRICE, 'ids' => $clashes];
         }
 
         return $conflicts;

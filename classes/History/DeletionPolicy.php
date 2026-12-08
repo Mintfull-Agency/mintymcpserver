@@ -73,6 +73,8 @@ final class DeletionPolicy
     public const CONFLICT_OWNER_DELETED = 'owner_deleted_since';
     public const CONFLICT_LINKED_ROWS_EXIST = 'linked_rows_exist';
     public const CONFLICT_LINK_BLOCK_CHANGED = 'link_block_changed_since';
+    /** Another specific price for the same buyers, quantity and dates was written since (also checked on an update undo). */
+    public const CONFLICT_OVERLAPPING_PRICE = 'overlapping_price_since';
 
     /**
      * Cart rule conditions that make a brand or supplier not light: the "type" of
