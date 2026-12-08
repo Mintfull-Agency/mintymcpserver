@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Pricing;
+
+use Mintfull\MintyMcpServer\Service\TaxRateResolver;
+
+/**
+ * Prices as the storefront computes them (core Product::getPriceStatic()), for a visitor of the
+ * shop default country, currency and group, buying one unit.
+ */
+class PriceReader
+{
+    public function __construct(private readonly TaxRateResolver $taxRates)
+    {
+    }
+
+    /**
+     * Rate in percent of a tax rules group in the shop default country.
+     */
+    public function taxRate(int $idTaxRulesGroup, int $idShop): float
+    {
+        return $this->taxRates->rateForGroup($idTaxRulesGroup, $idShop);
+    }
+
+    /**
+     * What a visitor pays now, every reduction running now included.
+     *
+     * @return array{tax_excl: float, tax_incl: float}
+     */
+    public function currentPrice(int $idProduct, int $idProductAttribute): array
+    {
+        $prices = [];
+        foreach (['tax_excl' => false, 'tax_incl' => true] as $key => $withTax) {
+            $prices[$key] = round((float) \Product::getPriceStatic($idProduct, $withTax, 0 === $idProductAttribute ? null : $idProductAttribute, 6), 2);
+        }
+
+        return $prices;
+    }
+
+    /**
+     * The order in which PrestaShop weighs the criteria of competing specific prices of this product
+     * (its own priorities when set, otherwise those of the shop; the customer always comes first).
+     *
+     * @return list<string>
+     */
+    public function priorities(int $idProduct): array
+    {
+        return array_values(array_filter(array_map('strval', \SpecificPrice::getPriority($idProduct)), static fn (string $field): bool => '' !== $field));
+    }
+
+    public function defaultCurrency(int $idShop): int
+    {
+        return (int) \Configuration::get('PS_CURRENCY_DEFAULT', null, null, $idShop);
+    }
+
+    /**
+     * Forgets prices computed earlier in the call (after a write, the next read gives the new price).
+     */
+    public function flush(): void
+    {
+        \SpecificPrice::flushCache();
+    }
+}
