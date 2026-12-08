@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\Catalog\PartialWrite;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFilter;
 use Mintfull\MintyMcpServer\Catalog\ProductFinder;
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -17,6 +18,7 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
 use Mintfull\MintyMcpServer\Tool\CatalogTools;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CatalogToolsTest extends CatalogToolsTestCase
 {
@@ -33,7 +35,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertFalse($update->readOnly);
         self::assertTrue($update->destructive);
         self::assertSame(
-            ['filter', 'action', 'category_id', 'manufacturer_id', 'supplier_id', 'overwrite_mpn', 'carriers', 'max_changes', 'dry_run'],
+            ['filter', 'action', 'category_id', 'manufacturer_id', 'supplier_id', 'overwrite_mpn', 'carriers', 'redirect_type', 'redirect_target_id', 'max_changes', 'dry_run'],
             array_keys($update->properties)
         );
         // The two PrestaShop rules the agent must tell the merchant before a carrier change.
@@ -680,6 +682,109 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         );
 
         return $writer;
+    }
+
+    public function testUpdateProducts_DeactivateWithRedirectToTheMainCategory_ChangesWhatDiffersAndGivesThePreviousRedirects(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        // 10 and 11 enabled; 12 disabled with a 404; 13 already disabled with the same redirect.
+        $writer->method('withStatus')->with(1, [10, 11, 12, 13], true)->willReturn([10, 11]);
+        $writer->method('redirects')->willReturnCallback(static fn (int $idShop, array $ids): array => array_intersect_key([
+            10 => ['redirect_type' => 'default', 'redirect_target_id' => 0],
+            11 => ['redirect_type' => '301-category', 'redirect_target_id' => 0],
+            12 => ['redirect_type' => '404', 'redirect_target_id' => 0],
+            13 => ['redirect_type' => '301-category', 'redirect_target_id' => 0],
+        ], array_flip($ids)));
+        $writer->method('withUnreachableMainCategory')->with(1, [10, 11, 12])->willReturn([12]);
+        $writer->expects(self::never())->method('redirectTarget');
+        $writer->expects(self::once())->method('setActive')->with(
+            1,
+            [10, 11, 12],
+            false,
+            self::callback(static fn (ProductRedirect $redirect): bool => '301-category' === $redirect->type && 0 === $redirect->targetId)
+        );
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12, 13]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [8]], 'action' => 'deactivate', 'redirect_type' => '301-category', 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([10, 11, 12], $result['changed_product_ids']);
+        self::assertSame(1, $result['unchanged']);
+        self::assertSame('301-category', $result['redirect']['redirect_type']);
+        self::assertSame(0, $result['redirect']['redirect_target_id']);
+        self::assertStringContainsString('main category', $result['redirect']['when_disabled']);
+        self::assertStringContainsString('ids 12', $result['notes'][0]);
+        self::assertSame([
+            ['redirect_type' => 'default', 'redirect_target_id' => 0, 'product_ids' => [10]],
+            ['redirect_type' => '301-category', 'redirect_target_id' => 0, 'product_ids' => [11]],
+            ['redirect_type' => '404', 'redirect_target_id' => 0, 'product_ids' => [12]],
+        ], $result['previous_redirects']);
+    }
+
+    public function testUpdateProducts_DeactivateWithoutRedirect_KeepsTheRedirectsAsTheyAre(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn([10]);
+        $writer->expects(self::never())->method('redirects');
+        $writer->expects(self::once())->method('setActive')->with(1, [10], false, null);
+
+        $result = ($this->tool($this->provider($this->finder([10, 11]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 11]], 'action' => 'deactivate', 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertArrayNotHasKey('previous_redirects', $result);
+    }
+
+    public function testUpdateProducts_RedirectToAProductOfTheSelection_LeavesThatProductOut(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('redirectTarget')->with(true, 11, 1)->willReturn(['active' => true, 'root' => false]);
+        $writer->method('withStatus')->willReturn([10, 11]);
+        $writer->method('redirects')->willReturn([]);
+        $writer->expects(self::never())->method('withUnreachableMainCategory');
+        $writer->expects(self::never())->method('setActive');
+
+        $result = ($this->tool($this->provider($this->finder([10, 11]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 11]], 'action' => 'deactivate', 'redirect_type' => '301-product', 'redirect_target_id' => 11]),
+            $this->context()
+        );
+
+        self::assertSame(1, $result['would_change']);
+        self::assertSame('Product 11 is the redirect target: it is left as it is.', $result['notes'][0]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array{active: bool, root: bool}|null, string}>
+     */
+    public static function refusedRedirectProvider(): iterable
+    {
+        yield 'redirect with another action' => [['action' => 'activate', 'redirect_type' => '301-category'], null, 'only go with the action deactivate'];
+        yield 'target without type' => [['action' => 'deactivate', 'redirect_target_id' => 4], null, 'needs redirect_type'];
+        yield 'product redirect without target' => [['action' => 'deactivate', 'redirect_type' => '302-product'], null, 'needs redirect_target_id'];
+        yield 'disabled target category' => [['action' => 'deactivate', 'redirect_type' => '301-category', 'redirect_target_id' => 4], ['active' => false, 'root' => false], 'Category #4 is disabled'];
+        yield 'target product not in the shop' => [['action' => 'deactivate', 'redirect_type' => '301-product', 'redirect_target_id' => 4], null, 'Product #4 does not exist in this shop'];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @param array{active: bool, root: bool}|null $target
+     */
+    #[DataProvider('refusedRedirectProvider')]
+    public function testUpdateProducts_UnusableRedirect_IsRefusedBeforeAnyWrite(array $arguments, ?array $target, string $message): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('redirectTarget')->willReturn($target);
+        $writer->expects(self::never())->method('setActive');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage($message);
+
+        ($this->tool($this->provider($this->finder([10]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]], 'dry_run' => false] + $arguments),
+            $this->context()
+        );
     }
 
     private function provider(ProductFinder $finder, CatalogWriter $writer): CatalogTools

@@ -10,6 +10,7 @@ use Mintfull\MintyMcpServer\Catalog\ProductCarrierPlan;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFilter;
 use Mintfull\MintyMcpServer\Catalog\ProductFinder;
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -127,7 +128,9 @@ final class CatalogTools implements ToolProviderInterface
                 'Catalog: update products in bulk',
                 'Apply one action to every product of this shop matching a filter. Actions: add_to_category (an extra category, the main one '
                 . 'does not change), remove_from_category (a product never leaves its main category), set_default_category (becomes the main '
-                . 'category; the product is added to it), activate, deactivate, set_brand (manufacturer_id, 0 removes the brand), '
+                . 'category; the product is added to it), activate, deactivate (with redirect_type, also sets what visitors of the product '
+                . 'page get while it is disabled: 301-category without redirect_target_id sends each one to its own main category), '
+                . 'set_brand (manufacturer_id, 0 removes the brand), '
                 . 'copy_supplier_reference_to_mpn (the reference supplier_id gives the product itself becomes its MPN; products that '
                 . 'already have another MPN keep it unless overwrite_mpn is true; references longer than 40 characters are skipped; '
                 . 'combinations keep their own MPN); add_carriers, remove_carriers, set_carriers (carriers: ids or names from carriers_list; '
@@ -141,7 +144,8 @@ final class CatalogTools implements ToolProviderInterface
                 . 'true, tell the user the action and the number of products, and wait for their go before running it with dry_run false. '
                 . 'The result lists the product ids changed, to undo with the opposite action; set_default_category also gives '
                 . 'previous_default_categories (set each group back with set_default_category) and added_to_category (then take those '
-                . 'out with remove_from_category); set_brand gives previous_brands (set each group back with set_brand); '
+                . 'out with remove_from_category); deactivate with redirect_type gives previous_redirects (undo with change_revert); '
+                . 'set_brand gives previous_brands (set each group back with set_brand); '
                 . 'copy_supplier_reference_to_mpn gives previous_mpns and the carrier actions previous_carriers (undo with change_revert from '
                 . 'the history). At most ' . self::MAX_PRODUCTS . ' matching products per call, and set_brand, copy_supplier_reference_to_mpn '
                 . 'and the carrier actions change at most ' . ChangeRecording::MAX_OBJECTS . ' of them, so that change_revert can undo the whole '
@@ -166,6 +170,12 @@ final class CatalogTools implements ToolProviderInterface
                             . '(an id of an older version of an edited carrier names it too; a name made of digits only is read as an id, give '
                             . 'that carrier\'s id instead).',
                     ],
+                    'redirect_type' => Schema::enum(
+                        ProductRedirect::TYPES,
+                        'deactivate only: what visitors of the product pages get once disabled (see product_update). 301-category or '
+                        . '302-category without redirect_target_id: each product\'s own main category; 301/302-product needs redirect_target_id.'
+                    ),
+                    'redirect_target_id' => Schema::id('deactivate with a 301/302 redirect_type: the enabled product or category every product is sent to.'),
                     'max_changes' => Schema::integer(
                         'Change at most this many products in this call (lowest ids first), for a selection too large for one call; '
                         . 'remaining gives the products left for the next calls with the same arguments. Capped at '
@@ -272,6 +282,14 @@ final class CatalogTools implements ToolProviderInterface
             $target = ['carriers' => array_map(static fn (array $c): array => ['id' => $c['id'], 'name' => $c['name'], 'active' => $c['active']], $carriers)];
         }
         $isRecorded = in_array($action, self::RECORDED_ACTIONS, true);
+        $redirect = $this->redirect($args, $action, $idShop);
+        if (null !== $redirect) {
+            $target = ['redirect' => [
+                'redirect_type' => $redirect->type,
+                'redirect_target_id' => ProductRedirect::hasTarget($redirect->type) ? $redirect->targetId : null,
+                'when_disabled' => ProductRedirect::describe($redirect->type, $redirect->targetId, self::shopRedirectDefault($idShop)),
+            ]];
+        }
 
         // At most MAX + 1 ids are loaded: enough to know the selection is too large, before any IN (...) query.
         $maxMatched = null === $maxChanges ? self::MAX_PRODUCTS : self::MAX_PRODUCTS_IN_STEPS;
@@ -293,7 +311,7 @@ final class CatalogTools implements ToolProviderInterface
             $unchanged = count($matched) - count($changed);
             $mpns = [];
         } else {
-            [$changed, $unchanged, $notes, $mpns] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn);
+            [$changed, $unchanged, $notes, $mpns] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn, $redirect);
         }
         // In steps: this call changes the first products (lowest ids); the same call again changes the next ones, since the
         // products already changed are left as they are.
@@ -363,6 +381,7 @@ final class CatalogTools implements ToolProviderInterface
                 $previousBrands[] = ['manufacturer_id' => $idBrand, 'product_ids' => $ids];
             }
         }
+        $previousRedirects = null === $redirect ? null : self::groupRedirects($this->writer->redirects($idShop, $changed));
         $added = null;
         try {
             match ($action) {
@@ -377,7 +396,7 @@ final class CatalogTools implements ToolProviderInterface
                 ProductCarrierPlan::SET => $this->carriers->set($idShop, $changed, array_column($carriers, 'id_reference')),
                 ProductCarrierPlan::CLEAR => $this->carriers->set($idShop, $changed, []),
                 // deactivate: requireEnum() already refused anything else.
-                default => $this->writer->setActive($idShop, $changed, false),
+                default => $this->writer->setActive($idShop, $changed, false, $redirect),
             };
         } catch (PartialWrite $e) {
             $this->logger->error(sprintf('catalog_update_products: %s stopped half-way: %s', $action, $e->getMessage()), [
@@ -410,6 +429,7 @@ final class CatalogTools implements ToolProviderInterface
             + (null === $previous ? [] : ['previous_default_categories' => $previous, 'added_to_category' => $added ?? []])
             + (null === $carrierState ? [] : ['previous_carriers' => ProductCarrierPlan::previous($carrierState['current'], $changed, $carrierState['known'])])
             + (null === $previousBrands ? [] : ['previous_brands' => $previousBrands])
+            + (null === $previousRedirects ? [] : ['previous_redirects' => $previousRedirects])
             // Empty MPNs are kept (undoing writes them back) and an empty map stays a JSON object.
             + ($isMpnCopy ? ['previous_mpns' => [] === $previousMpns ? new \stdClass() : $previousMpns] : []);
         // Last: everything is written and the result built, a failing module hook can only cost a note.
@@ -532,7 +552,7 @@ final class CatalogTools implements ToolProviderInterface
      *
      * @return array{list<int>, int, list<string>, array<int, string>} changed, unchanged, notes, and the new MPN by product
      */
-    private function plan(int $idShop, string $action, ?int $categoryId, array $matched, int $manufacturerId, int $supplierId, bool $overwriteMpn): array
+    private function plan(int $idShop, string $action, ?int $categoryId, array $matched, int $manufacturerId, int $supplierId, bool $overwriteMpn, ?ProductRedirect $redirect = null): array
     {
         $notes = [];
         $mpns = [];
@@ -565,9 +585,109 @@ final class CatalogTools implements ToolProviderInterface
                 break;
             default:
                 $changed = $this->writer->withStatus($idShop, $matched, 'activate' !== $action);
+                if (null !== $redirect) {
+                    [$changed, $notes] = $this->planRedirect($idShop, $matched, $changed, $redirect);
+                }
         }
 
         return [$changed, count($matched) - count($changed), $notes, $mpns];
+    }
+
+    /**
+     * deactivate with a redirect: the enabled products, and the disabled ones whose redirect differs.
+     * The target product itself is left out; a redirect to the main category is checked on each product.
+     *
+     * @param list<int> $matched
+     * @param list<int> $enabled the products of the selection still enabled on the shop
+     *
+     * @return array{list<int>, list<string>}
+     */
+    private function planRedirect(int $idShop, array $matched, array $enabled, ProductRedirect $redirect): array
+    {
+        $notes = [];
+        $current = $this->writer->redirects($idShop, $matched);
+        $changed = [];
+        foreach ($matched as $idProduct) {
+            if ($redirect->isProduct() && $idProduct === $redirect->targetId) {
+                $notes[] = sprintf('Product %d is the redirect target: it is left as it is.', $idProduct);
+                continue;
+            }
+            $now = $current[$idProduct] ?? null;
+            $same = null !== $now && $now['redirect_type'] === $redirect->type && $now['redirect_target_id'] === $redirect->targetId;
+            if (!$same || in_array($idProduct, $enabled, true)) {
+                $changed[] = $idProduct;
+            }
+        }
+        if ($redirect->isCategory() && 0 === $redirect->targetId) {
+            $unreachable = $this->writer->withUnreachableMainCategory($idShop, $changed);
+            if ([] !== $unreachable) {
+                $more = count($unreachable) - self::NOTE_IDS;
+                $notes[] = sprintf(
+                    '%d products have a disabled main category (or one missing from this shop): their visitors would land on an error page (ids %s). '
+                    . 'Give them another main category first, or pass redirect_target_id.',
+                    count($unreachable),
+                    implode(',', array_slice($unreachable, 0, self::NOTE_IDS)) . ($more > 0 ? sprintf(' and %d more', $more) : '')
+                );
+            }
+        }
+
+        return [$changed, $notes];
+    }
+
+    /**
+     * The redirect arguments, which only go with deactivate; the target is checked on the shop.
+     */
+    private function redirect(Args $args, string $action, int $idShop): ?ProductRedirect
+    {
+        $type = $args->enum('redirect_type', ProductRedirect::TYPES);
+        $targetId = $args->int('redirect_target_id', null, 1);
+        if (null === $type && null === $targetId) {
+            return null;
+        }
+        if ('deactivate' !== $action) {
+            throw new InvalidArgumentsException(
+                'redirect_type and redirect_target_id only go with the action deactivate.',
+                'Leave them out, or use deactivate. Nothing was changed.',
+                ['redirect_type' => 'deactivate only']
+            );
+        }
+        if (null === $type) {
+            throw new InvalidArgumentsException(
+                'redirect_target_id needs redirect_type.',
+                'Pass redirect_type too, e.g. "301-category". Nothing was changed.',
+                ['redirect_type' => 'required with redirect_target_id']
+            );
+        }
+        $redirect = ProductRedirect::fromArguments($type, $targetId);
+        if (0 !== $redirect->targetId) {
+            $redirect->assertTarget(0, $this->writer->redirectTarget($redirect->isProduct(), $redirect->targetId, $idShop));
+        }
+
+        return $redirect;
+    }
+
+    private static function shopRedirectDefault(int $idShop): string
+    {
+        return (string) \Configuration::get('PS_PRODUCT_REDIRECTION_DEFAULT', null, null, $idShop);
+    }
+
+    /**
+     * Products by redirect, as a list (the undo data of deactivate with a redirect).
+     *
+     * @param array<int, array{redirect_type: string, redirect_target_id: int}> $redirects
+     *
+     * @return list<array{redirect_type: string, redirect_target_id: int, product_ids: list<int>}>
+     */
+    private static function groupRedirects(array $redirects): array
+    {
+        $groups = [];
+        foreach ($redirects as $idProduct => $redirect) {
+            $key = $redirect['redirect_type'] . ':' . $redirect['redirect_target_id'];
+            $groups[$key] ??= $redirect + ['product_ids' => []];
+            $groups[$key]['product_ids'][] = $idProduct;
+        }
+
+        return array_values($groups);
     }
 
     /**

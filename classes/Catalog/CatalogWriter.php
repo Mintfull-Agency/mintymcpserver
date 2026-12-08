@@ -15,6 +15,7 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Product;
 use Tools;
 
@@ -249,13 +250,82 @@ class CatalogWriter
 
     /**
      * @param list<int> $productIds
+     * @param ProductRedirect|null $redirect page of the products while they are disabled, written with the status
      */
-    public function setActive(int $idShop, array $productIds, bool $active): void
+    public function setActive(int $idShop, array $productIds, bool $active, ?ProductRedirect $redirect = null): void
     {
         if ([] === $productIds) {
             return;
         }
-        $this->updateProducts($idShop, $productIds, ['active' => $active ? 1 : 0]);
+        $values = ['active' => $active ? 1 : 0];
+        if (null !== $redirect) {
+            $values += ['redirect_type' => pSQL($redirect->type), 'id_type_redirected' => $redirect->targetId];
+        }
+        $this->updateProducts($idShop, $productIds, $values);
+    }
+
+    /**
+     * Page of each product while it is disabled on the shop: redirect type and target.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, array{redirect_type: string, redirect_target_id: int}>
+     */
+    public function redirects(int $idShop, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS((new DbQuery())
+            ->select('id_product, redirect_type, id_type_redirected')
+            ->from('product_shop')
+            ->where('id_shop = ' . $idShop)
+            ->where('id_product IN (' . implode(',', array_map('intval', $productIds)) . ')'));
+        $redirects = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $type = (string) $row['redirect_type'];
+            $redirects[(int) $row['id_product']] = [
+                'redirect_type' => '' === $type ? ProductRedirect::DEFAULT : $type,
+                'redirect_target_id' => (int) $row['id_type_redirected'],
+            ];
+        }
+
+        return $redirects;
+    }
+
+    /**
+     * The given products whose main category on the shop is disabled or not on the shop: a redirect
+     * to the main category would land on an error page.
+     *
+     * @param list<int> $productIds
+     *
+     * @return list<int>
+     */
+    public function withUnreachableMainCategory(int $idShop, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+
+        return $this->ids((new DbQuery())
+            ->select('ps.id_product')
+            ->from('product_shop', 'ps')
+            ->leftJoin('category', 'c', 'c.id_category = ps.id_category_default')
+            ->leftJoin('category_shop', 'cs', 'cs.id_category = ps.id_category_default AND cs.id_shop = ' . $idShop)
+            ->where('ps.id_shop = ' . $idShop)
+            ->where('ps.id_product IN (' . implode(',', array_map('intval', $productIds)) . ')')
+            ->where('c.active = 0 OR c.id_category IS NULL OR cs.id_category IS NULL')
+            ->orderBy('ps.id_product ASC'));
+    }
+
+    /**
+     * A redirect target as the product page would reach it on this shop (see CatalogRepository::redirectTarget()).
+     *
+     * @return array{active: bool, root: bool}|null
+     */
+    public function redirectTarget(bool $isProduct, int $id, int $idShop): ?array
+    {
+        return (new CatalogRepository(Db::getInstance(_PS_USE_SQL_SLAVE_)))->redirectTarget($isProduct, $id, $idShop);
     }
 
     /**
@@ -311,7 +381,7 @@ class CatalogWriter
      * is the one the back office reads first.
      *
      * @param list<int> $productIds
-     * @param array<string, int> $values
+     * @param array<string, int|string> $values
      */
     private function updateProducts(int $idShop, array $productIds, array $values): void
     {
