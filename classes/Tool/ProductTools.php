@@ -291,7 +291,7 @@ final class ProductTools implements ToolProviderInterface
             'out_of_stock' => Schema::enum(
                 array_keys(OutOfStock::VALUES),
                 'When the stock is 0: deny orders, allow orders (backorders), or follow the shop default (Product settings). '
-                . 'Shared stock needs all_shops.'
+                . 'Applies to the product and all its combinations. Shared stock needs all_shops.'
             ),
             'available_date' => Schema::string('Date the product is available again when out of stock (YYYY-MM-DD); "" removes it.'),
             'available_now' => Schema::translatable('Label shown when the product is in stock, e.g. "Ships in 24 h" (255 characters maximum, "" for the shop default).'),

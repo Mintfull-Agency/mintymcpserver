@@ -599,6 +599,12 @@ class ProductService
                 }
             } else {
                 $notes[] = 'The product is enabled: redirect_type only applies once it is disabled.';
+                if ('none' === $product['visibility']) {
+                    // The front office only redirects a disabled product (or one missing from the shop):
+                    // visibility "none" hides it from listings and search, its page still answers.
+                    $notes[] = 'Its visibility is "none": it is hidden from listings and search, but its page still answers normally and '
+                        . 'no redirect happens. To send visitors elsewhere, disable it (active false).';
+                }
             }
         }
 

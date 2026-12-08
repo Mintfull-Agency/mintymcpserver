@@ -439,6 +439,7 @@ final class ProductToolsTest extends TestCase
             $properties = $this->tool($service, $name)->properties;
             self::assertSame(['standard', 'virtual'], $properties['product_type']['enum'], $name);
             self::assertSame(['deny', 'allow', 'default'], $properties['out_of_stock']['enum'], $name);
+            self::assertStringContainsString('the product and all its combinations', $properties['out_of_stock']['description'], $name);
             self::assertContains('301-category', $properties['redirect_type']['enum'], $name);
             self::assertArrayHasKey('price_tax_incl', $properties, $name);
             self::assertArrayHasKey('anyOf', $properties['low_stock_threshold'], $name);
