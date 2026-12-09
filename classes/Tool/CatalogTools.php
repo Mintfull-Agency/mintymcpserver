@@ -589,6 +589,10 @@ final class CatalogTools implements ToolProviderInterface
                 break;
             case 'set_default_category':
                 $changed = array_keys(array_filter($this->writer->defaults($idShop, $matched), static fn (int $id): bool => $id !== $categoryId));
+                $note = $this->mainCategoryRedirectNote($idShop, (int) $categoryId, $changed);
+                if (null !== $note) {
+                    $notes[] = $note;
+                }
                 break;
             default:
                 $changed = $this->writer->withStatus($idShop, $matched, 'activate' !== $action);
@@ -643,6 +647,46 @@ final class CatalogTools implements ToolProviderInterface
         }
 
         return [$changed, $notes, $skipped];
+    }
+
+    /**
+     * set_default_category to a category visitors cannot be sent to: the products whose redirect, as
+     * it stands (their own, or the shop's for "default"), goes to their main category would answer a
+     * 404 once disabled. The write goes on (the redirect only matters for a disabled product), with a note.
+     *
+     * @param list<int> $changed
+     */
+    private function mainCategoryRedirectNote(int $idShop, int $idCategory, array $changed): ?string
+    {
+        if ([] === $changed) {
+            return null;
+        }
+        $reason = ProductRedirect::unreachableReason($this->writer->redirectTarget(false, $idCategory, $idShop));
+        if (null === $reason) {
+            return null;
+        }
+        $shopDefault = self::shopRedirectDefault($idShop);
+        $affected = [];
+        foreach ($this->writer->redirects($idShop, $changed) as $idProduct => $redirect) {
+            $type = ProductRedirect::effective($redirect['redirect_type'], $shopDefault);
+            if (in_array($type, ProductRedirect::CATEGORY_TYPES, true) && 0 === $redirect['redirect_target_id']) {
+                $affected[] = $idProduct;
+            }
+        }
+        if ([] === $affected) {
+            return null;
+        }
+        sort($affected);
+        $more = count($affected) - self::NOTE_IDS;
+
+        return sprintf(
+            'Category %d %s, and %d products redirect to their main category (ids %s): while disabled, their visitors would get a 404, '
+            . 'not a redirect. Offer the user another main category, or catalog_update_products deactivate with redirect_target_id.',
+            $idCategory,
+            $reason,
+            count($affected),
+            implode(',', array_slice($affected, 0, self::NOTE_IDS)) . ($more > 0 ? sprintf(' and %d more', $more) : '')
+        );
     }
 
     /**

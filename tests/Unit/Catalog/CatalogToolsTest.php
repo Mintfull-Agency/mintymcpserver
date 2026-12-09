@@ -743,6 +743,43 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertStringContainsString('ids 11,12', $result['notes'][0]);
     }
 
+    public function testUpdateProducts_SetDefaultCategoryToADisabledCategory_NotesTheProductsRedirectingToIt(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('defaults')->willReturn([10 => 3, 11 => 3, 12 => 3]);
+        $writer->method('redirectTarget')->with(false, 7, 1)->willReturn(['active' => false, 'root' => false]);
+        // 10 goes to its main category, 11 to a given category, 12 answers an error page.
+        $writer->method('redirects')->with(1, [10, 11, 12])->willReturn([
+            10 => ['redirect_type' => '301-category', 'redirect_target_id' => 0],
+            11 => ['redirect_type' => '301-category', 'redirect_target_id' => 4],
+            12 => ['redirect_type' => '404', 'redirect_target_id' => 0],
+        ]);
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 11, 12]], 'action' => 'set_default_category', 'category_id' => 7, 'dry_run' => true]),
+            $this->context()
+        );
+
+        self::assertSame(3, $result['would_change']);
+        $note = implode(' ', $result['notes'] ?? []);
+        self::assertStringContainsString('Category 7 is disabled, and 1 products redirect to their main category (ids 10)', $note);
+    }
+
+    public function testUpdateProducts_SetDefaultCategoryToAnEnabledCategory_AddsNoRedirectNote(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('defaults')->willReturn([10 => 3]);
+        $writer->method('redirectTarget')->willReturn(['active' => true, 'root' => false]);
+        $writer->expects(self::never())->method('redirects');
+
+        $result = ($this->tool($this->provider($this->finder([10]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10]], 'action' => 'set_default_category', 'category_id' => 7, 'dry_run' => true]),
+            $this->context()
+        );
+
+        self::assertStringNotContainsString('redirect to their main category', implode(' ', $result['notes'] ?? []));
+    }
+
     public function testUpdateProducts_DeactivateWithRedirectOverHistoryLimit_IsRefused(): void
     {
         // activate does not put the redirects back: only change_revert can, within the history limit.

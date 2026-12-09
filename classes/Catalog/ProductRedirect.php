@@ -176,12 +176,7 @@ final class ProductRedirect
         if (!$this->goesToMainCategory()) {
             return;
         }
-        $reason = match (true) {
-            null === $category => 'is not on this shop',
-            true === ($category['root'] ?? false) => 'is a root category',
-            !$category['active'] => 'is disabled',
-            default => null,
-        };
+        $reason = self::unreachableReason($category);
         if (null === $reason) {
             return;
         }
@@ -194,6 +189,45 @@ final class ProductRedirect
             ),
             'Pass redirect_target_id with an enabled category, or give the product another main category (id_category_default) first. Nothing was changed.',
             ['redirect_target_id' => 'main category unreachable']
+        );
+    }
+
+    /**
+     * Why the front office cannot send visitors to a category, null when it can.
+     *
+     * @param array{active: bool, root?: bool}|null $category the category on this shop, null when it is not on it
+     */
+    public static function unreachableReason(?array $category): ?string
+    {
+        return match (true) {
+            null === $category => 'is not on this shop',
+            true === ($category['root'] ?? false) => 'is a root category',
+            !$category['active'] => 'is disabled',
+            default => null,
+        };
+    }
+
+    /**
+     * For a product whose main category changes in a call without redirect_type: the note to give
+     * when its redirect, as it stands (its own, or the shop's for "default"), goes to the main
+     * category and the new one cannot be reached. The write itself is not refused: the redirect
+     * only matters once the product is disabled.
+     *
+     * @param array{active: bool, root?: bool}|null $category the new main category on this shop
+     */
+    public static function mainCategoryNote(string $effectiveType, int $targetId, int $idCategory, ?array $category): ?string
+    {
+        if (!in_array($effectiveType, self::CATEGORY_TYPES, true) || 0 !== $targetId) {
+            return null;
+        }
+        $reason = self::unreachableReason($category);
+
+        return null === $reason ? null : sprintf(
+            'Its redirect %s goes to its main category, and the new one (#%d) %s: while the product is disabled, visitors would get '
+            . 'a 404, not a redirect. Offer the user another id_category_default, or redirect_type with a redirect_target_id.',
+            $effectiveType,
+            $idCategory,
+            $reason
         );
     }
 

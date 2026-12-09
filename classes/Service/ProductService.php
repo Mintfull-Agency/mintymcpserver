@@ -616,6 +616,10 @@ class ProductService
                 }
             }
         }
+        $note = $this->mainCategoryRedirectNote($product, $changes, $idShop);
+        if (null !== $note) {
+            $notes[] = $note;
+        }
 
         return $product
             + (null === $conversion ? [] : ['price_conversion' => $conversion])
@@ -623,6 +627,29 @@ class ProductService
             + ([] === $notes ? [] : ['notes' => $notes]);
     }
 
+
+    /**
+     * A product that already redirects to its main category (its own redirect, or the shop's for
+     * "default") and whose main category changes in a call without redirect_type: apply() only checks
+     * the main category when a redirect is given, so tell when the new one cannot be reached.
+     *
+     * @param array<string, mixed> $product product_get
+     */
+    private function mainCategoryRedirectNote(array $product, ProductChanges $changes, int $idShop): ?string
+    {
+        if (null !== $changes->redirect || (null === $changes->idCategoryDefault && null === $changes->categoryIds)) {
+            return null;
+        }
+        $type = ProductRedirect::effective((string) $product['redirect_type'], $this->shopRedirectDefault($idShop));
+        $idCategory = (int) $product['id_category_default'];
+
+        return ProductRedirect::mainCategoryNote(
+            $type,
+            (int) ($product['redirect_target_id'] ?? 0),
+            $idCategory,
+            in_array($type, ProductRedirect::CATEGORY_TYPES, true) ? $this->catalog->redirectTarget(false, $idCategory, $idShop) : null
+        );
+    }
 
     /**
      * The behaviour of disabled products the shop applies to "default" (Shop Parameters > Product settings).

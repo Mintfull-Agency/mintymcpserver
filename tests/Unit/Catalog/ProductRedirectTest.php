@@ -133,6 +133,38 @@ final class ProductRedirectTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, int, array{active: bool, root?: bool}|null, ?string}>
+     */
+    public static function mainCategoryNoteProvider(): iterable
+    {
+        yield 'main category disabled' => ['301-category', 0, ['active' => false, 'root' => false], 'the new one (#8) is disabled'];
+        yield 'main category not on the shop' => ['302-category', 0, null, 'the new one (#8) is not on this shop'];
+        yield 'main category is a root' => ['301-category', 0, ['active' => true, 'root' => true], 'the new one (#8) is a root category'];
+        yield 'main category reachable' => ['301-category', 0, ['active' => true, 'root' => false], null];
+        // Visitors go to a given category or product, or get an error page: the main category does not matter.
+        yield 'target category' => ['301-category', 4, null, null];
+        yield 'product redirect' => ['301-product', 9, null, null];
+        yield 'error page' => ['404', 0, null, null];
+    }
+
+    /**
+     * @param array{active: bool, root?: bool}|null $category
+     */
+    #[DataProvider('mainCategoryNoteProvider')]
+    public function testMainCategoryNote_NewMainCategory_NotesOnlyWhenTheRedirectBreaks(string $type, int $targetId, ?array $category, ?string $expected): void
+    {
+        $note = ProductRedirect::mainCategoryNote($type, $targetId, 8, $category);
+
+        if (null === $expected) {
+            self::assertNull($note);
+        } else {
+            self::assertIsString($note);
+            self::assertStringContainsString($expected, $note);
+            self::assertStringContainsString('Its redirect ' . $type . ' goes to its main category', $note);
+        }
+    }
+
+    /**
      * @return iterable<string, array{string, string, string}>
      */
     public static function effectiveProvider(): iterable
