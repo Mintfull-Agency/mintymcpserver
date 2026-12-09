@@ -80,6 +80,13 @@ final class ChangeRecord
         if (ChangeOperation::MODULE === $this->operation) {
             return ['active'];
         }
+        // ---- Carriers ----
+        if (ChangeOperation::CARRIER === $this->operation) {
+            return array_values(array_filter(
+                is_array($this->payload['changed'] ?? null) ? $this->payload['changed'] : [],
+                'is_string'
+            ));
+        }
         if (ChangeOperation::UPDATE !== $this->operation) {
             return [];
         }

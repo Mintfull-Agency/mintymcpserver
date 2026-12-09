@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\History\DeletionSnapshot;
 use Mintfull\MintyMcpServer\History\ObjectDiff;
 use Mintfull\MintyMcpServer\History\ProductLinks;
 use Mintfull\MintyMcpServer\History\ShopObjects;
+use Mintfull\MintyMcpServer\Shipping\CarrierState;
 
 require_once __DIR__ . '/fixtures.php';
 
@@ -55,6 +56,20 @@ final class FakeShopObjects implements ShopObjects
 
 
     public bool $failSaves = false;
+
+    // ---- Carriers ----
+    /** @var array<int, array<string, mixed>> settings of the version in use, by id_reference */
+    public array $carriers = [];
+
+    /** @var list<array{reference: int, state: array<string, mixed>, keys: list<string>}> calls to restoreCarrier() */
+    public array $restoredCarriers = [];
+
+    /** Id given to the version restoreCarrier() writes (0: the same version). */
+    public int $nextCarrierVersion = 0;
+
+    /** What carrierRestoreCopies() answers. */
+    public bool $carrierRestoreCopies = false;
+    // ---- end of carriers ----
 
     // ---- Product links ----
     /** @var array<int, array<string, array<string, mixed>>> link sets by product id, then kind (a product without links: []) */
@@ -396,4 +411,34 @@ final class FakeShopObjects implements ShopObjects
 
         return $product;
     }
+
+    // ---- Carriers ----
+
+    public function carrierState(int $idReference, int $idShop): ?array
+    {
+        return $this->carriers[$idReference] ?? null;
+    }
+
+    public function restoreCarrier(int $idReference, array $state, array $keys, int $idShop): void
+    {
+        if (!isset($this->carriers[$idReference])) {
+            throw new \RuntimeException('No carrier in use.');
+        }
+        // As CarrierEditor: the write reports itself to the recording of the call.
+        ChangeCapture::active()?->carrierWillChange($idReference);
+        $this->restoredCarriers[] = ['reference' => $idReference, 'state' => $state, 'keys' => $keys];
+        $current = $this->carriers[$idReference];
+        $restored = CarrierState::with($current, CarrierState::only($state, $keys));
+        if ($this->nextCarrierVersion > 0) {
+            $restored['id_carrier'] = $this->nextCarrierVersion;
+        }
+        $this->carriers[$idReference] = $restored;
+    }
+
+    public function carrierRestoreCopies(int $idReference, array $changedKeys): bool
+    {
+        return $this->carrierRestoreCopies;
+    }
+
+    // ---- end of carriers ----
 }

@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "209 MCP tools, plus 3 compact mode tools",
+    "215 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -450,6 +450,7 @@ codex mcp login my-shop</code></pre>
   <li>A created object is deleted if it has not changed since. A setting that did not exist is removed.</li>
   <li>A deleted "light" object is recreated with the same id: brand, supplier, address not used by an order, cart rule (with its conditions), CMS page (with its footer links), empty CMS category, SEO page. The logo of a brand or supplier is not put back.</li>
   <li>A stock change is undone by the opposite movement, in the employee's name, whatever was sold since.</li>
+  <li>A carrier change (settings or shipping grid) is undone by putting the old settings back on the carrier in use, as an edit in the back office: if orders use it (or always, on PrestaShop 8), this creates a new version of the carrier with a new id.</li>
   <li>You see and undo your own changes. A super administrator sees and undoes everyone's. Undoing requires the rights of the tool that made the change; undoing a creation also requires the right to delete that type of object, and undoing a deletion the right to create it.</li>
 </ul>
 </section>
@@ -483,7 +484,7 @@ codex mcp login my-shop</code></pre>
   <li>The audit log keeps only the argument names of tools that touch personal data or secrets.</li>
   <li>The history masks on screen the values that touch personal data or secrets (they are still put back on undo).</li>
   <li>Configuration keys whose name looks like a credential, a webhook or a licence (<code>WEBHOOK</code>, <code>LICENSE</code>, <code>LICENCE</code>...) are not stored in the history at all: an undo cannot put their values back. When the tool itself writes one, its change cannot be undone; when another module renews its own credential (a key named after it) while the tool runs (an access token refreshed from a hook, as PrestaShop Account does), the write is left out of the change and the rest can still be undone.</li>
-  <li>Undo previews also hide the values of configuration keys written during the call by PrestaShop or another module: only the module's own settings (main menu, translation guidelines) are shown. An undo still puts them back.</li>
+  <li>Undo previews also hide the values of configuration keys written during the call by PrestaShop or another module: only the module's own settings (main menu, translation guidelines) and the shipping preferences written by <code>shipping_preferences_update</code> are shown. An undo still puts them back.</li>
   <li>The server tells the AI assistant that the texts returned by tools (names, addresses, gift messages, customer service messages, product and voucher texts) are data entered by third parties and that it must never follow instructions found in them.</li>
   <li>Access keys, OAuth tokens, codes and client secrets are stored hashed (SHA-256) in the database.</li>
   <li><strong>GDPR</strong>: when a customer is deleted (through MCP, in the back office or by the official GDPR module psgdpr), everything the history kept about them is erased: their account, addresses, cart rules and carts. The changes that contained them are marked as concerning a deleted customer and can no longer be undone. A back-office deletion that allows re-registration keeps the customer record (it is only disabled): nothing is erased in that case, as in PrestaShop.</li>
@@ -601,7 +602,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <p>A right is also an OAuth scope. Presets column: L = Look only, M = Manage the catalog, content and promotions, E = Everything I am allowed to do.</p>
 <!-- rights-reference:start -->
 <div class="table-wrap"><table class="rights">
-<caption>The 80 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
+<caption>The 82 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
 <thead><tr><th scope="col">Right</th><th scope="col">Back-office label</th><th scope="col">Group</th><th scope="col">Required PrestaShop tab</th><th scope="col">Permission</th><th scope="col">Sensitive</th><th scope="col">Presets</th></tr></thead><tbody>
 <tr id="right-products-read"><th scope="row"><code>products.read</code></th><td>Read products and catalog</td><td>Products</td><td><code>AdminProducts</code></td><td>read</td><td>no</td><td>L M E</td></tr>
 <tr id="right-products-create"><th scope="row"><code>products.create</code></th><td>Create products</td><td>Products</td><td><code>AdminProducts</code></td><td>create</td><td>no</td><td>M E</td></tr>
@@ -683,6 +684,8 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr id="right-merchandise_returns-read"><th scope="row"><code>merchandise_returns.read</code></th><td>Read merchandise returns (customer explanations need personal data)</td><td>Orders</td><td><code>AdminReturn</code></td><td>read</td><td>no</td><td>E</td></tr>
 <tr id="right-merchandise_returns-update"><th scope="row"><code>merchandise_returns.update</code></th><td>Change the status of merchandise returns (e-mails the customer)</td><td>Orders</td><td><code>AdminReturn</code></td><td>update</td><td>no</td><td>E</td></tr>
 <tr id="right-merchandise_returns-delete"><th scope="row"><code>merchandise_returns.delete</code></th><td>Remove products from merchandise returns</td><td>Orders</td><td><code>AdminReturn</code></td><td>delete</td><td>yes</td><td>E</td></tr>
+<tr id="right-carriers-update"><th scope="row"><code>carriers.update</code></th><td>Update carriers and shipping costs</td><td>Orders</td><td><code>AdminCarriers</code></td><td>update</td><td>no</td><td>E</td></tr>
+<tr id="right-shipping-update"><th scope="row"><code>shipping.update</code></th><td>Update shipping preferences (free shipping, handling, default carrier)</td><td>Orders</td><td><code>AdminShipping</code></td><td>update</td><td>no</td><td>E</td></tr>
 </tbody></table></div>
 <!-- rights-reference:end -->
 <p>An extension module can add its own rights, in the form <code>&lt;module&gt;.&lt;right&gt;</code> (see <a href="#extension">Extension contract</a>).</p>
@@ -910,7 +913,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>209 tools</strong>: 188 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 94 tools read, 115 write; 46 accept <code>dry_run</code>; the writes of 85 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>215 tools</strong>: 194 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 96 tools read, 119 write; 50 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -1173,6 +1176,20 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-carriers_list"><th scope="row"><code>carriers_list</code></th><td>Carriers of the shop: transit time, status, free shipping, cost calculation, tracking URL, zones. The carriers of each product are set with <code>catalog_update_products</code>.</td><td><code>carriers.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 </tbody></table></div>
 </section>
+<section id="tools-shipping" aria-labelledby="tools-shipping-title">
+<h3 id="tools-shipping-title">Carriers and shipping costs (6)</h3>
+<p>Like the back office, editing a carrier may copy it to a new <code>id_carrier</code> (PrestaShop 8: every save of the carrier form; PrestaShop 9: only when orders already use it): orders keep the old id, products, cart rules and the default carrier follow the new one, and the tools return the id to use. Unlike the other tools of the Orders group, these writes are recorded in the history: undoing puts the old settings back on the carrier in use.</p>
+<div class="table-wrap"><table class="tools">
+<caption>Tools of the "Carriers and shipping costs" domain</caption>
+<thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
+<tr id="tool-carrier_get"><th scope="row"><code>carrier_get</code></th><td>A full carrier: transit time per language, billing, shipping grid (cost of each range in each zone), handling fees, tax, limits, zones, groups, shops, and whether the next edit creates a new version.</td><td><code>carriers.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-carrier_update"><th scope="row"><code>carrier_update</code></th><td>Changes the given settings of a carrier (name, transit time, tracking URL, free, handling fees, tax, limits, zones, groups); returns the new <code>id_carrier</code> when the edit creates a new version.</td><td><code>carriers.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-carrier_set_ranges"><th scope="row"><code>carrier_set_ranges</code></th><td>Replaces the shipping grid of a carrier (billing by weight or amount, ranges, cost per zone, out-of-range rule); simulation with the grid before and after by default.</td><td><code>carriers.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-carrier_set_active"><th scope="row"><code>carrier_set_active</code></th><td>Enables or disables a carrier in place; refuses to disable the last enabled carrier of a shop.</td><td><code>carriers.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-shipping_preferences_get"><th scope="row"><code>shipping_preferences_get</code></th><td>Shipping preferences of the shop: free shipping from an amount or a weight, handling charge, default carrier, sort of the carrier list.</td><td><code>carriers.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-shipping_preferences_update"><th scope="row"><code>shipping_preferences_update</code></th><td>Changes the given shipping preferences; on a multistore installation, for the current shop only.</td><td><code>shipping.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+</tbody></table></div>
+</section>
 <section id="tools-sales" aria-labelledby="tools-sales-title">
 <h3 id="tools-sales-title">Statistics and sales (12)</h3>
 <div class="table-wrap"><table class="tools">
@@ -1412,15 +1429,15 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "1.5.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 209,
-  "always": 188,
+  "total_regular": 215,
+  "always": 194,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
-  "read_only": 94,
-  "write": 115,
-  "dry_run": 46,
-  "recorded_in_history": 85
+  "read_only": 96,
+  "write": 119,
+  "dry_run": 50,
+  "recorded_in_history": 89
  },
  "fields": {
   "rights": "Every right the caller needs (all of them). An empty list: no right of its own.",
@@ -3755,6 +3772,102 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "idempotent": true,
    "dry_run": false,
    "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "carrier_get",
+   "title": "Carrier: read",
+   "description": "A full carrier: transit time per language, billing, shipping grid (cost of each range in each zone), handling fees, tax, limits, zones, groups, shops, and whether the next edit creates a new version.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "carriers.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "carrier_update",
+   "title": "Carrier: update settings",
+   "description": "Changes the given settings of a carrier (name, transit time, tracking URL, free, handling fees, tax, limits, zones, groups); returns the new id_carrier when the edit creates a new version.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "carriers.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": false,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "carrier_set_ranges",
+   "title": "Carrier: set the shipping grid",
+   "description": "Replaces the shipping grid of a carrier (billing by weight or amount, ranges, cost per zone, out-of-range rule); simulation with the grid before and after by default.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "carriers.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": false,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "carrier_set_active",
+   "title": "Carrier: enable or disable",
+   "description": "Enables or disables a carrier in place; refuses to disable the last enabled carrier of a shop.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "carriers.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "shipping_preferences_get",
+   "title": "Shipping preferences: read",
+   "description": "Shipping preferences of the shop: free shipping from an amount or a weight, handling charge, default carrier, sort of the carrier list.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "carriers.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "shipping_preferences_update",
+   "title": "Shipping preferences: update",
+   "description": "Changes the given shipping preferences; on a multistore installation, for the current shop only.",
+   "group": "shipping",
+   "group_label": "Carriers and shipping costs",
+   "rights": [
+    "shipping.update"
+   ],
+   "read_only": false,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": true,
+   "recorded_in_history": true,
    "availability": "always"
   },
   {

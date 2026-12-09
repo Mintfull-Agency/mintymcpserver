@@ -73,7 +73,7 @@ final class ChangeSetPresenter
             $type = (string) ($object['type'] ?? '');
             // A customer or an address holds personal data in every field, whatever tool wrote it.
             $shown = $showValues && ($showPersonal || !self::isPersonal($type))
-                && ('Configuration' !== $type || OwnSettings::contains((string) $object['label']));
+                && ('Configuration' !== $type || OwnSettings::isShown((string) $object['label']));
             foreach (['fields', 'conflicts'] as $list) {
                 foreach (is_array($object[$list] ?? null) ? $object[$list] : [] as $position => $entry) {
                     foreach (['now', 'restored', 'expected', 'current'] as $key) {
@@ -134,6 +134,14 @@ final class ChangeSetPresenter
             }
 
             return ['module' => ['name' => (string) ($record->payload['name'] ?? $record->label), 'shops' => $shops]];
+        }
+        // ---- Carriers ----
+        if (ChangeOperation::CARRIER === $record->operation) {
+            return ['carrier' => [
+                'id_reference' => $record->objectId,
+                'id_carrier_before' => (int) ($record->payload['id_carrier_before'] ?? 0),
+                'id_carrier_after' => (int) ($record->payload['id_carrier_after'] ?? 0),
+            ]];
         }
 
         return [];

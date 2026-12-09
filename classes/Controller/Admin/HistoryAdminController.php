@@ -272,6 +272,10 @@ final class HistoryAdminController extends AbstractAdminController
         foreach (is_array($object['not_restored'] ?? null) ? $object['not_restored'] : [] as $what) {
             $notes[] = $this->notRestoredLabel((string) $what);
         }
+        // ---- Carriers ----
+        if (true === ($object['carrier']['creates_new_version'] ?? null)) {
+            $notes[] = $this->trans('The undo creates a new version of this carrier (a new id); the current one stays for its orders.', [], self::DOMAIN);
+        }
 
         return [
             'type' => $this->typeLabel((string) $object['type']),
@@ -326,6 +330,8 @@ final class HistoryAdminController extends AbstractAdminController
             // Stock and modules (phase 2)
             'StockAvailable' => $this->trans('Stock', [], self::DOMAIN),
             'Module' => $this->trans('Module', [], self::DOMAIN),
+            // ---- Carriers ----
+            'Carrier' => $this->trans('Carrier', [], self::DOMAIN),
         ];
 
         return $labels[$type] ?? $type;
@@ -346,6 +352,8 @@ final class HistoryAdminController extends AbstractAdminController
             ChangeOperation::MODULE->value => $this->trans('module enabled or disabled', [], self::DOMAIN),
             // Phase 2: a light object, recreated by the undo.
             ChangeOperation::DELETE_UNDOABLE->value => $this->trans('deleted, can be recreated', [], self::DOMAIN),
+            // ---- Carriers ----
+            ChangeOperation::CARRIER->value => $this->trans('carrier settings changed', [], self::DOMAIN),
             default => $this->trans('changed', [], self::DOMAIN),
         };
     }
@@ -367,6 +375,8 @@ final class HistoryAdminController extends AbstractAdminController
             // Modules (phase 2)
             'switch_module' => $this->trans('The module goes back to its previous state on these shops', [], self::DOMAIN),
             'recreate' => $this->trans('Deleted by this change: it is recreated with the same id', [], self::DOMAIN),
+            // ---- Carriers ----
+            'restore_carrier' => $this->trans('The old settings are put back on the carrier in use (a new version of it if orders use it)', [], self::DOMAIN),
             default => '',
         };
     }

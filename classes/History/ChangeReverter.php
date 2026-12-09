@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\History;
 
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Shipping\CarrierState;
 use Mintfull\MintyMcpServer\ShopAdmin\CacheClearer;
 use Mintfull\MintyMcpServer\ShopAdmin\ModuleImpact;
 use Mintfull\MintyMcpServer\ShopAdmin\ModuleRepository;
@@ -393,6 +394,10 @@ class ChangeReverter
             case ChangeOperation::MODULE: // Modules (phase 2)
                 $step = $this->planModule($record, $idEmployee, $step);
                 break;
+
+            case ChangeOperation::CARRIER: // ---- Carriers ----
+                $step = $this->planCarrier($idShop, $record, $idEmployee, $step);
+                break;
         }
 
         return $step;
@@ -489,6 +494,12 @@ class ChangeReverter
                 $this->undoModule($record);
                 break;
 
+            case ChangeOperation::CARRIER: // ---- Carriers ----
+                // Applied to the version in use, as an edit: CarrierEditor reports it to the
+                // recording itself, so this undo can be undone too.
+                $this->shop->restoreCarrier($record->objectId, self::carrierSide($record, 'before'), self::carrierChanged($record), $idShop);
+                break;
+
             case ChangeOperation::DELETE_UNDOABLE:
                 // --- Deletions that can be undone (phase 2) ---
                 // add() runs actionObjectAddAfter: the recreation is recorded as a creation, so the
@@ -497,6 +508,85 @@ class ChangeReverter
                 break;
         }
     }
+
+    // ---- Carriers ----
+
+    /**
+     * Undo of a carrier change: the settings before it, applied to the version in use now (it may be
+     * a newer id_carrier). Conflict when one of the settings changed has moved since.
+     *
+     * @param array<string, mixed> $step
+     *
+     * @return array<string, mixed>
+     */
+    private function planCarrier(int $idShop, ChangeRecord $record, ?int $idEmployee, array $step): array
+    {
+        $step['action'] = 'restore_carrier';
+        $before = self::carrierSide($record, 'before');
+        $after = self::carrierSide($record, 'after');
+        $current = $this->shop->carrierState($record->objectId, $idShop);
+        if (null === $current) {
+            $step['conflicts'][] = ['reason' => 'deleted_since'];
+
+            return $step;
+        }
+        $changed = self::carrierChanged($record);
+        foreach ($changed as $key) {
+            $step['fields'][] = [
+                'field' => $key,
+                'id_lang' => null,
+                'now' => CarrierState::display($key, $current[$key] ?? null),
+                'restored' => CarrierState::display($key, $before[$key] ?? null),
+            ];
+        }
+        foreach (CarrierState::changedKeys(CarrierState::with($current, CarrierState::only($after, $changed)), $current) as $key) {
+            $step['conflicts'][] = ['reason' => 'field_changed_since', 'field' => $key];
+        }
+        // As any edit: on PrestaShop 8, or when orders use the version in use, the undo copies it.
+        $live = (int) ($current['id_carrier'] ?? 0);
+        $step['carrier'] = [
+            'id_carrier_now' => $live,
+            'creates_new_version' => $this->shop->carrierRestoreCopies($record->objectId, $changed),
+        ];
+        $step['carrier']['note'] = $step['carrier']['creates_new_version']
+            ? sprintf('The undo will create a new version of this carrier (a new id_carrier after %d, as the back office does); id_carrier %d stays for the orders placed with it.', $live, $live)
+            : sprintf('The undo updates carrier %d in place.', $live);
+        $shops = is_array($current['shops'] ?? null) ? array_map('intval', $current['shops']) : [];
+        if ([] !== $shops && !in_array($idShop, $shops, true)) {
+            $step['conflicts'][] = ['reason' => 'not_on_this_shop'];
+
+            return $step;
+        }
+        // The settings of a carrier are shared by its shops: the carrier tools require them all managed.
+        if (null !== $idEmployee && !$this->shop->mayManageShops($shops, $idEmployee)) {
+            $step['blocker'] = self::BLOCKER_SHOPS;
+        }
+
+        return $step;
+    }
+
+    /**
+     * The settings the change touched: the undo previews and puts back these only.
+     *
+     * @return list<string>
+     */
+    private static function carrierChanged(ChangeRecord $record): array
+    {
+        return array_values(array_filter(
+            is_array($record->payload['changed'] ?? null) ? $record->payload['changed'] : [],
+            static fn (mixed $key): bool => is_string($key) && in_array($key, CarrierState::SETTINGS, true)
+        ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function carrierSide(ChangeRecord $record, string $side): array
+    {
+        return CarrierState::normalize(is_array($record->payload[$side] ?? null) ? $record->payload[$side] : []);
+    }
+
+    // ---- end of carriers ----
 
     // ---- Product links ----
 

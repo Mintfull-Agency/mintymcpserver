@@ -264,6 +264,9 @@ final class HistorySecurityTest extends TestCase
         yield 'setting of PrestaShop' => ['PS_SHOP_NAME', false];
         yield 'main menu written by menu_update' => ['MOD_BLOCKTOPMENU_ITEMS', true];
         yield 'translation guideline written by translation_set_guidelines' => ['MINTYMCPSERVER_TRANSLATION_STYLE', true];
+        yield 'free shipping written by shipping_preferences_update' => ['PS_SHIPPING_FREE_PRICE', true];
+        yield 'default carrier written by shipping_preferences_update' => ['PS_CARRIER_DEFAULT', true];
+        yield 'shipping setting no tool writes' => ['PS_SHIPPING_METHOD', false];
     }
 
     #[DataProvider('provideConfigurationKeys')]

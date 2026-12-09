@@ -15,6 +15,7 @@
   {"id": "refunds", "label": "Refunds, returns and product cancellation", "intro": "The 4 refund buttons of the order page of the back office. They require orders.refund and orders.delete, are run as a simulation first and are not recorded in the history."},
   {"id": "returns", "label": "Merchandise returns", "intro": "The return requests customers file from their account (Customer Service > Merchandise Returns). Their rights are those of that back-office page (merchandise_returns.*, Orders group): the writes are not recorded in the history. Refunding the returned products is order_return_products."},
   {"id": "statuses", "label": "Order statuses, return statuses and carriers", "intro": "Statuses are shared by all shops. Creating, updating and deleting them is not recorded in the history (tools of the Orders group)."},
+  {"id": "shipping", "label": "Carriers and shipping costs", "intro": "Like the back office, editing a carrier may copy it to a new id_carrier (PrestaShop 8: every save of the carrier form; PrestaShop 9: only when orders already use it): orders keep the old id, products, cart rules and the default carrier follow the new one, and the tools return the id to use. Unlike the other tools of the Orders group, these writes are recorded in the history: undoing puts the old settings back on the carrier in use."},
   {"id": "sales", "label": "Statistics and sales"},
   {"id": "cms", "label": "CMS pages and translation guidelines"},
   {"id": "prettyblocks", "label": "PrettyBlocks", "intro": "Offered only if the PrettyBlocks module is active on the shop. Their names stay reserved even without PrettyBlocks. Every write also keeps a revision of the block (20 per block), which pb_restore_block can restore."},
@@ -181,6 +182,13 @@
   "order_return_state_update": {"group": "statuses", "description": "Changes the given fields of a return status."},
   "order_return_state_delete": {"group": "statuses", "description": "Deletes a return status; the five native statuses and those used by returns are refused."},
   "carriers_list": {"group": "statuses", "description": "Carriers of the shop: transit time, status, free shipping, cost calculation, tracking URL, zones. The carriers of each product are set with catalog_update_products."},
+
+  "carrier_get": {"group": "shipping", "description": "A full carrier: transit time per language, billing, shipping grid (cost of each range in each zone), handling fees, tax, limits, zones, groups, shops, and whether the next edit creates a new version."},
+  "carrier_update": {"group": "shipping", "description": "Changes the given settings of a carrier (name, transit time, tracking URL, free, handling fees, tax, limits, zones, groups); returns the new id_carrier when the edit creates a new version."},
+  "carrier_set_ranges": {"group": "shipping", "description": "Replaces the shipping grid of a carrier (billing by weight or amount, ranges, cost per zone, out-of-range rule); simulation with the grid before and after by default."},
+  "carrier_set_active": {"group": "shipping", "description": "Enables or disables a carrier in place; refuses to disable the last enabled carrier of a shop."},
+  "shipping_preferences_get": {"group": "shipping", "description": "Shipping preferences of the shop: free shipping from an amount or a weight, handling charge, default carrier, sort of the carrier list."},
+  "shipping_preferences_update": {"group": "shipping", "description": "Changes the given shipping preferences; on a multistore installation, for the current shop only."},
 
   "stats_sales_summary": {"group": "sales", "description": "Key figures of a period (30 days by default) compared with the previous period: revenue, orders, average cart, customers."},
   "stats_sales_timeseries": {"group": "sales", "description": "Revenue, orders, average cart and customers per day, ISO week or month."},

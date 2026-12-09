@@ -172,4 +172,35 @@ interface ShopObjects
      * @param list<int> $shops
      */
     public function deleteFromShops(object $object, array $shops, int $idShop): bool;
+
+    // ---- Carriers ----
+
+    /**
+     * The settings (Shipping\CarrierState) of the version in use of a carrier, by id_reference, on
+     * that shop; null when no version of it is in use any more.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function carrierState(int $idReference, int $idShop): ?array;
+
+    /**
+     * Applies recorded settings to the version in use of a carrier, as any edit (it may copy the
+     * carrier to a new id_carrier, by the rule of the PrestaShop version).
+     *
+     * @param array<string, mixed> $state
+     * @param list<string> $keys settings to put back (those the change touched): the others stay as they are now
+     *
+     * @throws \RuntimeException when no version is in use, or the settings could not be written
+     */
+    public function restoreCarrier(int $idReference, array $state, array $keys, int $idShop): void;
+
+    /**
+     * Whether putting these settings back would copy the version in use to a new id_carrier
+     * (Shipping\CarrierVersioning), so that the undo preview can say so.
+     *
+     * @param list<string> $changedKeys settings the undo writes
+     */
+    public function carrierRestoreCopies(int $idReference, array $changedKeys): bool;
+
+    // ---- end of carriers ----
 }
