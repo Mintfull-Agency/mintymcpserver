@@ -432,6 +432,14 @@ final class ProductToolsTest extends TestCase
         }
     }
 
+    public function testProductGet_Description_ExplainsHowThePriceTaxIncludedIsMade(): void
+    {
+        $description = $this->tool($this->createStub(ProductService::class), 'product_get')->description;
+
+        self::assertStringContainsString('price_tax_incl = price_tax_excl * (1 + tax_rate_applied / 100) + ecotax_tax_incl', $description);
+        self::assertStringContainsString('tax_rate is the rate of the tax rules group', $description);
+    }
+
     public function testSchemas_CreateAndUpdate_AdvertiseTheNewArguments(): void
     {
         $service = $this->createStub(ProductService::class);

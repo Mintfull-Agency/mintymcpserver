@@ -133,7 +133,9 @@ final class ProductTools implements ToolProviderInterface
                 'product_get',
                 'Get a product',
                 'Returns every detail of a product: type (standard, virtual, combinations, pack), prices (tax excluded and included '
-                . 'for the shop default country), stock, categories, accessories (related products), the carriers ticked on this shop '
+                . 'for the shop default country: price_tax_incl = price_tax_excl * (1 + tax_rate_applied / 100) + ecotax_tax_incl, where '
+                . 'tax_rate_applied is 0 when taxes are disabled on the shop and ecotax_tax_incl 0 when the ecotax is disabled; tax_rate is '
+                . 'the rate of the tax rules group whatever those settings), stock, categories, accessories (related products), the carriers ticked on this shop '
                 . '(all_carriers true: none is ticked, so every carrier is accepted; a ticked carrier with active false is offered nowhere; '
                 . 'change them with catalog_update_products), texts and tags in every language, '
                 . 'images, combinations (with their MPN, 100 at most) and public URL, and the suppliers of this shop with the reference each '

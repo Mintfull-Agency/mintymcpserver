@@ -166,7 +166,11 @@ class ProductService
             'show_price' => (bool) $product->show_price,
             'online_only' => (bool) $product->online_only,
             'price_tax_excl' => Money::round($product->price),
+            // The rate of the tax rules group, as before; the two fields below are what price_tax_incl is made of:
+            // price_tax_excl * (1 + tax_rate_applied / 100) + ecotax_tax_incl.
             'tax_rate' => $taxRate,
+            'tax_rate_applied' => $pricing['tax_rate'],
+            'ecotax_tax_incl' => Money::round($pricing['ecotax_tax_incl']),
             // As the back office shows it: the ecotax included when it is enabled, no tax when taxes are disabled.
             'price_tax_incl' => Money::round(TaxIncludedPrice::taxIncluded((float) $product->price, $pricing['tax_rate'], $pricing['ecotax_tax_incl'])),
             'ecotax_tax_excl' => Money::round($product->ecotax),
