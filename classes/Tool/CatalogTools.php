@@ -634,7 +634,7 @@ final class CatalogTools implements ToolProviderInterface
                 $skipped['main_category_unreachable'] = $unreachable;
                 $more = count($unreachable) - self::NOTE_IDS;
                 $notes[] = sprintf(
-                    '%d products are left as they are: their main category is disabled, a root or missing from this shop, so their visitors '
+                    'Left as they are, %d products: their main category is disabled, a root or missing from this shop, so their visitors '
                     . 'would land on an error page (ids %s). Give them another main category first, or pass redirect_target_id.',
                     count($unreachable),
                     implode(',', array_slice($unreachable, 0, self::NOTE_IDS)) . ($more > 0 ? sprintf(' and %d more', $more) : '')

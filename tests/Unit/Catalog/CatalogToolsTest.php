@@ -739,7 +739,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
         self::assertSame([10], $result['changed_product_ids']);
         self::assertSame(2, $result['unchanged']);
         self::assertSame(['main_category_unreachable' => [11, 12]], $result['skipped']);
-        self::assertStringContainsString('2 products are left as they are', $result['notes'][0]);
+        self::assertStringContainsString('Left as they are, 2 products', $result['notes'][0]);
         self::assertStringContainsString('ids 11,12', $result['notes'][0]);
     }
 
