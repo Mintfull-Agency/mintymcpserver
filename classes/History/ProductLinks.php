@@ -9,7 +9,7 @@ use Mintfull\MintyMcpServer\Catalog\OutOfStock;
 /**
  * The links of a product that live in their own tables, written by SQL or static core helpers
  * (so no ObjectModel hook sees them): categories, tags, related products, features, carriers,
- * and the out-of-stock behaviour of its stock line.
+ * and the out-of-stock behaviour of its stock lines.
  *
  * Pure helpers on a link set, so that every rule is unit tested. A link set, as ShopObjects reads it:
  * - categories: ['ids' => list<id_category>, 'positions' => [id_category => position]];
@@ -23,8 +23,11 @@ use Mintfull\MintyMcpServer\Catalog\OutOfStock;
  *   core ignores the others. [] = none ticked, the product accepts every carrier;
  * - combination_images: ['images' => [id_product_attribute => list<id_image>]], the images each
  *   combination of the product shows (product_attribute_image, global), combinations without any left out;
- * - out_of_stock: ['value' => 0 deny, 1 allow or 2 shop default] (StockAvailable::$out_of_stock of the shop's
- *   stock line, the one of its group when the group shares its stock).
+ * - out_of_stock: ['lines' => [id_product_attribute => 0 deny, 1 allow or 2 shop default]], StockAvailable::$out_of_stock
+ *   of each stock line of the product on the shop (on its group when the group shares its stock), 0 being the
+ *   product's own line; a combination without a stock line is left out. Older records hold
+ *   ['value' => ...], the product's own line only, read as ['lines' => [0 => value], 'all_lines' => true]: the
+ *   write then set every line, so the undo puts that value back on every line.
  */
 final class ProductLinks
 {
@@ -133,9 +136,19 @@ final class ProductLinks
                 return ['images' => $images];
 
             case self::OUT_OF_STOCK:
-                $value = $links['value'] ?? null;
+                if (!is_array($links['lines'] ?? null) && array_key_exists('value', $links)) {
+                    return ['lines' => [0 => self::outOfStockValue($links['value'])], 'all_lines' => true];
+                }
+                $lines = [];
+                foreach (is_array($links['lines'] ?? null) ? $links['lines'] : [] as $idCombination => $value) {
+                    if (is_numeric($idCombination) && (int) $idCombination >= 0) {
+                        $lines[(int) $idCombination] = self::outOfStockValue($value);
+                    }
+                }
+                ksort($lines);
 
-                return ['value' => is_numeric($value) && in_array((int) $value, OutOfStock::VALUES, true) ? (int) $value : OutOfStock::SHOP_DEFAULT];
+                // Normalized again (an older record read once already): it keeps its meaning.
+                return true === ($links['all_lines'] ?? null) && isset($lines[0]) ? ['lines' => [0 => $lines[0]], 'all_lines' => true] : ['lines' => $lines];
         }
 
         return [];
@@ -150,7 +163,14 @@ final class ProductLinks
      */
     public static function equals(string $kind, array $a, array $b): bool
     {
-        return self::comparable($kind, self::normalize($kind, $a)) === self::comparable($kind, self::normalize($kind, $b));
+        $a = self::normalize($kind, $a);
+        $b = self::normalize($kind, $b);
+        if (self::OUT_OF_STOCK === $kind && (isset($a['all_lines']) || isset($b['all_lines']))) {
+            // An older record only knows the product's own line: the others are not compared.
+            return array_intersect_key($a['lines'], $b['lines']) === array_intersect_key($b['lines'], $a['lines']);
+        }
+
+        return self::comparable($kind, $a) === self::comparable($kind, $b);
     }
 
     /**
@@ -194,9 +214,7 @@ final class ProductLinks
                 break;
 
             case self::OUT_OF_STOCK:
-                if ($before['value'] !== $after['value']) {
-                    $changes[] = ['field' => $kind, 'id_lang' => null, 'now' => [OutOfStock::name($after['value'])], 'restored' => [OutOfStock::name($before['value'])]];
-                }
+                $changes = self::outOfStockChanges($before, $after);
                 break;
 
             case self::FEATURES:
@@ -311,6 +329,31 @@ final class ProductLinks
     }
 
     /**
+     * What putting the out-of-stock behaviour back writes: the value of each existing stock line that
+     * differs. A line the change created is left as it is, a line deleted since is not created again,
+     * and an older record puts its value back on every line, as its write set them all.
+     *
+     * @param array<mixed> $current
+     * @param array<mixed> $wanted
+     *
+     * @return array<int, int> value by id_product_attribute (0: the product's own line)
+     */
+    public static function outOfStockWrites(array $current, array $wanted): array
+    {
+        $current = self::normalize(self::OUT_OF_STOCK, $current);
+        $wanted = self::normalize(self::OUT_OF_STOCK, $wanted);
+        $writes = [];
+        foreach ($current['lines'] as $idCombination => $value) {
+            $target = isset($wanted['all_lines']) ? $wanted['lines'][0] : ($wanted['lines'][$idCombination] ?? null);
+            if (null !== $target && $target !== $value) {
+                $writes[$idCombination] = $target;
+            }
+        }
+
+        return $writes;
+    }
+
+    /**
      * What putting the features back writes, feature by feature (only the features that differ):
      * the values to give the product, in order. A value is its id, or the texts of a custom value
      * that no longer exists (with the same texts) and is to be created again.
@@ -359,6 +402,42 @@ final class ProductLinks
         }
 
         return $links;
+    }
+
+    /**
+     * One entry when every line that differs changed the same way (the usual case: product_update sets
+     * them all), else one per line, id_combination 0 being the product's own line.
+     *
+     * @param array<string, mixed> $before normalized out_of_stock
+     * @param array<string, mixed> $after normalized out_of_stock
+     *
+     * @return list<array{field: string, id_lang: null, id_combination?: int, now: list<string>, restored: list<string>}>
+     */
+    private static function outOfStockChanges(array $before, array $after): array
+    {
+        $lines = isset($before['all_lines']) || isset($after['all_lines'])
+            ? array_keys(array_intersect_key($before['lines'], $after['lines']))
+            : array_unique(array_merge(array_keys($before['lines']), array_keys($after['lines'])));
+        sort($lines);
+        $changes = [];
+        foreach ($lines as $idCombination) {
+            $old = isset($before['lines'][$idCombination]) ? OutOfStock::name($before['lines'][$idCombination]) : 'no stock line';
+            $new = isset($after['lines'][$idCombination]) ? OutOfStock::name($after['lines'][$idCombination]) : 'no stock line';
+            if ($old !== $new) {
+                $changes[] = ['field' => self::OUT_OF_STOCK, 'id_lang' => null, 'id_combination' => (int) $idCombination, 'now' => [$new], 'restored' => [$old]];
+            }
+        }
+        $pairs = array_unique(array_map(static fn (array $change): string => $change['now'][0] . '>' . $change['restored'][0], $changes));
+        if (count($pairs) === 1) {
+            return [['field' => self::OUT_OF_STOCK, 'id_lang' => null, 'now' => $changes[0]['now'], 'restored' => $changes[0]['restored']]];
+        }
+
+        return $changes;
+    }
+
+    private static function outOfStockValue(mixed $value): int
+    {
+        return is_numeric($value) && in_array((int) $value, OutOfStock::VALUES, true) ? (int) $value : OutOfStock::SHOP_DEFAULT;
     }
 
     /**

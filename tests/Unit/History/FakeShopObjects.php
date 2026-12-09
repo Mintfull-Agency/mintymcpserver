@@ -265,6 +265,11 @@ final class FakeShopObjects implements ShopObjects
             }
             $links = $current;
         }
+        if (ProductLinks::OUT_OF_STOCK === $kind) {
+            // As PrestaShopObjects: existing lines only, line by line.
+            $current = ProductLinks::normalize($kind, $this->links[$idProduct][$kind] ?? []);
+            $links = ['lines' => ProductLinks::outOfStockWrites($current, $links) + $current['lines']];
+        }
         $this->links[$idProduct][$kind] = $links;
         $this->restoredLinks[] = $idProduct . ':' . $kind;
 

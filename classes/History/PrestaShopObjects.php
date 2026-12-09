@@ -389,15 +389,20 @@ final class PrestaShopObjects implements ShopObjects
                 return ProductLinks::normalize($kind, ['images' => $images]);
 
             case ProductLinks::OUT_OF_STOCK:
-                // The line StockAvailable::outOfStock() reads, on the master: the shop's, or its group's when shared.
-                $value = $db->getValue(
-                    'SELECT `out_of_stock` FROM `' . _DB_PREFIX_ . 'stock_available`'
-                    . ' WHERE `id_product` = ' . $idProduct . ' AND `id_product_attribute` = 0'
+                // Every stock line of the product, as StockAvailable::setProductOutOfStock() writes them: the shop's,
+                // or its group's when the group shares its stock. On the master.
+                $lines = [];
+                foreach (self::rows($db->executeS(
+                    'SELECT `id_product_attribute`, `out_of_stock` FROM `' . _DB_PREFIX_ . 'stock_available`'
+                    . ' WHERE `id_product` = ' . $idProduct
                     . (string) \StockAvailable::addSqlShopRestriction(null, $idShop),
+                    true,
                     false
-                );
+                )) as $row) {
+                    $lines[(int) $row['id_product_attribute']] = (int) $row['out_of_stock'];
+                }
 
-                return ProductLinks::normalize($kind, ['value' => false === $value ? null : $value]);
+                return ProductLinks::normalize($kind, ['lines' => $lines]);
 
             default:
                 $values = [];
@@ -436,7 +441,8 @@ final class PrestaShopObjects implements ShopObjects
             return false;
         }
         $links = ProductLinks::normalize($kind, $links);
-        if (ProductLinks::equals($kind, $current, $links)) {
+        // An older out_of_stock record compares on the product's own line only, but puts its value back on every line.
+        if (ProductLinks::OUT_OF_STOCK === $kind ? [] === ProductLinks::outOfStockWrites($current, $links) : ProductLinks::equals($kind, $current, $links)) {
             return true;
         }
         $done = match ($kind) {
@@ -447,7 +453,7 @@ final class PrestaShopObjects implements ShopObjects
             ProductLinks::CARRIERS => $this->restoreCarriers($idProduct, $links, $idShop),
             ProductLinks::COMBINATION_IMAGES => $this->restoreCombinationImages($idProduct, $current, $links),
             // As product_update writes it: every stock line of the product on the shop (or its group).
-            ProductLinks::OUT_OF_STOCK => $this->restoreOutOfStock($idProduct, (int) $links['value'], $idShop),
+            ProductLinks::OUT_OF_STOCK => $this->restoreOutOfStock($idProduct, $current, $links, $idShop),
             ProductLinks::FEATURES => $this->restoreFeatures($idProduct, $current, $links),
             default => false,
         };
@@ -542,11 +548,28 @@ final class PrestaShopObjects implements ShopObjects
         return true;
     }
 
-    private function restoreOutOfStock(int $idProduct, int $value, int $idShop): bool
+    /**
+     * Line by line, existing lines only: StockAvailable::setProductOutOfStock() would create a missing
+     * line and, for the product's own line, set every combination at once.
+     *
+     * @param array<string, mixed> $current normalized
+     * @param array<string, mixed> $links normalized
+     */
+    private function restoreOutOfStock(int $idProduct, array $current, array $links, int $idShop): bool
     {
-        \StockAvailable::setProductOutOfStock($idProduct, $value, $idShop);
+        $writes = ProductLinks::outOfStockWrites($current, $links);
+        $db = \Db::getInstance();
+        foreach ($writes as $idCombination => $value) {
+            $db->update(
+                'stock_available',
+                ['out_of_stock' => $value],
+                'id_product = ' . $idProduct . ' AND id_product_attribute = ' . (int) $idCombination
+                . (string) \StockAvailable::addSqlShopRestriction(null, $idShop)
+            );
+        }
+        $now = $this->productLinks($idProduct, ProductLinks::OUT_OF_STOCK, $idShop);
 
-        return $value === ($this->productLinks($idProduct, ProductLinks::OUT_OF_STOCK, $idShop)['value'] ?? null);
+        return null !== $now && [] === ProductLinks::outOfStockWrites($now, $links);
     }
 
     /**
