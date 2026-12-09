@@ -139,6 +139,36 @@ final class AttributeExtensionsTest extends TestCase
         self::assertCount(3, $this->errors);
     }
 
+    public function testLoadRights_KindsCachedForTheModuleVersion_AreReadFromTheCache(): void
+    {
+        $path = sys_get_temp_dir() . '/minty-rights-' . bin2hex(random_bytes(4)) . '.json';
+        $file = new CacheFile($path);
+        $extensions = fn (): AttributeExtensions => new AttributeExtensions(
+            $this->logger,
+            fn (bool $contextShopOnly): array => [$this->module('everblock', 'Ever Block', BlockTools::class)],
+            rightsCache: $file
+        );
+
+        try {
+            $first = new RightCatalog();
+            $extensions()->loadRights($first, []);
+            $cached = $file->read();
+            self::assertSame([['read', 'write']], array_values($cached));
+
+            // Proof that the next request trusts the cache: a write-only entry declares the write right only.
+            $file->write(array_map(static fn (): array => ['write'], $cached));
+            $second = new RightCatalog();
+            $extensions()->loadRights($second, []);
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        self::assertSame(['everblock.tools.read', 'everblock.tools.write'], RightCatalog::ids($first->extensions()));
+        self::assertSame(['everblock.tools.write'], RightCatalog::ids($second->extensions()));
+    }
+
     public function testOnceLog_NewModuleVersion_LogsTheErrorAgain(): void
     {
         $log = new OnceLog($this->logger);

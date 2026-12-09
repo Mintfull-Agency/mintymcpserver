@@ -41,10 +41,15 @@ final class AttributeExtensions
     /** Errors already logged, so that they are not written on every request. */
     private const LOG_FILE = 'mintymcpserver/attribute-errors.json';
 
+    /** Kinds of default rights (read, write) each module needs. */
+    private const RIGHTS_FILE = 'mintymcpserver/attribute-rights.json';
+
     /** @var array<string, list<AttributeTool>> tools read so far, by module */
     private array $tools = [];
 
     private readonly OnceLog $log;
+
+    private readonly CacheFile $rightsCache;
 
     /**
      * $modules lists the modules publishing attribute tools, on the context shop only (true) or on any shop (false).
@@ -56,8 +61,10 @@ final class AttributeExtensions
         private readonly \Closure $modules,
         private readonly AttributeReader $reader = new AttributeReader(),
         ?OnceLog $log = null,
+        ?CacheFile $rightsCache = null,
     ) {
         $this->log = $log ?? new OnceLog($logger);
+        $this->rightsCache = $rightsCache ?? new CacheFile(null);
     }
 
     /**
@@ -72,6 +79,7 @@ final class AttributeExtensions
                 $logger,
                 static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly),
                 log: new OnceLog($logger, CacheFile::inCacheDir(self::LOG_FILE)),
+                rightsCache: CacheFile::inCacheDir(self::RIGHTS_FILE),
             );
         }
 
@@ -93,17 +101,28 @@ final class AttributeExtensions
      */
     public function loadRights(RightCatalog $catalog, array $hookedModules): void
     {
+        $cached = $this->rightsCache->read();
+        $fresh = [];
         foreach ($this->listModules(false) as $module) {
             if (in_array($module['module'], $hookedModules, true)) {
                 continue;
             }
-            $kinds = [];
-            foreach ($this->toolsOf($module) as $tool) {
-                if (!isset($tool->meta[self::META_RIGHT])) {
-                    $kinds[$tool->readOnly ? 'read' : 'write'] = $tool->readOnly;
+            // Every request builds the rights, the anonymous OAuth endpoints included: the classes are
+            // only read when the module, its version or its list of tool classes changes.
+            $key = self::scope($module) . '#' . sha1(serialize($module['classes']));
+            $kinds = $cached[$key] ?? null;
+            if (!is_array($kinds) || [] !== array_diff($kinds, ['read', 'write'])) {
+                $kinds = [];
+                foreach ($this->toolsOf($module) as $tool) {
+                    if (!isset($tool->meta[self::META_RIGHT])) {
+                        $kinds[] = $tool->readOnly ? 'read' : 'write';
+                    }
                 }
+                $kinds = array_values(array_unique($kinds));
             }
-            foreach ($kinds as $readOnly) {
+            $fresh[$key] = $kinds;
+            foreach ($kinds as $kind) {
+                $readOnly = 'read' === $kind;
                 try {
                     $right = self::defaultRight($module['module'], $module['label'], $readOnly);
                     if (!$catalog->has($right)) {
@@ -115,6 +134,10 @@ final class AttributeExtensions
                     ]);
                 }
             }
+        }
+        if ($fresh != $cached) {
+            // Not written: the classes are read again on the next request, nothing else changes.
+            $this->rightsCache->write($fresh);
         }
     }
 

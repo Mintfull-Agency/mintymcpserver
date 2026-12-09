@@ -152,8 +152,8 @@ final class AttributeToolAdapterTest extends TestCase
     public function testCall_ValuesWithinTheSchema_AreAccepted(): void
     {
         self::assertSame(
-            ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 1]],
-            $this->call(OrderTools::class, 'orders_sorted', ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 1]])
+            ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 'b']],
+            $this->call(OrderTools::class, 'orders_sorted', ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 'b'], 'extra' => [1, 'x']])
         );
     }
 

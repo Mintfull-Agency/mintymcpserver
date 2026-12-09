@@ -14,6 +14,7 @@ final class OrderTools
 {
     /**
      * @param list<int> $ids Order IDs.
+     * @param array<int, string> $tags Free tags.
      *
      * @return array<string, mixed>
      */
@@ -24,6 +25,7 @@ final class OrderTools
         #[Schema(pattern: '^[A-Z]{9}$')] ?string $reference = null,
         #[Schema(maxItems: 3, uniqueItems: true)] array $ids = [],
         array $tags = [],
+        array $extra = [],
     ): array {
         return ['dir' => $dir, 'limit' => $limit, 'reference' => $reference, 'ids' => $ids, 'tags' => $tags];
     }

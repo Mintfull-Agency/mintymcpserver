@@ -60,6 +60,7 @@ final class AttributeReader
      */
     public function read(string $class, string $module, \Closure $onError): array
     {
+        self::loadPsMcpServerClasses();
         $fallback = static function (string $missing): void {
             if (in_array(self::shortName($missing), self::VALUE_CLASSES, true) && self::isMcpName($missing)) {
                 class_alias(AttributeValue::class, $missing);
@@ -71,6 +72,26 @@ final class AttributeReader
             return $this->readClass(new \ReflectionClass($class), $module, $onError);
         } finally {
             spl_autoload_unregister($fallback);
+        }
+    }
+
+    /**
+     * The fallback alias lasts until the end of the request: when ps_mcp_server is there, its own
+     * annotation classes must be found first, even if PrestaShop has not built the module yet
+     * (list of modules read from the cache). Otherwise its code, run later in the same request,
+     * would get an AttributeValue instead of them.
+     */
+    private static function loadPsMcpServerClasses(): void
+    {
+        static $loaded = false;
+        if ($loaded || !defined('_PS_MODULE_DIR_')) {
+            return;
+        }
+        $loaded = true;
+        // realpath(): false when the module is not there.
+        $autoload = realpath(rtrim((string) constant('_PS_MODULE_DIR_'), '/') . '/ps_mcp_server/vendor/autoload.php');
+        if (false !== $autoload && is_file($autoload)) {
+            require_once $autoload;
         }
     }
 
@@ -105,7 +126,8 @@ final class AttributeReader
 
         foreach ($class->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
             $attribute = self::first($method->getAttributes(), self::TOOL_ATTRIBUTES);
-            if (null === $attribute) {
+            // __invoke() already published by the class attribute: once is enough.
+            if (null === $attribute || (null !== $classAttribute && '__invoke' === $method->getName())) {
                 continue;
             }
             $tool = $this->tool($class, $method->getName(), $attribute, $module, $onError, $method->getName());
@@ -523,7 +545,8 @@ final class AttributeReader
             return null;
         }
         foreach (self::docLines($docComment) as $line) {
-            if (1 === preg_match('/^@param\s+(?:[^\s$]+\s+)?\$' . preg_quote($parameter, '/') . '\b\s*(.*)$/', $line, $matches) && '' !== trim($matches[1])) {
+            // The type may hold spaces: array<int, string>.
+            if (1 === preg_match('/^@param\s+(?:.+?\s+)?\$' . preg_quote($parameter, '/') . '\b\s*(.*)$/', $line, $matches) && '' !== trim($matches[1])) {
                 return trim($matches[1]);
             }
         }

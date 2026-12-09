@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Extension\Attribute\AttributeReader;
 use Mintfull\MintyMcpServer\Extension\Attribute\AttributeTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BlockTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BrokenTools;
+use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\EchoTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\NeedsServiceTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\OrderTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\PingTool;
@@ -80,8 +81,11 @@ final class AttributeReaderTest extends TestCase
         $sorted = $this->read(OrderTools::class, 'orders')['orders_sorted'];
 
         self::assertSame(['type' => 'integer'], $sorted->properties['ids']['items']);
-        self::assertEquals(new \stdClass(), $sorted->properties['tags']['items']);
-        self::assertSame('{"type":"array","default":[],"items":{}}', json_encode($sorted->properties['tags']));
+        self::assertSame(['type' => 'string'], $sorted->properties['tags']['items']);
+        // A type with a space still gives the description.
+        self::assertSame('Free tags.', $sorted->properties['tags']['description']);
+        self::assertEquals(new \stdClass(), $sorted->properties['extra']['items']);
+        self::assertSame('{"type":"array","default":[],"items":{}}', json_encode($sorted->properties['extra']));
         self::assertSame([], $this->errors);
     }
 
@@ -91,6 +95,17 @@ final class AttributeReaderTest extends TestCase
 
         self::assertSame('__invoke', $ping->method);
         self::assertSame('Ping the shop.', $ping->description);
+    }
+
+    public function testRead_AttributeOnTheClassAndOnInvoke_PublishesTheToolOnce(): void
+    {
+        $tools = (new AttributeReader())->read(EchoTool::class, 'echo', function (string $message): void {
+            $this->errors[] = $message;
+        });
+
+        self::assertCount(1, $tools);
+        self::assertSame('echo', $tools[0]->name);
+        self::assertSame([], $this->errors);
     }
 
     public function testRead_UnsupportedTools_AreReportedAndTheOthersKept(): void
