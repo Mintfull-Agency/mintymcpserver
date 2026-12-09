@@ -97,6 +97,16 @@ final class AttributeReaderTest extends TestCase
         self::assertSame('Ping the shop.', $ping->description);
     }
 
+    public function testRead_RequiredNullableParameter_AcceptsNullInItsSchema(): void
+    {
+        $flag = $this->read(OrderTools::class, 'orders')['orders_flag'];
+
+        self::assertSame(['type' => ['string', 'null']], $flag->properties['note']);
+        self::assertSame(['level', 'note'], $flag->required);
+        // Optional nullable: left out rather than null, its type is unchanged.
+        self::assertSame('string', $this->read(OrderTools::class, 'orders')['orders_sorted']->properties['reference']['type']);
+    }
+
     public function testRead_AttributeOnTheClassAndOnInvoke_PublishesTheToolOnce(): void
     {
         $tools = (new AttributeReader())->read(EchoTool::class, 'echo', function (string $message): void {

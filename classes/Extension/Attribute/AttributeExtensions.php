@@ -216,7 +216,8 @@ final class AttributeExtensions
         try {
             return ($this->modules)($contextShopOnly);
         } catch (\Throwable $e) {
-            $this->log->error('scan', sprintf('The modules with MCP tools declared with attributes could not be listed: %s', $e->getMessage()), [
+            // No module version to tie it to: logged once an hour, so that a lasting failure is not forgotten.
+            $this->log->error('scan@' . date('Y-m-d H'), sprintf('The modules with MCP tools declared with attributes could not be listed: %s', $e->getMessage()), [
                 'file' => $e->getFile() . ':' . $e->getLine(),
             ]);
 

@@ -84,10 +84,14 @@ final class AttributeReader
     private static function loadPsMcpServerClasses(): void
     {
         static $loaded = false;
-        if ($loaded || !defined('_PS_MODULE_DIR_')) {
+        if ($loaded || !defined('_PS_MODULE_DIR_') || !class_exists('Module')) {
             return;
         }
         $loaded = true;
+        // A disabled or uninstalled module left on the disk is not loaded, as PrestaShop does.
+        if (!\Module::isEnabled('ps_mcp_server')) {
+            return;
+        }
         // realpath(): false when the module is not there.
         $autoload = realpath(rtrim((string) constant('_PS_MODULE_DIR_'), '/') . '/ps_mcp_server/vendor/autoload.php');
         if (false !== $autoload && is_file($autoload)) {
@@ -303,6 +307,12 @@ final class AttributeReader
             }
         }
         $jsonTypes = array_values(array_unique($jsonTypes));
+        // A required nullable parameter: the client must be told that null is a valid value.
+        $nullable = [] !== $jsonTypes && $parameter->allowsNull() && !$parameter->isOptional();
+        if ($nullable) {
+            $jsonTypes[] = 'null';
+            $enum = null === $enum ? null : array_merge($enum, [null]);
+        }
         if ([] !== $jsonTypes) {
             $schema['type'] = 1 === count($jsonTypes) ? $jsonTypes[0] : $jsonTypes;
         }

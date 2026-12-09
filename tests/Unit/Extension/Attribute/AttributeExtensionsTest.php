@@ -18,6 +18,7 @@ use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\BlockTools;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\PingTool;
 use Mintfull\MintyMcpServer\Tests\Unit\Extension\Attribute\Fixtures\WeatherTools;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -191,6 +192,53 @@ final class AttributeExtensionsTest extends TestCase
         } finally {
             unlink($path);
         }
+    }
+
+    public function testCacheFile_MissingDirectory_IsCreated(): void
+    {
+        $directory = sys_get_temp_dir() . '/minty-cache-dir-' . bin2hex(random_bytes(4));
+        $file = new CacheFile($directory . '/cache.json');
+
+        try {
+            self::assertTrue($file->write(['a' => 1]));
+            self::assertSame(['a' => 1], $file->read());
+        } finally {
+            if (is_file($directory . '/cache.json')) {
+                unlink($directory . '/cache.json');
+            }
+            if (is_dir($directory)) {
+                rmdir($directory);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function mainFiles(): iterable
+    {
+        yield 'declared' => ["<?php class Foo extends Module {\n    public function isMcpCompliant(): bool { return true; }\n}", true];
+        yield 'other case' => ["<?php class Foo extends Module { public function ISMCPCOMPLIANT() {} }", true];
+        yield 'not declared' => ['<?php class Foo extends Module {}', false];
+        yield 'only called' => ['<?php $module->isMcpCompliant();', false];
+    }
+
+    #[DataProvider('mainFiles')]
+    public function testDeclaresMcpCompliance_MainFile_TellsWhetherToBuildTheModule(string $code, bool $expected): void
+    {
+        $path = sys_get_temp_dir() . '/minty-main-' . bin2hex(random_bytes(4)) . '.php';
+        file_put_contents($path, $code);
+
+        try {
+            self::assertSame($expected, ModuleScanner::declaresMcpCompliance($path));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testDeclaresMcpCompliance_MissingFile_IsFalse(): void
+    {
+        self::assertFalse(ModuleScanner::declaresMcpCompliance(sys_get_temp_dir() . '/minty-missing-' . bin2hex(random_bytes(4)) . '.php'));
     }
 
     public function testCacheFile_OutsidePrestaShop_StoresNothing(): void

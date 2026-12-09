@@ -91,6 +91,19 @@ final class ModuleScanner
     }
 
     /**
+     * Whether a module's main file declares isMcpCompliant(): a cheap filter before building the
+     * module. A method inherited from a parent class or a trait is not seen.
+     */
+    public static function declaresMcpCompliance(string $mainFile): bool
+    {
+        if (!is_file($mainFile) || !is_readable($mainFile)) {
+            return false;
+        }
+
+        return false !== stripos((string) file_get_contents($mainFile), 'function isMcpCompliant');
+    }
+
+    /**
      * Fully qualified names of the classes declared in a PHP source, anonymous classes aside.
      *
      * @return list<string>
@@ -136,6 +149,11 @@ final class ModuleScanner
      */
     private function inspect(string $name, string $version): array
     {
+        // Building every enabled module runs their constructors and loads their vendor/ in this
+        // request: only the ones whose main file declares isMcpCompliant() are built.
+        if (!self::declaresMcpCompliance(_PS_MODULE_DIR_ . $name . '/' . $name . '.php')) {
+            return ['compliant' => false, 'label' => $name, 'classes' => []];
+        }
         try {
             $module = \Module::getInstanceByName($name);
             if (!$module instanceof \Module || !method_exists($module, 'isMcpCompliant') || true !== $module->isMcpCompliant()) {

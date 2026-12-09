@@ -62,7 +62,7 @@ final class CacheFile
             return false;
         }
         $directory = dirname($this->path);
-        $writable = is_dir($directory) ? is_writable($directory) : is_writable(dirname($directory)) && mkdir($directory, 0775);
+        $writable = is_dir($directory) ? is_writable($directory) : is_writable(dirname($directory)) && self::makeDirectory($directory);
         if (!$writable) {
             return false;
         }
@@ -75,5 +75,21 @@ final class CacheFile
         }
 
         return false;
+    }
+
+    /**
+     * Two requests may create the directory at the same time: the one that loses gets a warning
+     * from mkdir(), which must not reach the response.
+     */
+    private static function makeDirectory(string $directory): bool
+    {
+        set_error_handler(static fn (): bool => true);
+        try {
+            mkdir($directory, 0775);
+        } finally {
+            restore_error_handler();
+        }
+
+        return is_dir($directory) && is_writable($directory);
     }
 }
