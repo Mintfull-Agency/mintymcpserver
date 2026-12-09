@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\History\ChangeStore;
+use Mintfull\MintyMcpServer\History\ConfigurationWriter;
 use Mintfull\MintyMcpServer\History\PersonalDataEraser;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\McpServerFactory;
@@ -213,7 +214,14 @@ class MintyMcpServer extends Module
         $multilingual = is_array($params['values'] ?? null);
         $idShopGroup = isset($params['idShopGroup']) ? (int) $params['idShopGroup'] : null;
         $idShop = isset($params['idShop']) ? (int) $params['idShop'] : null;
-        $this->reportWrite(static fn (ChangeRecording $recording) => $recording->configurationWillChange($key, $multilingual, $idShopGroup, $idShop));
+        $this->reportWrite(static function (ChangeRecording $recording) use ($key, $multilingual, $idShopGroup, $idShop): void {
+            // The writing module only matters for a credential, so the stack is read only then.
+            // Only the file, class and function of each frame: never the arguments (the values).
+            $writer = ChangeRecording::isSecretKey($key)
+                ? ConfigurationWriter::hookedModuleOf(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), _PS_MODULE_DIR_, _PS_CLASS_DIR_)
+                : null;
+            $recording->configurationWillChange($key, $multilingual, $idShopGroup, $idShop, $writer);
+        });
     }
 
     /**

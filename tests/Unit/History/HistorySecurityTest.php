@@ -127,6 +127,67 @@ final class HistorySecurityTest extends TestCase
         self::assertSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
     }
 
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function provideSecretWritersThatBlockTheUndo(): iterable
+    {
+        yield 'writer unknown (module writers, undo)' => [null];
+        yield 'this module' => ['mintymcpserver'];
+        yield 'this module, other case' => ['MintyMcpServer'];
+    }
+
+    #[DataProvider('provideSecretWritersThatBlockTheUndo')]
+    public function testConfigurationWillChange_SecretKeyWrittenByTheTool_MarksTheCallNotUndoable(?string $writer): void
+    {
+        $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);
+
+        $recording->configurationWillChange('PS_ACCOUNTS_ACCESS_TOKEN', false, 1, 1, $writer);
+
+        self::assertSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
+    }
+
+    public function testConfigurationWillChange_TokenRefreshedByAnotherModule_IsNeitherKeptNorABlocker(): void
+    {
+        $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);
+        $this->shop->configuration['PS_ACCOUNTS_ACCESS_TOKEN:1:1'] = new ConfigurationValue(true, 'old-token');
+
+        $recording->configurationWillChange('PS_ACCOUNTS_ACCESS_TOKEN', false, 1, 1, 'ps_accounts');
+        $this->shop->configuration['PS_ACCOUNTS_ACCESS_TOKEN:1:1'] = new ConfigurationValue(true, 'new-token');
+
+        self::assertNull($recording->note());
+        self::assertSame([], $recording->records());
+    }
+
+    public function testConfigurationWillChange_CredentialOfAnotherOwnerWrittenFromAHook_MarksTheCallNotUndoable(): void
+    {
+        $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);
+
+        // A hook of ps_accounts writing a key that is not named after it.
+        $recording->configurationWillChange('MYMODULE_API_KEY', false, 1, 1, 'ps_accounts');
+
+        self::assertSame(\Mintfull\MintyMcpServer\History\ChangeSet::NOTE_INCOMPLETE, $recording->note());
+    }
+
+    public function testIsSecretKey_KeyNames_MatchOnlyCredentials(): void
+    {
+        self::assertTrue(ChangeRecording::isSecretKey('PS_ACCOUNTS_ACCESS_TOKEN'));
+        self::assertTrue(ChangeRecording::isSecretKey('MYMODULE_API_KEY'));
+        self::assertFalse(ChangeRecording::isSecretKey('MYCARRIER_FEE_SK'));
+        self::assertFalse(ChangeRecording::isSecretKey('PS_SHOP_NAME'));
+    }
+
+    public function testConfigurationWillChange_OrdinaryKeyOfAnotherModule_IsStillRecorded(): void
+    {
+        $recording = new ChangeRecording('stock_set_quantity', 1, 1, $this->shop);
+
+        $recording->configurationWillChange('MYCARRIER_FEE_SK', false, 1, 1, 'mycarrier');
+        $this->shop->configuration['MYCARRIER_FEE_SK:1:1'] = new ConfigurationValue(true, '4.90');
+
+        self::assertCount(1, $recording->records());
+        self::assertNull($recording->note());
+    }
+
     public function testPreview_CartRuleUsedByShopsTheEmployeeCannotManage_IsRefused(): void
     {
         $this->shop->put(FakeShopObjects::product(7, 'Pull', '24.90'));
