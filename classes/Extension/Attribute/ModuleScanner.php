@@ -100,7 +100,7 @@ final class ModuleScanner
             return false;
         }
 
-        return false !== stripos((string) file_get_contents($mainFile), 'function isMcpCompliant');
+        return 1 === preg_match('/\bfunction\s+isMcpCompliant\b/i', (string) file_get_contents($mainFile));
     }
 
     /**

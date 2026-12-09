@@ -218,6 +218,8 @@ final class AttributeExtensionsTest extends TestCase
     public static function mainFiles(): iterable
     {
         yield 'declared' => ["<?php class Foo extends Module {\n    public function isMcpCompliant(): bool { return true; }\n}", true];
+        yield 'line break before the name' => ["<?php class Foo extends Module { public function\n    isMcpCompliant(): bool { return true; } }", true];
+        yield 'longer name' => ['<?php class Foo extends Module { public function isMcpCompliantSoon() {} }', false];
         yield 'other case' => ["<?php class Foo extends Module { public function ISMCPCOMPLIANT() {} }", true];
         yield 'not declared' => ['<?php class Foo extends Module {}', false];
         yield 'only called' => ['<?php $module->isMcpCompliant();', false];
