@@ -99,6 +99,40 @@ final class ProductRedirectTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{array{active: bool, root?: bool}|null, string}>
+     */
+    public static function unreachableMainCategoryProvider(): iterable
+    {
+        yield 'not on the shop' => [null, 'is not on this shop'];
+        yield 'disabled' => [['active' => false, 'root' => false], 'is disabled'];
+        yield 'root' => [['active' => true, 'root' => true], 'is a root category'];
+    }
+
+    /**
+     * @param array{active: bool, root?: bool}|null $category
+     */
+    #[DataProvider('unreachableMainCategoryProvider')]
+    public function testAssertMainCategory_UnreachableMainCategory_IsRefused(?array $category, string $reason): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage('The main category of the product (#8) ' . $reason . ': with 301-category and no redirect_target_id');
+
+        ProductRedirect::fromArguments('301-category', null)->assertMainCategory(8, $category);
+    }
+
+    public function testAssertMainCategory_ReachableOrNotUsed_IsAccepted(): void
+    {
+        ProductRedirect::fromArguments('302-category', null)->assertMainCategory(8, ['active' => true, 'root' => false]);
+        // A target category, a product or an error page: the main category is not where visitors go.
+        ProductRedirect::fromArguments('301-category', 4)->assertMainCategory(8, null);
+        ProductRedirect::fromArguments('301-product', 9)->assertMainCategory(8, null);
+        ProductRedirect::fromArguments('404', null)->assertMainCategory(8, null);
+        $this->addToAssertionCount(4);
+        self::assertTrue(ProductRedirect::fromArguments('301-category', null)->goesToMainCategory());
+        self::assertFalse(ProductRedirect::fromArguments('301-category', 4)->goesToMainCategory());
+    }
+
+    /**
      * @return iterable<string, array{string, string, string}>
      */
     public static function effectiveProvider(): iterable

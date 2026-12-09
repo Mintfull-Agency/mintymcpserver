@@ -151,7 +151,8 @@ class CatalogRepository
         if ($isProduct) {
             $active = $this->db->getValue(
                 'SELECT `active` FROM `' . _DB_PREFIX_ . 'product_shop`'
-                . ' WHERE `id_product` = ' . (int) $id . ' AND `id_shop` = ' . (int) $idShop
+                . ' WHERE `id_product` = ' . (int) $id . ' AND `id_shop` = ' . (int) $idShop,
+                false
             );
 
             return false === $active || null === $active ? null : ['active' => (bool) $active, 'root' => false];
@@ -161,7 +162,8 @@ class CatalogRepository
             'SELECT c.`active`, c.`id_parent`, c.`is_root_category`, s.`id_category` AS home FROM `' . _DB_PREFIX_ . 'category` c'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'category_shop` cs ON (cs.`id_category` = c.`id_category` AND cs.`id_shop` = ' . (int) $idShop . ')'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'shop` s ON (s.`id_shop` = cs.`id_shop`)'
-            . ' WHERE c.`id_category` = ' . (int) $id
+            . ' WHERE c.`id_category` = ' . (int) $id,
+            false
         );
         if (!is_array($row)) {
             return null;

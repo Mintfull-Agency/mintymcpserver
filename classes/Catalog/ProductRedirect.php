@@ -156,6 +156,48 @@ final class ProductRedirect
     }
 
     /**
+     * 301/302-category without a target: the front office sends visitors to the product's main category.
+     */
+    public function goesToMainCategory(): bool
+    {
+        return $this->isCategory() && 0 === $this->targetId;
+    }
+
+    /**
+     * Checks the main category a 301/302-category without target sends visitors to: when the front
+     * office cannot reach it (not on the shop, a root, disabled), they get a 404 instead.
+     *
+     * @param array{active: bool, root?: bool}|null $category the main category on this shop, null when it is not on it
+     *
+     * @throws InvalidArgumentsException
+     */
+    public function assertMainCategory(int $idCategory, ?array $category): void
+    {
+        if (!$this->goesToMainCategory()) {
+            return;
+        }
+        $reason = match (true) {
+            null === $category => 'is not on this shop',
+            true === ($category['root'] ?? false) => 'is a root category',
+            !$category['active'] => 'is disabled',
+            default => null,
+        };
+        if (null === $reason) {
+            return;
+        }
+        throw new InvalidArgumentsException(
+            sprintf(
+                'The main category of the product (#%d) %s: with %s and no redirect_target_id, its visitors would get a 404, not a redirect.',
+                $idCategory,
+                $reason,
+                $this->type
+            ),
+            'Pass redirect_target_id with an enabled category, or give the product another main category (id_category_default) first. Nothing was changed.',
+            ['redirect_target_id' => 'main category unreachable']
+        );
+    }
+
+    /**
      * The type the front office applies: "default" (or empty) follows the shop setting.
      */
     public static function effective(string $type, string $shopDefault): string

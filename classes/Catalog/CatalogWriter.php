@@ -25,6 +25,16 @@ use Tools;
  */
 class CatalogWriter
 {
+    private readonly CatalogRepository $catalog;
+
+    /**
+     * @param CatalogRepository|null $catalog on the master (the default): it checks what a write is about to rely on
+     */
+    public function __construct(?CatalogRepository $catalog = null)
+    {
+        $this->catalog = $catalog ?? new CatalogRepository(Db::getInstance());
+    }
+
     /**
      * @return array{id: int, name: string}
      *
@@ -294,8 +304,8 @@ class CatalogWriter
     }
 
     /**
-     * The given products whose main category on the shop is disabled or not on the shop: a redirect
-     * to the main category would land on an error page.
+     * The given products whose main category on the shop is disabled, a root or not on the shop: a
+     * redirect to the main category would land on an error page. Read on the master: it gates a write.
      *
      * @param list<int> $productIds
      *
@@ -307,15 +317,20 @@ class CatalogWriter
             return [];
         }
 
-        return $this->ids((new DbQuery())
+        $rows = Db::getInstance()->executeS((new DbQuery())
             ->select('ps.id_product')
             ->from('product_shop', 'ps')
             ->leftJoin('category', 'c', 'c.id_category = ps.id_category_default')
             ->leftJoin('category_shop', 'cs', 'cs.id_category = ps.id_category_default AND cs.id_shop = ' . $idShop)
+            ->leftJoin('shop', 's', 's.id_shop = ps.id_shop')
             ->where('ps.id_shop = ' . $idShop)
             ->where('ps.id_product IN (' . implode(',', array_map('intval', $productIds)) . ')')
-            ->where('c.active = 0 OR c.id_category IS NULL OR cs.id_category IS NULL')
-            ->orderBy('ps.id_product ASC'));
+            // As CatalogRepository::redirectTarget(): the shop's home category is the only root visitors can reach.
+            ->where('c.active = 0 OR c.id_category IS NULL OR cs.id_category IS NULL OR c.id_parent = 0'
+                . ' OR (c.is_root_category = 1 AND c.id_category <> s.id_category)')
+            ->orderBy('ps.id_product ASC'), true, false);
+
+        return array_map(static fn (array $row): int => (int) $row['id_product'], is_array($rows) ? array_values($rows) : []);
     }
 
     /**
@@ -325,7 +340,7 @@ class CatalogWriter
      */
     public function redirectTarget(bool $isProduct, int $id, int $idShop): ?array
     {
-        return (new CatalogRepository(Db::getInstance(_PS_USE_SQL_SLAVE_)))->redirectTarget($isProduct, $id, $idShop);
+        return $this->catalog->redirectTarget($isProduct, $id, $idShop);
     }
 
     /**

@@ -521,6 +521,11 @@ class ProductService
             );
         }
         if (null !== $changes->redirect) {
+            // After id_category_default: the main category given in the same call is the one visitors reach.
+            $idMainCategory = (int) $product->id_category_default;
+            if ($changes->redirect->goesToMainCategory()) {
+                $changes->redirect->assertMainCategory($idMainCategory, $this->catalog->redirectTarget(false, $idMainCategory, $idShop));
+            }
             $product->redirect_type = $changes->redirect->type;
             $product->id_type_redirected = $changes->redirect->targetId;
         }

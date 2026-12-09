@@ -695,7 +695,7 @@ final class CatalogToolsTest extends CatalogToolsTestCase
             12 => ['redirect_type' => '404', 'redirect_target_id' => 0],
             13 => ['redirect_type' => '301-category', 'redirect_target_id' => 0],
         ], array_flip($ids)));
-        $writer->method('withUnreachableMainCategory')->with(1, [10, 11, 12])->willReturn([12]);
+        $writer->method('withUnreachableMainCategory')->with(1, [10, 11, 12])->willReturn([]);
         $writer->expects(self::never())->method('redirectTarget');
         $writer->expects(self::once())->method('setActive')->with(
             1,
@@ -711,15 +711,87 @@ final class CatalogToolsTest extends CatalogToolsTestCase
 
         self::assertSame([10, 11, 12], $result['changed_product_ids']);
         self::assertSame(1, $result['unchanged']);
+        self::assertArrayNotHasKey('skipped', $result);
         self::assertSame('301-category', $result['redirect']['redirect_type']);
         self::assertSame(0, $result['redirect']['redirect_target_id']);
         self::assertStringContainsString('main category', $result['redirect']['when_disabled']);
-        self::assertStringContainsString('ids 12', $result['notes'][0]);
         self::assertSame([
             ['redirect_type' => 'default', 'redirect_target_id' => 0, 'product_ids' => [10]],
             ['redirect_type' => '301-category', 'redirect_target_id' => 0, 'product_ids' => [11]],
             ['redirect_type' => '404', 'redirect_target_id' => 0, 'product_ids' => [12]],
         ], $result['previous_redirects']);
+    }
+
+    public function testUpdateProducts_RedirectToAnUnreachableMainCategory_LeavesThoseProductsOut(): void
+    {
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn([10, 11, 12]);
+        $writer->method('redirects')->willReturn([]);
+        // 11's main category is disabled, 12's is not on the shop: both would answer a 404.
+        $writer->method('withUnreachableMainCategory')->with(1, [10, 11, 12])->willReturn([11, 12]);
+        $writer->expects(self::once())->method('setActive')->with(1, [10], false, self::isInstanceOf(ProductRedirect::class));
+
+        $result = ($this->tool($this->provider($this->finder([10, 11, 12]), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['product_ids' => [10, 11, 12]], 'action' => 'deactivate', 'redirect_type' => '302-category', 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame([10], $result['changed_product_ids']);
+        self::assertSame(2, $result['unchanged']);
+        self::assertSame(['main_category_unreachable' => [11, 12]], $result['skipped']);
+        self::assertStringContainsString('2 products are left as they are', $result['notes'][0]);
+        self::assertStringContainsString('ids 11,12', $result['notes'][0]);
+    }
+
+    public function testUpdateProducts_DeactivateWithRedirectOverHistoryLimit_IsRefused(): void
+    {
+        // activate does not put the redirects back: only change_revert can, within the history limit.
+        $ids = range(1, ChangeRecording::MAX_OBJECTS + 300);
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn($ids);
+        $writer->method('redirects')->willReturn([]);
+        $writer->method('withUnreachableMainCategory')->willReturn([]);
+        $writer->expects(self::never())->method('setActive');
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage(sprintf('deactivate would change %d products: at most %d', count($ids), ChangeRecording::MAX_OBJECTS));
+        ($this->tool($this->provider($this->finder($ids), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'deactivate', 'redirect_type' => '301-category', 'dry_run' => false]),
+            $this->context()
+        );
+    }
+
+    public function testUpdateProducts_DeactivateWithRedirectInSteps_ChangesAtMostTheHistoryLimitPerCall(): void
+    {
+        $ids = range(1, ChangeRecording::MAX_OBJECTS + 300);
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn($ids);
+        $writer->method('redirects')->willReturn([]);
+        $writer->method('withUnreachableMainCategory')->willReturn([]);
+        $writer->expects(self::once())->method('setActive')->with(1, range(1, ChangeRecording::MAX_OBJECTS), false, self::isInstanceOf(ProductRedirect::class));
+
+        $result = ($this->tool($this->provider($this->finder($ids), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'deactivate', 'redirect_type' => '301-category', 'max_changes' => 1000, 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(ChangeRecording::MAX_OBJECTS, $result['changed']);
+        self::assertSame(300, $result['remaining']);
+    }
+
+    public function testUpdateProducts_DeactivateWithoutRedirectOverHistoryLimit_IsNotCapped(): void
+    {
+        $ids = range(1, ChangeRecording::MAX_OBJECTS + 300);
+        $writer = $this->createMock(CatalogWriter::class);
+        $writer->method('withStatus')->willReturn($ids);
+        $writer->expects(self::once())->method('setActive')->with(1, $ids, false, null);
+
+        $result = ($this->tool($this->provider($this->finder($ids), $writer), 'catalog_update_products')->handler)(
+            new Args(['filter' => ['category_ids' => [3]], 'action' => 'deactivate', 'dry_run' => false]),
+            $this->context()
+        );
+
+        self::assertSame(count($ids), $result['changed']);
     }
 
     public function testUpdateProducts_DeactivateWithoutRedirect_KeepsTheRedirectsAsTheyAre(): void

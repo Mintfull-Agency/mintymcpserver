@@ -18,6 +18,7 @@ use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
@@ -100,7 +101,7 @@ final class CatalogTools implements ToolProviderInterface
     {
         $carriers = new ProductCarrierRepository();
 
-        return new self(new ProductFinder($carriers), new CatalogWriter(), $logger, $carriers);
+        return new self(new ProductFinder($carriers), new CatalogWriter(new CatalogRepository($db)), $logger, $carriers);
     }
 
     public function getTools(): array
@@ -147,8 +148,8 @@ final class CatalogTools implements ToolProviderInterface
                 . 'out with remove_from_category); deactivate with redirect_type gives previous_redirects (undo with change_revert); '
                 . 'set_brand gives previous_brands (set each group back with set_brand); '
                 . 'copy_supplier_reference_to_mpn gives previous_mpns and the carrier actions previous_carriers (undo with change_revert from '
-                . 'the history). At most ' . self::MAX_PRODUCTS . ' matching products per call, and set_brand, copy_supplier_reference_to_mpn '
-                . 'and the carrier actions change at most ' . ChangeRecording::MAX_OBJECTS . ' of them, so that change_revert can undo the whole '
+                . 'the history). At most ' . self::MAX_PRODUCTS . ' matching products per call, and set_brand, copy_supplier_reference_to_mpn, '
+                . 'the carrier actions and deactivate with redirect_type change at most ' . ChangeRecording::MAX_OBJECTS . ' of them, so that change_revert can undo the whole '
                 . 'call. For a larger selection, give max_changes: each call changes that many products at most (lowest ids first) and '
                 . 'gives remaining; call again with the same arguments until remaining is 0 (up to ' . self::MAX_PRODUCTS_IN_STEPS . ' matching '
                 . 'products). The dry run then gives calls, the number of calls needed, each one a change set of its own in the history: tell '
@@ -281,8 +282,10 @@ final class CatalogTools implements ToolProviderInterface
             $carriers = $this->carrierTarget($action, $args, $idShop);
             $target = ['carriers' => array_map(static fn (array $c): array => ['id' => $c['id'], 'name' => $c['name'], 'active' => $c['active']], $carriers)];
         }
-        $isRecorded = in_array($action, self::RECORDED_ACTIONS, true);
         $redirect = $this->redirect($args, $action, $idShop);
+        // deactivate with a redirect: activate does not put the redirects back, only change_revert does,
+        // so the call stays within what the history can undo.
+        $isRecorded = in_array($action, self::RECORDED_ACTIONS, true) || null !== $redirect;
         if (null !== $redirect) {
             $target = ['redirect' => [
                 'redirect_type' => $redirect->type,
@@ -310,8 +313,9 @@ final class CatalogTools implements ToolProviderInterface
             [$changed, $notes, $carrierState] = $this->planCarriers($idShop, $action, $matched, $carriers);
             $unchanged = count($matched) - count($changed);
             $mpns = [];
+            $skipped = [];
         } else {
-            [$changed, $unchanged, $notes, $mpns] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn, $redirect);
+            [$changed, $unchanged, $notes, $mpns, $skipped] = $this->plan($idShop, $action, $categoryId, $matched, (int) $manufacturerId, (int) $supplierId, $overwriteMpn, $redirect);
         }
         // In steps: this call changes the first products (lowest ids); the same call again changes the next ones, since the
         // products already changed are left as they are.
@@ -355,7 +359,8 @@ final class CatalogTools implements ToolProviderInterface
         $sharedWrite = $this->sharedWrite($action, (int) $categoryId, $changed);
         $refusal = self::shopRefusal($this->writer->productShops($sharedWrite), $ctx);
 
-        $result = ['action' => $action, 'category' => $category] + ($target ?? []) + ['matched' => count($matched), 'unchanged' => $unchanged, 'notes' => $notes, 'dry_run' => $dryRun];
+        $result = ['action' => $action, 'category' => $category] + ($target ?? []) + ['matched' => count($matched), 'unchanged' => $unchanged]
+            + ([] === $skipped ? [] : ['skipped' => $skipped]) + ['notes' => $notes, 'dry_run' => $dryRun];
         $isMpnCopy = 'copy_supplier_reference_to_mpn' === $action;
         $previousMpns = $isMpnCopy ? $this->writer->mpns($changed) : [];
         if ($dryRun) {
@@ -550,12 +555,14 @@ final class CatalogTools implements ToolProviderInterface
      *
      * @param list<int> $matched
      *
-     * @return array{list<int>, int, list<string>, array<int, string>} changed, unchanged, notes, and the new MPN by product
+     * @return array{list<int>, int, list<string>, array<int, string>, array<string, list<int>>} changed, unchanged (the skipped
+     *         ones included), notes, the new MPN by product, and the products left out by reason
      */
     private function plan(int $idShop, string $action, ?int $categoryId, array $matched, int $manufacturerId, int $supplierId, bool $overwriteMpn, ?ProductRedirect $redirect = null): array
     {
         $notes = [];
         $mpns = [];
+        $skipped = [];
         switch ($action) {
             case 'set_brand':
                 $changed = array_keys(array_filter($this->writer->manufacturers($matched), static fn (int $id): bool => $id !== $manufacturerId));
@@ -586,25 +593,27 @@ final class CatalogTools implements ToolProviderInterface
             default:
                 $changed = $this->writer->withStatus($idShop, $matched, 'activate' !== $action);
                 if (null !== $redirect) {
-                    [$changed, $notes] = $this->planRedirect($idShop, $matched, $changed, $redirect);
+                    [$changed, $notes, $skipped] = $this->planRedirect($idShop, $matched, $changed, $redirect);
                 }
         }
 
-        return [$changed, count($matched) - count($changed), $notes, $mpns];
+        return [$changed, count($matched) - count($changed), $notes, $mpns, $skipped];
     }
 
     /**
      * deactivate with a redirect: the enabled products, and the disabled ones whose redirect differs.
-     * The target product itself is left out; a redirect to the main category is checked on each product.
+     * The target product itself is left out, and so is, for a redirect to the main category, a product
+     * whose main category visitors cannot reach (disabled, a root or not on the shop): they would get a 404.
      *
      * @param list<int> $matched
      * @param list<int> $enabled the products of the selection still enabled on the shop
      *
-     * @return array{list<int>, list<string>}
+     * @return array{list<int>, list<string>, array<string, list<int>>} changed, notes, products left out by reason
      */
     private function planRedirect(int $idShop, array $matched, array $enabled, ProductRedirect $redirect): array
     {
         $notes = [];
+        $skipped = [];
         $current = $this->writer->redirects($idShop, $matched);
         $changed = [];
         foreach ($matched as $idProduct) {
@@ -621,17 +630,19 @@ final class CatalogTools implements ToolProviderInterface
         if ($redirect->isCategory() && 0 === $redirect->targetId) {
             $unreachable = $this->writer->withUnreachableMainCategory($idShop, $changed);
             if ([] !== $unreachable) {
+                $changed = array_values(array_diff($changed, $unreachable));
+                $skipped['main_category_unreachable'] = $unreachable;
                 $more = count($unreachable) - self::NOTE_IDS;
                 $notes[] = sprintf(
-                    '%d products have a disabled main category (or one missing from this shop): their visitors would land on an error page (ids %s). '
-                    . 'Give them another main category first, or pass redirect_target_id.',
+                    '%d products are left as they are: their main category is disabled, a root or missing from this shop, so their visitors '
+                    . 'would land on an error page (ids %s). Give them another main category first, or pass redirect_target_id.',
                     count($unreachable),
                     implode(',', array_slice($unreachable, 0, self::NOTE_IDS)) . ($more > 0 ? sprintf(' and %d more', $more) : '')
                 );
             }
         }
 
-        return [$changed, $notes];
+        return [$changed, $notes, $skipped];
     }
 
     /**
