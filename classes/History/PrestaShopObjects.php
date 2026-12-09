@@ -1020,13 +1020,13 @@ final class PrestaShopObjects implements ShopObjects
         return null === $id ? null : $reader->state($id, $idShop);
     }
 
-    public function restoreCarrier(int $idReference, array $state, int $idShop): void
+    public function restoreCarrier(int $idReference, array $state, array $keys, int $idShop): void
     {
         if (null === $this->carrierEditor) {
             $reader = new CarrierReader(\Db::getInstance());
             $this->carrierEditor = new CarrierEditor($reader, new CarrierWriter($reader));
         }
-        $this->carrierEditor->restore($idReference, $state, $idShop);
+        $this->carrierEditor->restore($idReference, $state, $keys, $idShop);
     }
 
     public function carrierRestoreCopies(int $idReference, array $changedKeys): bool
@@ -1037,7 +1037,7 @@ final class PrestaShopObjects implements ShopObjects
         return null !== $id && CarrierVersioning::copies(
             CarrierVersioning::rule($reader->psVersion(), $reader->migratedCarrierPage()),
             $changedKeys,
-            $reader->orderCount($id)
+            (int) $reader->hasOrders($id)
         );
     }
 

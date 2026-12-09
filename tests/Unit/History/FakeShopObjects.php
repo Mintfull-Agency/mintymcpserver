@@ -61,7 +61,7 @@ final class FakeShopObjects implements ShopObjects
     /** @var array<int, array<string, mixed>> settings of the version in use, by id_reference */
     public array $carriers = [];
 
-    /** @var list<array{reference: int, state: array<string, mixed>}> calls to restoreCarrier() */
+    /** @var list<array{reference: int, state: array<string, mixed>, keys: list<string>}> calls to restoreCarrier() */
     public array $restoredCarriers = [];
 
     /** Id given to the version restoreCarrier() writes (0: the same version). */
@@ -419,16 +419,16 @@ final class FakeShopObjects implements ShopObjects
         return $this->carriers[$idReference] ?? null;
     }
 
-    public function restoreCarrier(int $idReference, array $state, int $idShop): void
+    public function restoreCarrier(int $idReference, array $state, array $keys, int $idShop): void
     {
         if (!isset($this->carriers[$idReference])) {
             throw new \RuntimeException('No carrier in use.');
         }
         // As CarrierEditor: the write reports itself to the recording of the call.
         ChangeCapture::active()?->carrierWillChange($idReference);
-        $this->restoredCarriers[] = ['reference' => $idReference, 'state' => $state];
+        $this->restoredCarriers[] = ['reference' => $idReference, 'state' => $state, 'keys' => $keys];
         $current = $this->carriers[$idReference];
-        $restored = CarrierState::with($current, CarrierState::only($state, CarrierState::SETTINGS));
+        $restored = CarrierState::with($current, CarrierState::only($state, $keys));
         if ($this->nextCarrierVersion > 0) {
             $restored['id_carrier'] = $this->nextCarrierVersion;
         }

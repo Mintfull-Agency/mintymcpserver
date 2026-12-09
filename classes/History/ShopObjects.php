@@ -188,10 +188,11 @@ interface ShopObjects
      * carrier to a new id_carrier, by the rule of the PrestaShop version).
      *
      * @param array<string, mixed> $state
+     * @param list<string> $keys settings to put back (those the change touched): the others stay as they are now
      *
      * @throws \RuntimeException when no version is in use, or the settings could not be written
      */
-    public function restoreCarrier(int $idReference, array $state, int $idShop): void;
+    public function restoreCarrier(int $idReference, array $state, array $keys, int $idShop): void;
 
     /**
      * Whether putting these settings back would copy the version in use to a new id_carrier

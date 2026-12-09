@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Shipping;
 
 use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
+use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
 
 /**
@@ -12,10 +13,11 @@ use Mintfull\MintyMcpServer\Support\ObjectValidator;
  * RangeWeight / RangePrice and the Carrier helpers (zones, groups, tax rules group, delivery
  * prices), so that validation and the actionObject* hooks run.
  *
- * Every write runs in the "all shops" context, as AdminCarrierWizardController
+ * The shared settings are written in the "all shops" context, as AdminCarrierWizardController
  * (multishop_context = CONTEXT_ALL) and the PrestaShop 9 carrier commands do: the carrier row, its
- * zones and groups are shared by every shop, and the transit time, the tax rules group and the
- * grid are written for all of them.
+ * zones, groups and grid are the same for every shop. The transit time and the tax rules group are
+ * stored per shop (CarrierState::PER_SHOP) and read for one shop: they are written for the shop of
+ * the call only, so that the other shops keep theirs and the history holds every value it changes.
  */
 class CarrierWriter
 {
@@ -33,6 +35,38 @@ class CarrierWriter
 
     public function __construct(private readonly CarrierReader $reader)
     {
+    }
+
+    /**
+     * Runs the writes of one edit in a transaction: when a write fails after the carrier was
+     * copied to a new version (old row set aside, default carrier moved), everything is rolled back
+     * and the error is reported with nothing changed.
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    public function atomically(callable $call): mixed
+    {
+        $db = \Db::getInstance();
+        if (!$db->execute('START TRANSACTION')) {
+            throw new \RuntimeException('The carrier could not be saved: no transaction could be started.');
+        }
+        try {
+            $result = $call();
+        } catch (\Throwable $e) {
+            $db->execute('ROLLBACK');
+            \Carrier::resetStaticCache();
+
+            throw $e;
+        }
+        if (!$db->execute('COMMIT')) {
+            throw new \RuntimeException('The carrier could not be saved: the transaction could not be committed.');
+        }
+
+        return $result;
     }
 
     /**
@@ -89,8 +123,9 @@ class CarrierWriter
      *
      * @throws \Mintfull\MintyMcpServer\Exception\InvalidArgumentsException
      */
-    public function validate(int $idCarrier, array $target, array $changed): void
+    public function validate(int $idCarrier, int $idShop, array $target, array $changed): void
     {
+        $this->assertOnShop($idCarrier, $idShop, array_values(array_intersect($changed, CarrierState::PER_SHOP)));
         $probe = new \Carrier($idCarrier);
         if (!\Validate::isLoadedObject($probe)) {
             throw new \RuntimeException(sprintf('Carrier %d could not be loaded.', $idCarrier));
@@ -110,6 +145,9 @@ class CarrierWriter
      */
     public function write(int $idCarrier, int $idShop, array $current, array $target, array $changed): void
     {
+        $perShop = array_values(array_intersect($changed, CarrierState::PER_SHOP));
+        $this->assertOnShop($idCarrier, $idShop, $perShop);
+        $changed = array_values(array_diff($changed, CarrierState::PER_SHOP));
         AllShopsContext::run($idShop, function () use ($idCarrier, $current, $target, $changed): void {
             $carrier = new \Carrier($idCarrier);
             if (!\Validate::isLoadedObject($carrier)) {
@@ -139,14 +177,60 @@ class CarrierWriter
             if (in_array('groups', $changed, true) && !$carrier->setGroups($target['groups'])) {
                 throw new \RuntimeException(sprintf('The customer groups of carrier %d could not be saved.', $idCarrier));
             }
-            if (in_array('id_tax_rules_group', $changed, true) && !$carrier->setTaxRulesGroup((int) $target['id_tax_rules_group'])) {
-                throw new \RuntimeException(sprintf('The tax rules group of carrier %d could not be saved.', $idCarrier));
-            }
             if (in_array('ranges', $changed, true) || (in_array('billing', $changed, true) && [] !== $target['ranges'])) {
                 $this->replaceGrid($carrier, $target['billing'], $target['ranges'], $target['zones']);
             }
             \Carrier::resetStaticCache();
         });
+        if ([] !== $perShop) {
+            $this->writePerShop($idCarrier, $idShop, $target, $perShop);
+        }
+    }
+
+    /**
+     * The settings stored per shop can only be set on a shop the carrier is offered on: writing
+     * them elsewhere would add the carrier to that shop.
+     *
+     * @param list<string> $perShop
+     */
+    private function assertOnShop(int $idCarrier, int $idShop, array $perShop): void
+    {
+        if ([] !== $perShop && !in_array($idShop, $this->reader->shops($idCarrier), true)) {
+            throw new ConflictException(
+                sprintf('Carrier %d is not offered on this shop (#%d): its transit time and tax rules group are set per shop.', $idCarrier, $idShop),
+                'Call again from a shop the carrier is offered on.'
+            );
+        }
+    }
+
+    /**
+     * Writes the transit time and the tax rules group of one shop, in the context of that shop
+     * (AllShopsContext::run() has put it back): ObjectModel::update() writes the texts of
+     * $carrier->id_shop_list only, setTaxRulesGroup() the shops of the context.
+     *
+     * @param array<string, mixed> $target
+     * @param list<string> $perShop the CarrierState::PER_SHOP settings that changed
+     */
+    private function writePerShop(int $idCarrier, int $idShop, array $target, array $perShop): void
+    {
+        \Shop::setContext(\Shop::CONTEXT_SHOP, $idShop);
+        $carrier = new \Carrier($idCarrier);
+        if (!\Validate::isLoadedObject($carrier)) {
+            throw new \RuntimeException(sprintf('Carrier %d could not be loaded.', $idCarrier));
+        }
+        if (in_array('delay', $perShop, true)) {
+            $fields = $this->carrierFields($carrier, $target, ['delay']);
+            ObjectValidator::assertValid($carrier, self::ARGUMENTS, 'Fix the value and call again.', $fields);
+            $carrier->id_shop_list = [$idShop];
+            $carrier->setFieldsToUpdate($fields);
+            if (!$carrier->update()) {
+                throw new \RuntimeException(sprintf('The transit time of carrier %d could not be saved.', $idCarrier));
+            }
+        }
+        if (in_array('id_tax_rules_group', $perShop, true) && !$carrier->setTaxRulesGroup((int) $target['id_tax_rules_group'])) {
+            throw new \RuntimeException(sprintf('The tax rules group of carrier %d could not be saved.', $idCarrier));
+        }
+        \Carrier::resetStaticCache();
     }
 
     /**

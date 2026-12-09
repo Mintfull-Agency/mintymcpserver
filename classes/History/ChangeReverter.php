@@ -497,7 +497,7 @@ class ChangeReverter
             case ChangeOperation::CARRIER: // ---- Carriers ----
                 // Applied to the version in use, as an edit: CarrierEditor reports it to the
                 // recording itself, so this undo can be undone too.
-                $this->shop->restoreCarrier($record->objectId, self::carrierSide($record, 'before'), $idShop);
+                $this->shop->restoreCarrier($record->objectId, self::carrierSide($record, 'before'), self::carrierChanged($record), $idShop);
                 break;
 
             case ChangeOperation::DELETE_UNDOABLE:
@@ -530,10 +530,7 @@ class ChangeReverter
 
             return $step;
         }
-        $changed = array_values(array_filter(
-            is_array($record->payload['changed'] ?? null) ? $record->payload['changed'] : [],
-            static fn (mixed $key): bool => is_string($key) && in_array($key, CarrierState::SETTINGS, true)
-        ));
+        $changed = self::carrierChanged($record);
         foreach ($changed as $key) {
             $step['fields'][] = [
                 'field' => $key,
@@ -566,6 +563,19 @@ class ChangeReverter
         }
 
         return $step;
+    }
+
+    /**
+     * The settings the change touched: the undo previews and puts back these only.
+     *
+     * @return list<string>
+     */
+    private static function carrierChanged(ChangeRecord $record): array
+    {
+        return array_values(array_filter(
+            is_array($record->payload['changed'] ?? null) ? $record->payload['changed'] : [],
+            static fn (mixed $key): bool => is_string($key) && in_array($key, CarrierState::SETTINGS, true)
+        ));
     }
 
     /**

@@ -179,16 +179,30 @@ class CarrierReader
 
     /**
      * Orders placed with this version, as CarrierRepository::getOrdersCount() counts them (order_carrier),
-     * plus orders whose main carrier it is. Stricter than the core of PrestaShop 9 on purpose: an
-     * order written without an order_carrier row (import, module) still keeps its carrier version,
-     * the edit copies it instead of changing it in place.
+     * plus orders whose main carrier it is with no order_carrier row for it. Stricter than the core of
+     * PrestaShop 9 on purpose: an order written without an order_carrier row (import, module) still
+     * keeps its carrier version, the edit copies it instead of changing it in place. Two lookups on
+     * the id_carrier keys; carrier_get only: the edits need hasOrders().
      */
     public function orderCount(int $idCarrier): int
     {
         return (int) $this->db->getValue(
-            'SELECT COUNT(DISTINCT o.`id_order`) FROM `' . _DB_PREFIX_ . 'orders` o'
-            . ' LEFT JOIN `' . _DB_PREFIX_ . 'order_carrier` oc ON (oc.`id_order` = o.`id_order` AND oc.`id_carrier` = ' . (int) $idCarrier . ')'
-            . ' WHERE o.`id_carrier` = ' . (int) $idCarrier . ' OR oc.`id_order_carrier` IS NOT NULL',
+            'SELECT (SELECT COUNT(DISTINCT oc.`id_order`) FROM `' . _DB_PREFIX_ . 'order_carrier` oc WHERE oc.`id_carrier` = ' . (int) $idCarrier . ')'
+            . ' + (SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'orders` o WHERE o.`id_carrier` = ' . (int) $idCarrier
+            . ' AND NOT EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'order_carrier` oc2 WHERE oc2.`id_order` = o.`id_order` AND oc2.`id_carrier` = ' . (int) $idCarrier . '))',
+            false
+        );
+    }
+
+    /**
+     * Whether any order uses this version (same orders as orderCount()), for the version rule of
+     * each edit and undo preview: two EXISTS on the id_carrier keys, stopped at the first row.
+     */
+    public function hasOrders(int $idCarrier): bool
+    {
+        return (bool) $this->db->getValue(
+            'SELECT EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'order_carrier` WHERE `id_carrier` = ' . (int) $idCarrier . ')'
+            . ' OR EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'orders` WHERE `id_carrier` = ' . (int) $idCarrier . ')',
             false
         );
     }

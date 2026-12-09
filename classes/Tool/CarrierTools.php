@@ -103,7 +103,7 @@ final class CarrierTools implements ToolProviderInterface
             return [];
         }
         $idCarrier = Schema::id('Carrier id (see carriers_list). An old version is followed to the version in use.');
-        $allShops = Schema::boolean('Required (true) when the carrier is also offered on other shops: its settings are shared, the change applies there too.');
+        $allShops = Schema::boolean('Required (true) when the carrier is also offered on other shops: its settings are shared, the change applies there too (except the transit time and the tax rules group, set per shop).');
         $versioning = 'Like the back office, an edit may copy the carrier to a NEW id_carrier (PrestaShop 8: every save of the carrier form; '
             . 'PrestaShop 9: only when orders already use it). Orders keep the old id; products restricted to the carrier, cart rules and the default '
             . 'carrier follow the new one. The answer gives the id to use from now on.';
@@ -134,11 +134,11 @@ final class CarrierTools implements ToolProviderInterface
                 [
                     'id_carrier' => $idCarrier,
                     'name' => Schema::string('Name shown to customers (64 characters at most).'),
-                    'delay' => Schema::translatable('Transit time shown to customers, such as "Delivery in 2 days" (a string fills every language).'),
+                    'delay' => Schema::translatable('Transit time shown to customers, such as "Delivery in 2 days" (a string fills every language). Set for this shop only.'),
                     'tracking_url' => Schema::string('Tracking URL, @ is replaced by the tracking number ("" removes it).'),
                     'is_free' => Schema::boolean('Free shipping with this carrier (its grid and handling fees no longer apply).'),
                     'handling_fees' => Schema::boolean('Add the handling charge of the shipping preferences to the cost (makes the carrier paid).'),
-                    'id_tax_rules_group' => Schema::integer('Tax rules group applied to the shipping cost, 0 for none (see tax_rules_groups_list).', 0),
+                    'id_tax_rules_group' => Schema::integer('Tax rules group applied to the shipping cost, 0 for none (see tax_rules_groups_list). Set for this shop only.', 0),
                     'grade' => Schema::integer('Speed grade, 0 (slow) to 9 (fast).', 0, 9),
                     'max_width' => Schema::integer('Maximum package width, 0 = no limit.', 0, self::SIZE_MAX),
                     'max_height' => Schema::integer('Maximum package height, 0 = no limit.', 0, self::SIZE_MAX),

@@ -215,20 +215,22 @@ class CarrierEditor
 
     /**
      * Puts back settings recorded by the history on the version in use of the carrier (undo).
-     * Follows the version rule, as any edit.
+     * Follows the version rule, as any edit. Only $keys are put back, as the undo preview lists
+     * them: a setting changed by a later edit keeps its value.
      *
      * @param array<string, mixed> $state CarrierState to restore
+     * @param list<string> $keys settings to put back
      *
      * @return int the id of the version that holds the settings now
      */
-    public function restore(int $idReference, array $state, int $idShop): int
+    public function restore(int $idReference, array $state, array $keys, int $idShop): int
     {
         $id = $this->reader->liveVersion($idReference);
         $current = null === $id ? null : $this->reader->state($id, $idShop);
         if (null === $id || null === $current) {
             throw new \RuntimeException(sprintf('No carrier of reference %d is in use any more.', $idReference));
         }
-        $target = CarrierState::with($current, CarrierState::only($state, CarrierState::SETTINGS));
+        $target = CarrierState::with($current, CarrierState::only($state, array_values(array_intersect($keys, CarrierState::SETTINGS))));
         $result = $this->apply($idShop, $id, $current, $target, false, []);
 
         return (int) $result['id_carrier'];
@@ -245,8 +247,8 @@ class CarrierEditor
     {
         $changed = CarrierState::changedKeys($current, $target);
         $rule = CarrierVersioning::rule($this->reader->psVersion(), $this->reader->migratedCarrierPage());
-        $orders = $this->reader->orderCount($id);
-        $copies = CarrierVersioning::copies($rule, $changed, $orders);
+        $hasOrders = $this->reader->hasOrders($id);
+        $copies = CarrierVersioning::copies($rule, $changed, (int) $hasOrders);
         $result = [
             'dry_run' => $dryRun,
             'id_carrier' => $id,
@@ -269,10 +271,10 @@ class CarrierEditor
         if ($target['is_free'] && in_array('is_free', $changed, true)) {
             $notes[] = 'A free carrier ignores its grid and the handling charges; the grid is kept for when it becomes paid again.';
         }
-        $this->writer->validate($id, $target, $changed);
+        $this->writer->validate($id, $idShop, $target, $changed);
         if ($dryRun) {
             if ($copies) {
-                $notes[] = sprintf('Saving creates a new version of this carrier with a new id_carrier (orders with this version: %d); id_carrier %d stays for the orders placed with it.', $orders, $id);
+                $notes[] = sprintf('Saving creates a new version of this carrier with a new id_carrier%s; id_carrier %d stays for the orders placed with it.', $hasOrders ? ' (orders already use this version)' : '', $id);
             }
 
             return $result + ['notes' => $notes];
@@ -281,16 +283,23 @@ class CarrierEditor
         $recording = ChangeCapture::active();
         $recording?->reportsItself(self::SELF_REPORTED);
         $recording?->carrierWillChange($current['id_reference']);
-        $targetId = $id;
         if ($copies) {
             // The default carrier follows the version as a side effect: an undo must not point it back to the old one.
             $recording?->ignoresConfiguration(self::DEFAULT_CARRIER_KEY);
-            $targetId = $this->writer->copyVersion($id, $idShop);
-            $copied = (array) $this->reader->state($targetId, $idShop);
-            $this->writer->write($targetId, $idShop, $copied, $target, CarrierState::changedKeys($copied, $target));
-        } else {
-            $this->writer->write($id, $idShop, $current, $target, $changed);
         }
+        // One transaction: a write that fails after the copy leaves the old version in use.
+        $targetId = $this->writer->atomically(function () use ($copies, $id, $idShop, $current, $target, $changed): int {
+            if (!$copies) {
+                $this->writer->write($id, $idShop, $current, $target, $changed);
+
+                return $id;
+            }
+            $copy = $this->writer->copyVersion($id, $idShop);
+            $copied = (array) $this->reader->state($copy, $idShop);
+            $this->writer->write($copy, $idShop, $copied, $target, CarrierState::changedKeys($copied, $target));
+
+            return $copy;
+        });
         if (!CarrierVersioning::isListToggle($changed)) {
             $this->writer->carrierUpdated($id, $targetId);
         }

@@ -127,6 +127,22 @@ final class CarrierHistoryTest extends TestCase
         self::assertSame([7, 8], [$undo->payload['id_carrier_before'], $undo->payload['id_carrier_after']]);
     }
 
+    public function testRevert_SettingEditedByALaterChange_IsLeftAsItIs(): void
+    {
+        // The record of a rename holds the whole state before it: the grade changed since is not put back.
+        $before = self::state(['id_carrier' => 2, 'name' => 'My carrier', 'grade' => 3]);
+        $after = self::state(['id_carrier' => 2, 'name' => 'Express', 'grade' => 3]);
+        $this->shop->carriers[2] = self::state(['id_carrier' => 2, 'name' => 'Express', 'grade' => 7]);
+        $set = $this->store->add(1, [$this->carrierRecord($before, $after)], 'carrier_update');
+
+        $fields = $this->reverter->preview($set, 9)['objects'][0]['fields'];
+        $this->reverter->revert($set, 9, 5, 1);
+
+        self::assertSame(['name'], array_column($fields, 'field'));
+        self::assertSame(['name'], $this->shop->restoredCarriers[0]['keys']);
+        self::assertSame(['My carrier', 7], [$this->shop->carriers[2]['name'], $this->shop->carriers[2]['grade']]);
+    }
+
     public function testPreview_UndoThatCopiesTheCarrier_SaysSo(): void
     {
         $before = self::state(['id_carrier' => 2, 'name' => 'My carrier']);

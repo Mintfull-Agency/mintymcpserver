@@ -23,6 +23,9 @@ final class CarrierEditorTest extends OrderTestCase
     private CarrierReader&MockObject $reader;
     private CarrierWriter&MockObject $writer;
 
+    /** Whether the writes run inside CarrierWriter::atomically(). */
+    private bool $inTransaction = false;
+
     /** @var array<int, array<string, mixed>> carrier states by id_carrier */
     private array $states = [];
 
@@ -31,6 +34,14 @@ final class CarrierEditorTest extends OrderTestCase
         parent::setUp();
         $this->reader = $this->createMock(CarrierReader::class);
         $this->writer = $this->createMock(CarrierWriter::class);
+        $this->writer->method('atomically')->willReturnCallback(function (callable $call): mixed {
+            $this->inTransaction = true;
+            try {
+                return $call();
+            } finally {
+                $this->inTransaction = false;
+            }
+        });
         $this->states = [2 => self::state()];
         $this->reader->method('row')->willReturnCallback(fn (int $id): ?array => isset($this->states[$id]) || 1 === $id ? [
             'id_carrier' => $id,
@@ -81,6 +92,7 @@ final class CarrierEditorTest extends OrderTestCase
         $this->reader->method('psVersion')->willReturn($version);
         $this->reader->method('migratedCarrierPage')->willReturn($migrated);
         $this->reader->method('orderCount')->willReturn($orders);
+        $this->reader->method('hasOrders')->willReturn($orders > 0);
 
         return new CarrierEditor($this->reader, $this->writer);
     }
@@ -299,6 +311,25 @@ final class CarrierEditorTest extends OrderTestCase
         $this->editor('9.2.0', true, 0)->setRanges(self::context(), 2, null, [['from' => 0, 'to' => 1, 'price' => 1]], null, false, true);
     }
 
+    public function testUpdate_WriteFailsAfterTheCopy_CopyAndWriteShareOneTransaction(): void
+    {
+        $this->writer->expects(self::once())->method('copyVersion')->willReturnCallback(function (): int {
+            self::assertTrue($this->inTransaction);
+            $this->states[7] = self::state(['id_carrier' => 7]);
+
+            return 7;
+        });
+        $this->writer->expects(self::once())->method('write')->willReturnCallback(function (): void {
+            self::assertTrue($this->inTransaction);
+
+            throw new \RuntimeException('Range 2 could not be saved.');
+        });
+        $this->writer->expects(self::never())->method('carrierUpdated');
+        $this->expectExceptionMessage('Range 2 could not be saved.');
+
+        $this->editor('8.1.7', false, 0)->update(self::context(), 2, ['name' => 'Express'], false, false);
+    }
+
     public function testRestore_RecordedSettings_AreAppliedToTheVersionInUse(): void
     {
         $this->states[2] = self::state(['name' => 'Express', 'grade' => 5]);
@@ -307,9 +338,23 @@ final class CarrierEditorTest extends OrderTestCase
             $this->states[2] = $target;
         });
 
-        $id = $this->editor('9.2.0', true, 0)->restore(2, self::state(), 1);
+        $id = $this->editor('9.2.0', true, 0)->restore(2, self::state(), ['name', 'grade'], 1);
 
         self::assertSame(2, $id);
         self::assertSame('My carrier', $this->states[2]['name']);
+    }
+
+    public function testRestore_LaterEditOfAnotherSetting_KeepsIt(): void
+    {
+        // Renamed, then graded 3 -> 7 by a later edit: undoing the rename leaves the grade at 7.
+        $this->states[2] = self::state(['name' => 'Express', 'grade' => 7]);
+        $this->writer->expects(self::once())->method('write')->with(2, 1)->willReturnCallback(function (int $id, int $shop, array $current, array $target, array $changed): void {
+            self::assertSame(['name'], $changed);
+            $this->states[2] = $target;
+        });
+
+        $this->editor('9.2.0', true, 0)->restore(2, self::state(['grade' => 3]), ['name'], 1);
+
+        self::assertSame(['My carrier', 7], [$this->states[2]['name'], $this->states[2]['grade']]);
     }
 }
