@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tool;
 
+use Mintfull\MintyMcpServer\Catalog\OutOfStock;
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\TagList;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
@@ -26,10 +28,17 @@ final class ProductTools implements ToolProviderInterface
     private const SCALAR_FIELDS = [
         'reference' => ['reference', 'string'],
         'ean13' => ['ean13', 'string'],
+        'isbn' => ['isbn', 'string'],
         'mpn' => ['mpn', 'string'],
         'upc' => ['upc', 'string'],
         'price_tax_excl' => ['price', 'price'],
         'wholesale_price' => ['wholesale_price', 'price'],
+        'ecotax_tax_excl' => ['ecotax', 'price'],
+        'unit_price_tax_excl' => ['unit_price', 'price'],
+        'unity' => ['unity', 'string'],
+        'on_sale' => ['on_sale', 'bool'],
+        'low_stock_alert' => ['low_stock_alert', 'bool'],
+        'available_date' => ['available_date', 'date'],
         'weight' => ['weight', 'dimension'],
         'width' => ['width', 'dimension'],
         'height' => ['height', 'dimension'],
@@ -48,7 +57,7 @@ final class ProductTools implements ToolProviderInterface
      * Upc::MAX_LENGTH, Ean13::MAX_LENGTH), used when Product::$definition does not give the size of the field.
      * The limit of the running shop wins: PrestaShop 9 accepts a 14-digit GTIN in ean13 (Gtin::MAX_LENGTH).
      */
-    private const STRING_MAX_LENGTHS = ['reference' => 64, 'ean13' => 13, 'mpn' => 40, 'upc' => 12];
+    private const STRING_MAX_LENGTHS = ['reference' => 64, 'ean13' => 13, 'isbn' => 32, 'mpn' => 40, 'upc' => 12, 'unity' => 255];
 
     /**
      * Multilingual arguments => [Product property, max length (0 = unlimited)].
@@ -62,7 +71,12 @@ final class ProductTools implements ToolProviderInterface
         'meta_title' => ['meta_title', 128],
         'meta_description' => ['meta_description', 512],
         'link_rewrite' => ['link_rewrite', 128],
+        'available_now' => ['available_now', 255],
+        'available_later' => ['available_later', 255],
     ];
+
+    /** Value PrestaShop stores for "no available date" (DateTimeUtil::NULL_DATE). */
+    private const NULL_DATE = '0000-00-00';
 
     /** Multilingual arguments holding HTML, saved by the ObjectModel (purifier and isCleanHtml only). */
     private const HTML_FIELDS = ['description_short', 'description'];
@@ -119,7 +133,9 @@ final class ProductTools implements ToolProviderInterface
                 'product_get',
                 'Get a product',
                 'Returns every detail of a product: type (standard, virtual, combinations, pack), prices (tax excluded and included '
-                . 'for the shop default country), stock, categories, accessories (related products), the carriers ticked on this shop '
+                . 'for the shop default country: price_tax_incl = price_tax_excl * (1 + tax_rate_applied / 100) + ecotax_tax_incl, where '
+                . 'tax_rate_applied is 0 when taxes are disabled on the shop and ecotax_tax_incl 0 when the ecotax is disabled; tax_rate is '
+                . 'the rate of the tax rules group whatever those settings), stock, categories, accessories (related products), the carriers ticked on this shop '
                 . '(all_carriers true: none is ticked, so every carrier is accepted; a ticked carrier with active false is offered nowhere; '
                 . 'change them with catalog_update_products), texts and tags in every language, '
                 . 'images, combinations (with their MPN, 100 at most) and public URL, and the suppliers of this shop with the reference each '
@@ -183,7 +199,7 @@ final class ProductTools implements ToolProviderInterface
                 'Creates a product without combinations (add them afterwards with combinations_generate): standard, or virtual (a service or download, without shipping) with product_type. '
                 . 'The product is created DISABLED unless active is true. '
                 . 'A plain string for a text field fills every language; use an object such as {"fr": "...", "en": "..."} for translations. '
-                . 'Prices are tax excluded. Without id_tax_rules_group, the most used tax rules group is applied (see tax_rules_groups_list). '
+                . 'Prices are tax excluded, or give price_tax_incl instead. Without id_tax_rules_group, the most used tax rules group is applied (see tax_rules_groups_list). '
                 . 'Descriptions accept HTML. As in the PrestaShop back office, setting anything else than the name and URL '
                 . '(status, prices, stock, categories, texts...) also requires products.update; without it the product is created disabled with a name only.',
                 $this->productProperties(true),
@@ -207,7 +223,10 @@ final class ProductTools implements ToolProviderInterface
                 . 'use an object such as {"en": "..."} to change other languages. category_ids and accessory_ids REPLACE the whole list; '
                 . 'tags REPLACES the tags of the languages passed ("" or {"fr": []} removes them). product_type switches between standard and virtual. '
                 . 'quantity sets the stock of a product without combinations, with a stock movement as stock_set_quantity does '
-                . '(a stock shared with other shops needs all_shops). Changing the name does not change the URL unless link_rewrite is passed.',
+                . '(a stock shared with other shops needs all_shops, so does out_of_stock). Changing the name does not change the URL unless link_rewrite is passed. '
+                . 'price_tax_incl is converted with the tax rate of the product (shop default country) and its ecotax, as the back office does; '
+                . 'the result gives both prices in price_conversion. redirect_type says what visitors of the product page get while the product '
+                . 'is disabled (an enabled product with visibility "none" still answers normally); disabling without it tells you the shop default.',
                 ['id_product' => Schema::id('Product id.')] + $this->productProperties(false),
                 ['id_product'],
                 Capability::PRODUCTS_UPDATE,
@@ -262,6 +281,37 @@ final class ProductTools implements ToolProviderInterface
             'mpn' => Schema::string('Manufacturer part number (40 characters maximum).'),
             'upc' => Schema::string('UPC barcode (12 digits maximum).'),
             'price_tax_excl' => Schema::number('Retail price, tax excluded.', 0),
+            'price_tax_incl' => Schema::number(
+                'Retail price, tax included (instead of price_tax_excl): the tax excluded price is computed with the tax rules group of the '
+                . 'product (or id_tax_rules_group when passed too) for the shop default country, the ecotax included as in the back office.',
+                0
+            ),
+            'ecotax_tax_excl' => Schema::number('Ecotax, tax excluded (applied only when the ecotax is enabled in the tax settings; not on virtual products).', 0),
+            'unit_price_tax_excl' => Schema::number('Price per unit, tax excluded, shown next to the price (e.g. 12.50 for "per kg"); 0 removes it.', 0),
+            'unity' => Schema::string('Unit of unit_price_tax_excl, e.g. "per kg" or "per litre" (255 characters maximum).'),
+            'on_sale' => Schema::boolean('Shows the "On sale!" flag on the product (it does not change the price).'),
+            'out_of_stock' => Schema::enum(
+                array_keys(OutOfStock::VALUES),
+                'When the stock is 0: deny orders, allow orders (backorders), or follow the shop default (Product settings). '
+                . 'Applies to the product and all its combinations. Shared stock needs all_shops.'
+            ),
+            'available_date' => Schema::string('Date the product is available again when out of stock (YYYY-MM-DD); "" removes it.'),
+            'available_now' => Schema::translatable('Label shown when the product is in stock, e.g. "Ships in 24 h" (255 characters maximum, "" for the shop default).'),
+            'available_later' => Schema::translatable('Label shown when it is out of stock but orders are allowed (255 characters maximum, "" for the shop default).'),
+            'low_stock_threshold' => [
+                'description' => 'Quantity at or under which the stock is low (back office alert and, with low_stock_alert, the e-mail); null removes it.',
+                'anyOf' => [['type' => 'integer', 'minimum' => 0], ['type' => 'null']],
+            ],
+            'low_stock_alert' => Schema::boolean('Send the low stock e-mail to the merchant when the quantity reaches low_stock_threshold.'),
+            'isbn' => Schema::string('ISBN of a book (32 characters maximum).'),
+            'redirect_type' => Schema::enum(
+                ProductRedirect::TYPES,
+                'What visitors of the product page get while the product is disabled: default (the shop setting), 404 or 410 (error page), '
+                . '200-displayed, 404-displayed or 410-displayed (the page stays, marked unavailable, with that status), '
+                . '301-product or 302-product (to redirect_target_id), 301-category or 302-category (to redirect_target_id, or the main category '
+                . 'of the product when omitted). 301 is permanent: search engines move the ranking to the target.'
+            ),
+            'redirect_target_id' => Schema::id('Target of a 301/302 redirect_type: an enabled product of this shop (not this one) or an enabled category.'),
             'wholesale_price' => Schema::number('Cost price, tax excluded.', 0),
             'id_tax_rules_group' => Schema::integer('Tax rules group id (0 = no tax).', 0),
             'quantity' => Schema::integer('Available stock (products without combinations only), saved with a stock movement.'),
@@ -327,8 +377,15 @@ final class ProductTools implements ToolProviderInterface
 
     private function changes(Args $args, AuthContext $ctx, bool $creation): ProductChanges
     {
-        if ($creation && $ctx->can(Capability::PRODUCTS_UPDATE)) {
-            $args->float('price_tax_excl') ?? throw new InvalidArgumentsException('Argument "price_tax_excl" is required.');
+        if ($creation && $ctx->can(Capability::PRODUCTS_UPDATE) && !$args->has('price_tax_excl') && !$args->has('price_tax_incl')) {
+            throw new InvalidArgumentsException('Argument "price_tax_excl" (or "price_tax_incl") is required.');
+        }
+        if ($args->has('price_tax_excl') && $args->has('price_tax_incl')) {
+            throw new InvalidArgumentsException(
+                'Pass price_tax_excl or price_tax_incl, not both.',
+                'Give the price the user stated: tax excluded, or tax included (converted with the product tax rate). Nothing was changed.',
+                ['price_tax_incl' => 'conflicts with price_tax_excl']
+            );
         }
 
         $scalar = [];
@@ -344,7 +401,12 @@ final class ProductTools implements ToolProviderInterface
                 'positive_int' => (int) $args->int($argument, null, 1, 1000000),
                 'visibility' => (string) $args->enum($argument, ['both', 'catalog', 'search', 'none']),
                 'condition' => (string) $args->enum($argument, ['new', 'used', 'refurbished']),
+                'date' => '' === trim((string) $args->string($argument)) ? self::NULL_DATE : (string) $args->date($argument),
             };
+        }
+        if (array_key_exists('low_stock_threshold', $args->all())) {
+            // null is a value here: it removes the threshold (the column allows NULL).
+            $scalar['low_stock_threshold'] = $args->int('low_stock_threshold', null, 0, 1000000);
         }
 
         $idTaxRulesGroup = $args->int('id_tax_rules_group', null, 0);
@@ -377,6 +439,8 @@ final class ProductTools implements ToolProviderInterface
             $lang['link_rewrite'] = array_map(static fn (string $slug): string => \Tools::str2url($slug), $lang['link_rewrite']);
         }
 
+        $outOfStock = $args->enum('out_of_stock', array_keys(OutOfStock::VALUES));
+
         return new ProductChanges(
             $scalar,
             $lang,
@@ -387,8 +451,30 @@ final class ProductTools implements ToolProviderInterface
             $args->int('quantity', null, -1000000, 1000000),
             $args->enum('product_type', ProductTypeSwitch::TYPES),
             $args->intList('accessory_ids', self::MAX_ACCESSORIES),
-            $args->has('tags') ? $this->tags($args->raw('tags'), $ctx, $defaultIdLang, $creation) : null
+            $args->has('tags') ? $this->tags($args->raw('tags'), $ctx, $defaultIdLang, $creation) : null,
+            $args->float('price_tax_incl', null, 0, 1e9),
+            null === $outOfStock ? null : OutOfStock::VALUES[$outOfStock],
+            $this->redirect($args)
         );
+    }
+
+    private function redirect(Args $args): ?ProductRedirect
+    {
+        $type = $args->enum('redirect_type', ProductRedirect::TYPES);
+        $target = $args->int('redirect_target_id', null, 1);
+        if (null === $type) {
+            if (null !== $target) {
+                throw new InvalidArgumentsException(
+                    'redirect_target_id needs redirect_type.',
+                    'Pass redirect_type too, e.g. "301-product" or "301-category". Nothing was changed.',
+                    ['redirect_type' => 'required with redirect_target_id']
+                );
+            }
+
+            return null;
+        }
+
+        return ProductRedirect::fromArguments($type, $target);
     }
 
     /**

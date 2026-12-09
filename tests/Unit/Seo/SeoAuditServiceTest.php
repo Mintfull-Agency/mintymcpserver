@@ -54,6 +54,48 @@ final class SeoAuditServiceTest extends TestCase
         self::assertSame([['check' => 'meta_description_missing', 'value' => '']], $result['entries'][0]['issues']);
     }
 
+    public function testAuditProducts_DisabledProducts_FlagsThoseAnsweringAnErrorOncePerProduct(): void
+    {
+        $this->repository->method('productDuplicates')->willReturn([]);
+        $text = str_repeat('mot ', 200);
+        $this->repository->method('productSeoBatch')->willReturn([
+            self::product(1, 'One', str_repeat('a', 100), $text, 'default'),
+            self::product(2, 'Two', str_repeat('a', 100), $text, '410'),
+            self::product(3, 'Three', str_repeat('a', 100), $text, '301-category'),
+            self::product(4, 'Four', str_repeat('a', 100), $text, '200-displayed'),
+            self::product(5, 'Five', str_repeat('a', 100), $text, '404-displayed'),
+        ]);
+
+        $result = (new SeoAuditService($this->repository))->auditProducts(1, [1 => 'fr', 2 => 'en'], false, ['disabled_without_redirect'], 20, 0, '404');
+
+        // Judged on the first language only: the redirect is the same in every language.
+        self::assertSame(['disabled_without_redirect' => 3], $result['counts']);
+        self::assertSame([1, 2, 5], array_column($result['entries'], 'id_product'));
+        self::assertSame(['fr', 'fr', 'fr'], array_column($result['entries'], 'language'));
+        self::assertSame('404 (shop default)', $result['entries'][0]['issues'][0]['value']);
+        self::assertSame('410', $result['entries'][1]['issues'][0]['value']);
+    }
+
+    public function testAuditProducts_ShopDefaultRedirectsToTheCategory_DefaultProductsAreFine(): void
+    {
+        $this->repository->method('productDuplicates')->willReturn([]);
+        $this->repository->method('productSeoBatch')->willReturn([self::product(1, 'One', str_repeat('a', 100), '<p>x</p>', 'default')]);
+
+        $result = (new SeoAuditService($this->repository))->auditProducts(1, [1 => 'fr'], false, ['disabled_without_redirect'], 20, 0, '301-category');
+
+        self::assertSame(0, $result['total']);
+    }
+
+    public function testAuditProducts_EnabledProducts_AreNeverFlaggedForTheirRedirect(): void
+    {
+        $this->repository->method('productDuplicates')->willReturn([]);
+        $this->repository->method('productSeoBatch')->willReturn([self::product(1, 'One', str_repeat('a', 100), '<p>x</p>', '404')]);
+
+        $result = (new SeoAuditService($this->repository))->auditProducts(1, [1 => 'fr'], true, ['disabled_without_redirect'], 20, 0, '404');
+
+        self::assertSame(0, $result['total']);
+    }
+
     public function testAuditCategories_DisplayedWithoutProducts_IsEmpty(): void
     {
         $this->repository->method('categorySeoRows')->willReturn([
@@ -117,11 +159,11 @@ final class SeoAuditServiceTest extends TestCase
     }
 
     /**
-     * @return array{id: int, name: string, meta_title: string, meta_description: string, link_rewrite: string, description: string}
+     * @return array{id: int, name: string, meta_title: string, meta_description: string, link_rewrite: string, description: string, redirect_type: string}
      */
-    private static function product(int $id, string $title, string $description, string $text = '<p>Few words</p>'): array
+    private static function product(int $id, string $title, string $description, string $text = '<p>Few words</p>', string $redirect = 'default'): array
     {
-        return ['id' => $id, 'name' => 'P' . $id, 'meta_title' => $title, 'meta_description' => $description, 'link_rewrite' => 'p-' . $id, 'description' => '' === $title ? '' : $text];
+        return ['id' => $id, 'name' => 'P' . $id, 'meta_title' => $title, 'meta_description' => $description, 'link_rewrite' => 'p-' . $id, 'description' => '' === $title ? '' : $text, 'redirect_type' => $redirect];
     }
 
     /**

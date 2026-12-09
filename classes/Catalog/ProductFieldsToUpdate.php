@@ -23,6 +23,12 @@ final class ProductFieldsToUpdate
         if (null !== $changes->idCategoryDefault) {
             $fields['id_category_default'] = true;
         }
+        if (null !== $changes->priceTaxIncl) {
+            $fields['price'] = true;
+        }
+        if (null !== $changes->redirect) {
+            $fields += ['redirect_type' => true, 'id_type_redirected' => true];
+        }
         if (null !== $changes->productType) {
             $fields += ['product_type' => true, 'is_virtual' => true, 'cache_is_pack' => true];
             if ($ecotaxFolded) {

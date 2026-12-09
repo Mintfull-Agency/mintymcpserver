@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit\Catalog;
 
 use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +40,24 @@ final class ProductFieldsToUpdateTest extends TestCase
             ['product_type' => true, 'is_virtual' => true, 'cache_is_pack' => true, 'price' => true, 'ecotax' => true, 'date_upd' => true],
             ProductFieldsToUpdate::of($changes, true)
         );
+    }
+
+    public function testOf_PriceTaxIncludedAndRedirect_WriteThePriceAndBothRedirectColumns(): void
+    {
+        $changes = new ProductChanges(['active' => false], [], null, null, null, null, null, priceTaxIncl: 24.0, redirect: ProductRedirect::fromArguments('301-category', null));
+
+        self::assertSame(
+            ['active' => true, 'price' => true, 'redirect_type' => true, 'id_type_redirected' => true, 'date_upd' => true],
+            ProductFieldsToUpdate::of($changes, false)
+        );
+    }
+
+    public function testOf_OutOfStockOnly_WritesNoProductColumnButTheUpdateDate(): void
+    {
+        // The behaviour lives on the stock line, written apart.
+        $changes = new ProductChanges([], [], null, null, null, null, null, outOfStock: 1);
+
+        self::assertSame(['date_upd' => true], ProductFieldsToUpdate::of($changes, false));
     }
 
     public function testOf_QuantityOrCategoriesOnly_StillBumpsTheUpdateDate(): void

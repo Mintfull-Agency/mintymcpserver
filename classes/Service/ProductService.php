@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Service;
 
+use Mintfull\MintyMcpServer\Catalog\OutOfStock;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierPlan;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
+use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
+use Mintfull\MintyMcpServer\Catalog\TaxIncludedPrice;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
@@ -96,12 +99,18 @@ class ProductService
                 'link_rewrite' => (string) ($product->link_rewrite[$id] ?? ''),
                 'meta_title' => (string) ($product->meta_title[$id] ?? ''),
                 'meta_description' => (string) ($product->meta_description[$id] ?? ''),
+                'available_now' => (string) ($product->available_now[$id] ?? ''),
+                'available_later' => (string) ($product->available_later[$id] ?? ''),
                 // In PrestaShop's order, which is the one themes read (e.g. a badge from the first tag).
                 'tags' => array_values(array_map('strval', $tags[$id] ?? [])),
             ];
         }
 
         $taxRate = $this->taxRates->rateForGroup((int) $product->id_tax_rules_group, $idShop);
+        $pricing = $this->pricing($product, (int) $product->id_tax_rules_group, (float) $product->ecotax, $idShop);
+        $redirectType = (string) $product->redirect_type;
+        $redirectTarget = (int) $product->id_type_redirected;
+        $availableDate = (string) $product->available_date;
         $linkRewrite = (string) ($product->link_rewrite[$idLang] ?? '');
 
         $images = [];
@@ -147,6 +156,7 @@ class ProductService
             'ean13' => (string) $product->ean13,
             'mpn' => (string) $product->mpn,
             'upc' => (string) $product->upc,
+            'isbn' => (string) $product->isbn,
             'product_type' => $product->getProductType(),
             'is_virtual' => (bool) $product->is_virtual,
             'active' => (bool) $product->active,
@@ -156,11 +166,25 @@ class ProductService
             'show_price' => (bool) $product->show_price,
             'online_only' => (bool) $product->online_only,
             'price_tax_excl' => Money::round($product->price),
+            // The rate of the tax rules group, as before; the two fields below are what price_tax_incl is made of:
+            // price_tax_excl * (1 + tax_rate_applied / 100) + ecotax_tax_incl.
             'tax_rate' => $taxRate,
-            'price_tax_incl' => Money::round((float) $product->price * (1 + $taxRate / 100)),
+            'tax_rate_applied' => $pricing['tax_rate'],
+            'ecotax_tax_incl' => Money::round($pricing['ecotax_tax_incl']),
+            // As the back office shows it: the ecotax included when it is enabled, no tax when taxes are disabled.
+            'price_tax_incl' => Money::round(TaxIncludedPrice::taxIncluded((float) $product->price, $pricing['tax_rate'], $pricing['ecotax_tax_incl'])),
+            'ecotax_tax_excl' => Money::round($product->ecotax),
+            'ecotax_enabled' => $pricing['ecotax_enabled'],
+            'on_sale' => (bool) $product->on_sale,
+            'unit_price_tax_excl' => Money::round($product->unit_price),
+            'unity' => (string) $product->unity,
             'wholesale_price' => Money::round($product->wholesale_price),
             'id_tax_rules_group' => (int) $product->id_tax_rules_group,
             'quantity' => (int) \StockAvailable::getQuantityAvailableByProduct($idProduct, 0, $idShop),
+            'out_of_stock' => OutOfStock::name((int) \StockAvailable::outOfStock($idProduct, $idShop)),
+            'available_date' => self::isNullDate($availableDate) ? '' : $availableDate,
+            'low_stock_threshold' => null === $product->low_stock_threshold || '' === $product->low_stock_threshold ? null : (int) $product->low_stock_threshold,
+            'low_stock_alert' => (bool) $product->low_stock_alert,
             'minimal_quantity' => (int) $product->minimal_quantity,
             'weight' => (float) $product->weight,
             'width' => (float) $product->width,
@@ -182,6 +206,9 @@ class ProductService
             'has_combinations' => $hasCombinations,
             'combinations' => $combinations,
             'url' => $context->link->getProductLink($product, null, null, null, $idLang, $idShop),
+            'redirect_type' => '' === $redirectType ? ProductRedirect::DEFAULT : $redirectType,
+            'redirect_target_id' => ProductRedirect::hasTarget($redirectType) ? $redirectTarget : null,
+            'when_disabled' => ProductRedirect::describe($redirectType, $redirectTarget, $this->shopRedirectDefault($idShop)),
             'date_add' => (string) $product->date_add,
             'date_upd' => (string) $product->date_upd,
         ];
@@ -192,7 +219,7 @@ class ProductService
      */
     public function create(ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops = false): array
     {
-        if (null !== $changes->quantity) {
+        if (null !== $changes->quantity || null !== $changes->outOfStock) {
             // Checked before anything is created: a refused stock must not leave a product behind.
             $this->assertSharedStockAllowed($idShop, $allShops, $employee);
         }
@@ -210,7 +237,7 @@ class ProductService
         $product->id_tax_rules_group = (int) \Product::getIdTaxRulesGroupMostUsed();
         $product->price = 0.0;
 
-        $this->apply($product, $changes, $idShop, true);
+        $conversion = $this->apply($product, $changes, $idShop, true);
 
         // Every active language needs a name and a friendly URL.
         $product->name = $this->fillMissingLanguages($product->name, $idShop, $defaultIdLang);
@@ -232,6 +259,10 @@ class ProductService
         $categories[] = (int) $product->id_category_default;
         $product->addToCategories(array_values(array_unique($categories)));
 
+        if (null !== $changes->outOfStock) {
+            // A new product: the line Product::add() created, nothing for the history to put back.
+            \StockAvailable::setProductOutOfStock((int) $product->id, $changes->outOfStock, $idShop);
+        }
         $stock = null === $changes->quantity
             ? null
             : $this->setQuantity((int) $product->id, $changes->quantity, $allShops, $employee, $idShop, $idLang);
@@ -240,7 +271,7 @@ class ProductService
 
         \Search::indexation(false, (int) $product->id);
 
-        return $this->get((int) $product->id, $idShop, $idLang) + (null === $stock ? [] : ['stock_change' => $stock]);
+        return $this->answer($this->get((int) $product->id, $idShop, $idLang), $changes, $conversion, $stock, $idShop);
     }
 
     /**
@@ -255,7 +286,7 @@ class ProductService
         $product = $this->load($idProduct, $idShop);
         $this->assertManageable($idProduct, $employee);
         $ecotaxBefore = (float) $product->ecotax;
-        $this->apply($product, $changes, $idShop, false);
+        $conversion = $this->apply($product, $changes, $idShop, false);
         $fields = ProductFieldsToUpdate::of($changes, $ecotaxBefore !== (float) $product->ecotax);
         $this->validate($product, $fields);
 
@@ -272,6 +303,10 @@ class ProductService
             if (true === ($preview['all_shops_required'] ?? false)) {
                 $this->assertSharedStockAllowed($idShop, $allShops, $employee);
             }
+        }
+        if (null !== $changes->outOfStock) {
+            // The behaviour lives on the stock line: shared by the shops of a group that shares its stock.
+            $this->assertSharedStockAllowed($idShop, $allShops, $employee);
         }
 
         // A partial update on this shop only, as the core's product repository does: a full update
@@ -295,6 +330,9 @@ class ProductService
             $product->addToCategories([(int) $product->id_category_default]);
         }
 
+        if (null !== $changes->outOfStock) {
+            $this->setOutOfStock($idProduct, $changes->outOfStock, $idShop);
+        }
         $stock = null === $changes->quantity
             ? null
             : $this->setQuantity($idProduct, $changes->quantity, $allShops, $employee, $idShop, $idLang);
@@ -303,7 +341,7 @@ class ProductService
 
         \Search::indexation(false, $idProduct);
 
-        return $this->get($idProduct, $idShop, $idLang) + (null === $stock ? [] : ['stock_change' => $stock]);
+        return $this->answer($this->get($idProduct, $idShop, $idLang), $changes, $conversion, $stock, $idShop);
     }
 
     /**
@@ -408,7 +446,10 @@ class ProductService
         return $product;
     }
 
-    private function apply(\Product $product, ProductChanges $changes, int $idShop, bool $isCreation): void
+    /**
+     * @return array<string, mixed>|null how price_tax_incl was converted, null when it was not passed
+     */
+    private function apply(\Product $product, ProductChanges $changes, int $idShop, bool $isCreation): ?array
     {
         if (null !== $changes->idTaxRulesGroup && 0 !== $changes->idTaxRulesGroup
             && !$this->catalog->taxRulesGroupExists($changes->idTaxRulesGroup, $idShop)
@@ -446,6 +487,14 @@ class ProductService
             }
         }
 
+        if (null !== $changes->redirect) {
+            $redirect = $changes->redirect;
+            $redirect->assertTarget(
+                $isCreation ? 0 : (int) $product->id,
+                0 === $redirect->targetId ? null : $this->catalog->redirectTarget($redirect->isProduct(), $redirect->targetId, $idShop)
+            );
+        }
+
         // Before the scalar fields: an explicit price wins over the ecotax folded by a switch to virtual.
         if (null !== $changes->productType) {
             $this->typeSwitch->apply($product, $changes->productType, $idShop, $isCreation);
@@ -467,6 +516,162 @@ class ProductService
             }
             $product->{$property} = $current;
         }
+
+        if (isset($changes->scalarFields['ecotax']) && (float) $changes->scalarFields['ecotax'] > 0 && $product->is_virtual) {
+            throw new InvalidArgumentsException(
+                'A virtual product cannot have an ecotax: PrestaShop folds it into the price.',
+                'Leave ecotax_tax_excl out (or 0) for a virtual product. Nothing was changed.',
+                ['ecotax_tax_excl' => 'virtual product']
+            );
+        }
+        if (null !== $changes->redirect) {
+            // After id_category_default: the main category given in the same call is the one visitors reach.
+            $idMainCategory = (int) $product->id_category_default;
+            if ($changes->redirect->goesToMainCategory()) {
+                $changes->redirect->assertMainCategory($idMainCategory, $this->catalog->redirectTarget(false, $idMainCategory, $idShop));
+            }
+            $product->redirect_type = $changes->redirect->type;
+            $product->id_type_redirected = $changes->redirect->targetId;
+        }
+        if (null === $changes->priceTaxIncl) {
+            return null;
+        }
+
+        // Last: the tax rules group and the ecotax passed in the same call are the ones that count.
+        $pricing = $this->pricing($product, (int) $product->id_tax_rules_group, (float) $product->ecotax, $idShop);
+        $product->price = TaxIncludedPrice::taxExcluded($changes->priceTaxIncl, $pricing['tax_rate'], $pricing['ecotax_tax_incl']);
+
+        return [
+            'price_tax_incl_given' => $changes->priceTaxIncl,
+            'tax_rate' => $pricing['tax_rate'],
+            'ecotax_tax_incl' => Money::round($pricing['ecotax_tax_incl']),
+            'price_tax_excl_saved' => (float) $product->price,
+            'price_tax_incl' => Money::round(TaxIncludedPrice::taxIncluded((float) $product->price, $pricing['tax_rate'], $pricing['ecotax_tax_incl'])),
+            'rates_for_country' => $pricing['country'],
+        ];
+    }
+
+    /**
+     * The rates the back office uses to show a price tax included: the product's tax rules group
+     * for the shop default country (none when taxes are disabled), plus the ecotax with the rate of
+     * its own group when the ecotax is enabled.
+     *
+     * @return array{tax_rate: float, ecotax_tax_incl: float, ecotax_enabled: bool, country: string}
+     */
+    private function pricing(\Product $product, int $idTaxRulesGroup, float $ecotax, int $idShop): array
+    {
+        $taxEnabled = (bool) \Configuration::get('PS_TAX', null, null, $idShop);
+        $ecotaxEnabled = (bool) \Configuration::get('PS_USE_ECOTAX', null, null, $idShop);
+        $taxRate = $taxEnabled ? $this->taxRates->rateForGroup($idTaxRulesGroup, $idShop) : 0.0;
+        $ecotaxRate = $taxEnabled ? $this->taxRates->rateForGroup((int) \Configuration::get('PS_ECOTAX_TAX_RULES_GROUP_ID', null, null, $idShop), $idShop) : 0.0;
+
+        return [
+            'tax_rate' => $taxRate,
+            'ecotax_tax_incl' => $ecotaxEnabled && !$product->is_virtual ? TaxIncludedPrice::ecotaxTaxIncluded($ecotax, $ecotaxRate) : 0.0,
+            'ecotax_enabled' => $ecotaxEnabled,
+            'country' => (string) \Country::getIsoById((int) \Configuration::get('PS_COUNTRY_DEFAULT', null, null, $idShop)),
+        ];
+    }
+
+    /**
+     * The product as product_get shows it, with what the call needs to tell on top: the price
+     * conversion, the stock change, and notes on the ecotax and on the page of a disabled product.
+     *
+     * @param array<string, mixed> $product product_get
+     * @param array<string, mixed>|null $conversion
+     * @param array<string, mixed>|null $stock
+     *
+     * @return array<string, mixed>
+     */
+    private function answer(array $product, ProductChanges $changes, ?array $conversion, ?array $stock, int $idShop): array
+    {
+        $notes = [];
+        if (isset($changes->scalarFields['ecotax']) && !$product['ecotax_enabled']) {
+            $notes[] = 'The ecotax is saved but not applied: it is disabled on this shop (International > Taxes, "Use ecotax").';
+        }
+        if (null !== $conversion && abs((float) $conversion['price_tax_incl'] - (float) $conversion['price_tax_incl_given']) >= 0.005) {
+            $notes[] = sprintf(
+                'The price tax included comes out at %s, not %s, once rounded to the cents: tell the user.',
+                number_format((float) $conversion['price_tax_incl'], 2, '.', ''),
+                number_format((float) $conversion['price_tax_incl_given'], 2, '.', '')
+            );
+        }
+        $disabledNow = false === ($changes->scalarFields['active'] ?? null);
+        if ($disabledNow || null !== $changes->redirect) {
+            if (!$product['active']) {
+                $notes[] = 'While the product is disabled, visitors of its page get: ' . $product['when_disabled'] . '.';
+                if ($disabledNow && null === $changes->redirect
+                    && in_array(ProductRedirect::effective((string) $product['redirect_type'], $this->shopRedirectDefault($idShop)), ProductRedirect::ERROR_TYPES, true)
+                ) {
+                    $notes[] = 'Its URL now answers an error: to keep what it earned in search engines, offer the user redirect_type 301-category '
+                        . '(its main category) or 301-product (a replacement product).';
+                }
+            } else {
+                $notes[] = 'The product is enabled: redirect_type only applies once it is disabled.';
+                if ('none' === $product['visibility']) {
+                    // The front office only redirects a disabled product (or one missing from the shop):
+                    // visibility "none" hides it from listings and search, its page still answers.
+                    $notes[] = 'Its visibility is "none": it is hidden from listings and search, but its page still answers normally and '
+                        . 'no redirect happens. To send visitors elsewhere, disable it (active false).';
+                }
+            }
+        }
+        $note = $this->mainCategoryRedirectNote($product, $changes, $idShop);
+        if (null !== $note) {
+            $notes[] = $note;
+        }
+
+        return $product
+            + (null === $conversion ? [] : ['price_conversion' => $conversion])
+            + (null === $stock ? [] : ['stock_change' => $stock])
+            + ([] === $notes ? [] : ['notes' => $notes]);
+    }
+
+
+    /**
+     * A product that already redirects to its main category (its own redirect, or the shop's for
+     * "default") and whose main category changes in a call without redirect_type: apply() only checks
+     * the main category when a redirect is given, so tell when the new one cannot be reached.
+     *
+     * @param array<string, mixed> $product product_get
+     */
+    private function mainCategoryRedirectNote(array $product, ProductChanges $changes, int $idShop): ?string
+    {
+        if (null !== $changes->redirect || (null === $changes->idCategoryDefault && null === $changes->categoryIds)) {
+            return null;
+        }
+        $type = ProductRedirect::effective((string) $product['redirect_type'], $this->shopRedirectDefault($idShop));
+        $idCategory = (int) $product['id_category_default'];
+
+        return ProductRedirect::mainCategoryNote(
+            $type,
+            (int) ($product['redirect_target_id'] ?? 0),
+            $idCategory,
+            in_array($type, ProductRedirect::CATEGORY_TYPES, true) ? $this->catalog->redirectTarget(false, $idCategory, $idShop) : null
+        );
+    }
+
+    /**
+     * The behaviour of disabled products the shop applies to "default" (Shop Parameters > Product settings).
+     */
+    private function shopRedirectDefault(int $idShop): string
+    {
+        return (string) \Configuration::get('PS_PRODUCT_REDIRECTION_DEFAULT', null, null, $idShop);
+    }
+
+    private static function isNullDate(string $date): bool
+    {
+        return '' === $date || str_starts_with($date, '0000-00-00');
+    }
+
+    /**
+     * As the core helper writes it: on every stock line of the product for this shop (or its group
+     * when the group shares its stock), by SQL. The history reads the behaviour first.
+     */
+    private function setOutOfStock(int $idProduct, int $outOfStock, int $idShop): void
+    {
+        ChangeCapture::active()?->productLinksWillChange($idProduct, ProductLinks::OUT_OF_STOCK);
+        \StockAvailable::setProductOutOfStock($idProduct, $outOfStock, $idShop);
     }
 
     /**
@@ -528,7 +733,7 @@ class ProductService
         if (!$allShops) {
             throw new ConflictException(
                 sprintf(
-                    'The stock of this shop is shared with %s: setting quantity here changes it there too.',
+                    'The stock of this shop is shared with %s: its quantity and out-of-stock behaviour set here change there too.',
                     implode(', ', array_map(static fn (array $shop): string => sprintf('%s (%d)', $shop['name'], $shop['id']), $others))
                 ),
                 'Tell the user which shops share this stock, then call again with all_shops true once they agree. Nothing was changed.'
@@ -542,7 +747,13 @@ class ProductService
      */
     private function validate(\Product $product, ?array $only = null): void
     {
-        ObjectValidator::assertValid($product, ['price' => 'price_tax_excl', 'id_category_default' => 'id_category_default'], null, $only);
+        ObjectValidator::assertValid($product, [
+            'price' => 'price_tax_excl',
+            'id_category_default' => 'id_category_default',
+            'ecotax' => 'ecotax_tax_excl',
+            'unit_price' => 'unit_price_tax_excl',
+            'id_type_redirected' => 'redirect_target_id',
+        ], null, $only);
     }
 
     /**

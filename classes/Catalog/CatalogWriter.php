@@ -15,6 +15,7 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Product;
 use Tools;
 
@@ -24,6 +25,16 @@ use Tools;
  */
 class CatalogWriter
 {
+    private readonly CatalogRepository $catalog;
+
+    /**
+     * @param CatalogRepository|null $catalog on the master (the default): it checks what a write is about to rely on
+     */
+    public function __construct(?CatalogRepository $catalog = null)
+    {
+        $this->catalog = $catalog ?? new CatalogRepository(Db::getInstance());
+    }
+
     /**
      * @return array{id: int, name: string}
      *
@@ -249,13 +260,90 @@ class CatalogWriter
 
     /**
      * @param list<int> $productIds
+     * @param ProductRedirect|null $redirect page of the products while they are disabled, written with the status
      */
-    public function setActive(int $idShop, array $productIds, bool $active): void
+    public function setActive(int $idShop, array $productIds, bool $active, ?ProductRedirect $redirect = null): void
     {
         if ([] === $productIds) {
             return;
         }
-        $this->updateProducts($idShop, $productIds, ['active' => $active ? 1 : 0]);
+        $values = ['active' => $active ? 1 : 0];
+        if (null !== $redirect) {
+            $values += ['redirect_type' => pSQL($redirect->type), 'id_type_redirected' => $redirect->targetId];
+        }
+        $this->updateProducts($idShop, $productIds, $values);
+    }
+
+    /**
+     * Page of each product while it is disabled on the shop: redirect type and target.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, array{redirect_type: string, redirect_target_id: int}>
+     */
+    public function redirects(int $idShop, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+        $rows = Db::getInstance(_PS_USE_SQL_SLAVE_)->executeS((new DbQuery())
+            ->select('id_product, redirect_type, id_type_redirected')
+            ->from('product_shop')
+            ->where('id_shop = ' . $idShop)
+            ->where('id_product IN (' . implode(',', array_map('intval', $productIds)) . ')'));
+        $redirects = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $type = (string) $row['redirect_type'];
+            $redirects[(int) $row['id_product']] = [
+                'redirect_type' => '' === $type ? ProductRedirect::DEFAULT : $type,
+                'redirect_target_id' => (int) $row['id_type_redirected'],
+            ];
+        }
+
+        return $redirects;
+    }
+
+    /**
+     * The given products whose main category on the shop is disabled, a root or not on the shop: a
+     * redirect to the main category would land on an error page. Read on the master: it gates a write.
+     *
+     * The same rule as CatalogRepository::redirectTarget() for one category, in SQL for many
+     * products at once: change both together.
+     *
+     * @param list<int> $productIds
+     *
+     * @return list<int>
+     */
+    public function withUnreachableMainCategory(int $idShop, array $productIds): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+
+        $rows = Db::getInstance()->executeS((new DbQuery())
+            ->select('ps.id_product')
+            ->from('product_shop', 'ps')
+            ->leftJoin('category', 'c', 'c.id_category = ps.id_category_default')
+            ->leftJoin('category_shop', 'cs', 'cs.id_category = ps.id_category_default AND cs.id_shop = ' . $idShop)
+            ->leftJoin('shop', 's', 's.id_shop = ps.id_shop')
+            ->where('ps.id_shop = ' . $idShop)
+            ->where('ps.id_product IN (' . implode(',', array_map('intval', $productIds)) . ')')
+            // As CatalogRepository::redirectTarget(): the shop's home category is the only root visitors can reach.
+            ->where('c.active = 0 OR c.id_category IS NULL OR cs.id_category IS NULL OR c.id_parent = 0'
+                . ' OR (c.is_root_category = 1 AND c.id_category <> s.id_category)')
+            ->orderBy('ps.id_product ASC'), true, false);
+
+        return array_map(static fn (array $row): int => (int) $row['id_product'], is_array($rows) ? array_values($rows) : []);
+    }
+
+    /**
+     * A redirect target as the product page would reach it on this shop (see CatalogRepository::redirectTarget()).
+     *
+     * @return array{active: bool, root: bool}|null
+     */
+    public function redirectTarget(bool $isProduct, int $id, int $idShop): ?array
+    {
+        return $this->catalog->redirectTarget($isProduct, $id, $idShop);
     }
 
     /**
@@ -311,7 +399,7 @@ class CatalogWriter
      * is the one the back office reads first.
      *
      * @param list<int> $productIds
-     * @param array<string, int> $values
+     * @param array<string, int|string> $values
      */
     private function updateProducts(int $idShop, array $productIds, array $values): void
     {

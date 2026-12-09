@@ -372,6 +372,85 @@ final class ProductLinksHistoryTest extends TestCase
         self::assertTrue(ProductLinks::equals(ProductLinks::FEATURES, $links, $decoded['before']));
     }
 
+    public function testRecords_OutOfStockBehaviourChangedOnEveryLine_ShowsItOnceByName(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['lines' => [0 => 2, 3 => 2, 4 => 2]]];
+        $this->recording->productLinksWillChange(7, ProductLinks::OUT_OF_STOCK);
+        $this->shop->links[7][ProductLinks::OUT_OF_STOCK] = ['lines' => [0 => 1, 3 => 1, 4 => 1]];
+        $record = $this->recording->records()[0];
+
+        $preview = $this->reverter->preview($this->store->add(1, [$record]));
+
+        self::assertSame(['out_of_stock'], $record->changedFields());
+        self::assertTrue($preview['can_revert']);
+        self::assertSame([['field' => 'out_of_stock', 'id_lang' => null, 'now' => ['allow'], 'restored' => ['default']]], $preview['objects'][0]['fields']);
+    }
+
+    public function testRecords_OutOfStockBehaviourThatDifferedByCombination_ShowsEachLine(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['lines' => [0 => 2, 3 => 0, 4 => 1]]];
+        $this->recording->productLinksWillChange(7, ProductLinks::OUT_OF_STOCK);
+        $this->shop->links[7][ProductLinks::OUT_OF_STOCK] = ['lines' => [0 => 1, 3 => 1, 4 => 1]];
+
+        $preview = $this->reverter->preview($this->store->add(1, $this->recording->records()));
+
+        self::assertSame([
+            ['field' => 'out_of_stock', 'id_lang' => null, 'id_combination' => 0, 'now' => ['allow'], 'restored' => ['default']],
+            ['field' => 'out_of_stock', 'id_lang' => null, 'id_combination' => 3, 'now' => ['allow'], 'restored' => ['deny']],
+        ], $preview['objects'][0]['fields']);
+    }
+
+    public function testRevert_OutOfStockBehaviour_PutsEachLineBackWithoutCreatingAny(): void
+    {
+        // The change created the line of combination 5 (it had none): the undo leaves it, never deletes or creates a line.
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['lines' => [0 => 1, 3 => 1, 5 => 1]]];
+        $set = $this->store->add(1, [self::links(ProductLinks::OUT_OF_STOCK, ['lines' => [0 => 2, 3 => 0]], ['lines' => [0 => 1, 3 => 1, 5 => 1]])]);
+
+        $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertSame(['lines' => [0 => 2, 3 => 0, 5 => 1]], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, $this->shop->productLinks(7, ProductLinks::OUT_OF_STOCK, 1) ?? []));
+    }
+
+    public function testRevert_OlderOutOfStockRecord_PutsItsValueBackOnEveryLine(): void
+    {
+        // Older records kept the product's own line only, as ['value' => ...]; their write had set every line.
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['lines' => [0 => 0, 3 => 0]]];
+        $set = $this->store->add(1, [self::links(ProductLinks::OUT_OF_STOCK, ['value' => 1], ['value' => 0])]);
+
+        $preview = $this->reverter->preview($set);
+        $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertTrue($preview['can_revert']);
+        self::assertSame([['field' => 'out_of_stock', 'id_lang' => null, 'now' => ['deny'], 'restored' => ['allow']]], $preview['objects'][0]['fields']);
+        self::assertSame(['lines' => [0 => 1, 3 => 1]], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, $this->shop->productLinks(7, ProductLinks::OUT_OF_STOCK, 1) ?? []));
+    }
+
+    public function testRecords_OutOfStockSetToTheSameValue_IsDropped(): void
+    {
+        $this->shop->links[7] = [ProductLinks::OUT_OF_STOCK => ['lines' => ['0' => '1', '3' => '1']]];
+        $this->recording->productLinksWillChange(7, ProductLinks::OUT_OF_STOCK);
+        $this->shop->links[7][ProductLinks::OUT_OF_STOCK] = ['lines' => [0 => 1, 3 => 1]];
+
+        self::assertSame([], $this->recording->records());
+    }
+
+    public function testNormalize_OutOfStock_ReadsLinesAndOlderRecords(): void
+    {
+        self::assertSame(['lines' => []], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, []));
+        self::assertSame(['lines' => [0 => 0, 4 => 2]], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['lines' => ['4' => 7, '0' => '0']]));
+        self::assertSame(['lines' => [0 => 2], 'all_lines' => true], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['value' => 7]));
+        self::assertSame(['lines' => [0 => 0], 'all_lines' => true], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['value' => '0']));
+        self::assertSame(['lines' => [0 => 1], 'all_lines' => true], ProductLinks::normalize(ProductLinks::OUT_OF_STOCK, ['lines' => [0 => 1], 'all_lines' => true]));
+        self::assertSame([], ProductLinks::targets(ProductLinks::OUT_OF_STOCK, ['lines' => [0 => 1]]));
+    }
+
+    public function testOutOfStockWrites_OnlyExistingLinesThatDiffer(): void
+    {
+        self::assertSame([3 => 0], ProductLinks::outOfStockWrites(['lines' => [0 => 2, 3 => 1, 6 => 1]], ['lines' => [0 => 2, 3 => 0, 5 => 0]]));
+        self::assertSame([0 => 1, 6 => 1], ProductLinks::outOfStockWrites(['lines' => [0 => 0, 3 => 1, 6 => 0]], ['value' => 1]));
+        self::assertSame([], ProductLinks::outOfStockWrites(['lines' => []], ['lines' => [0 => 1]]));
+    }
+
     /**
      * @param array<string, mixed> $before
      * @param array<string, mixed> $after

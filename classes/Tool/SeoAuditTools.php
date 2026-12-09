@@ -55,6 +55,8 @@ final class SeoAuditTools implements ToolProviderInterface
                 'SEO: audit products',
                 'Products of this shop whose search engine fields have a problem, per language: meta title or description missing, too long, '
                 . 'too short or shared with another product, URL shared, description missing or thin. A missing meta title falls back to the name. '
+                . 'With active false, also disabled products whose page answers 404 or 410 (disabled_without_redirect, once per product): '
+                . 'offer a 301 to their category or a replacement with product_update or catalog_update_products. '
                 . self::LIMITS . self::PAGING . 'Fix them with catalog_update_product_texts, after the user approved the new texts.',
                 ['language' => $languages, 'active' => $active, 'checks' => self::checksSchema(SeoAuditService::PRODUCT_CHECKS)] + Schema::pagination(),
                 [],
@@ -134,7 +136,15 @@ final class SeoAuditTools implements ToolProviderInterface
     {
         $languages = $this->auditedLanguages($args, $ctx);
         $active = (bool) $args->bool('active', true);
-        $result = $this->audits->auditProducts($ctx->idShop, $languages, $active, self::checks($args, SeoAuditService::PRODUCT_CHECKS), $args->limit(), $args->offset());
+        $result = $this->audits->auditProducts(
+            $ctx->idShop,
+            $languages,
+            $active,
+            self::checks($args, SeoAuditService::PRODUCT_CHECKS),
+            $args->limit(),
+            $args->offset(),
+            (string) \Configuration::get('PS_PRODUCT_REDIRECTION_DEFAULT', null, null, $ctx->idShop)
+        );
 
         return self::answer('products', $result, $args, $languages) + ['active' => $active];
     }

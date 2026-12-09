@@ -140,6 +140,45 @@ class CatalogRepository
     }
 
     /**
+     * A redirect target as the product page would reach it on this shop: whether it is enabled
+     * there, and for a category whether it is a root visitors cannot be sent to (the home category
+     * of the shop is accepted). Null when it is not on the shop.
+     *
+     * The same rule is written in SQL for many products at once in
+     * CatalogWriter::withUnreachableMainCategory(): change both together.
+     *
+     * @return array{active: bool, root: bool}|null
+     */
+    public function redirectTarget(bool $isProduct, int $id, int $idShop): ?array
+    {
+        if ($isProduct) {
+            $active = $this->db->getValue(
+                'SELECT `active` FROM `' . _DB_PREFIX_ . 'product_shop`'
+                . ' WHERE `id_product` = ' . (int) $id . ' AND `id_shop` = ' . (int) $idShop,
+                false
+            );
+
+            return false === $active || null === $active ? null : ['active' => (bool) $active, 'root' => false];
+        }
+
+        $row = $this->db->getRow(
+            'SELECT c.`active`, c.`id_parent`, c.`is_root_category`, s.`id_category` AS home FROM `' . _DB_PREFIX_ . 'category` c'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'category_shop` cs ON (cs.`id_category` = c.`id_category` AND cs.`id_shop` = ' . (int) $idShop . ')'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'shop` s ON (s.`id_shop` = cs.`id_shop`)'
+            . ' WHERE c.`id_category` = ' . (int) $id,
+            false
+        );
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'active' => (bool) $row['active'],
+            'root' => 0 === (int) $row['id_parent'] || ((bool) $row['is_root_category'] && (int) $id !== (int) $row['home']),
+        ];
+    }
+
+    /**
      * @param list<int> $idCategories
      *
      * @return list<int> the ids that do not exist in the shop

@@ -129,14 +129,15 @@ class SeoRepository
     }
 
     /**
-     * Search engine fields of a batch of products of the shop, ids above $afterId.
+     * Search engine fields of a batch of products of the shop, ids above $afterId, with what their page
+     * gives while they are disabled (redirect_type on the shop, "default" when empty).
      *
-     * @return list<array{id: int, name: string, meta_title: string, meta_description: string, link_rewrite: string, description: string}>
+     * @return list<array{id: int, name: string, meta_title: string, meta_description: string, link_rewrite: string, description: string, redirect_type: string}>
      */
     public function productSeoBatch(int $idShop, int $idLang, bool $active, int $afterId, int $size): array
     {
         $rows = $this->db->executeS(
-            'SELECT p.id_product, pl.name, pl.meta_title, pl.meta_description, pl.link_rewrite, pl.description'
+            'SELECT p.id_product, pl.name, pl.meta_title, pl.meta_description, pl.link_rewrite, pl.description, ps.redirect_type'
             . $this->productFrom($idShop, $idLang, $active)
             . ' AND p.id_product > ' . $afterId . ' ORDER BY p.id_product LIMIT ' . $size
         );
@@ -148,6 +149,7 @@ class SeoRepository
             'meta_description' => (string) $row['meta_description'],
             'link_rewrite' => (string) $row['link_rewrite'],
             'description' => (string) $row['description'],
+            'redirect_type' => '' === (string) $row['redirect_type'] ? 'default' : (string) $row['redirect_type'],
         ], is_array($rows) ? $rows : []);
     }
 
