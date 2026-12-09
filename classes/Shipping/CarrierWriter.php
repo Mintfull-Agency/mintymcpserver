@@ -99,6 +99,9 @@ class CarrierWriter
             }
             // Ranges, costs, zones, tax rules groups, reference, logo; the default carrier of all shops.
             $new->copyCarrierData($idCarrier);
+            // Only the column copyCarrierData() sets on the object: $new holds the texts of the context
+            // shop, a full update() here would write them on every shop (duplicateObject() copied each).
+            $new->setFieldsToUpdate(['id_reference' => true]);
             if (!$new->update()) {
                 throw new \RuntimeException(sprintf('The new version %d of carrier %d could not be saved.', (int) $new->id, $idCarrier));
             }
