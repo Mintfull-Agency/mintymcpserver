@@ -198,6 +198,10 @@
         <source>Another application</source>
         <target state="final">Une autre application</target>
       </trans-unit>
+      <trans-unit id="5d1452a94b67802124d4d85a8333569b" approved="yes">
+        <source>Another specific price for the same buyers, quantity and an overlapping period was written since</source>
+        <target state="final">Un autre prix spécifique pour les mêmes clients, la même quantité et une période qui se chevauche a été créé depuis</target>
+      </trans-unit>
       <trans-unit id="311d1e48f9c0ec1ac0deb98d3366c02f" approved="yes">
         <source>Applications allowed to connect (all shops)</source>
         <target state="final">Applications autorisées à se connecter (toutes les boutiques)</target>

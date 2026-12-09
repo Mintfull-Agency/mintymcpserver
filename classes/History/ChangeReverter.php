@@ -245,6 +245,19 @@ class ChangeReverter
                         $step['conflicts'][] = ['reason' => 'value_taken_since', 'field' => (string) $name];
                     }
                 }
+                // Dates or buyers put back may meet a specific price written since: PrestaShop would
+                // then pick one by its dates only, or refuse the row. An overlap already there is not ours.
+                $restored = $current['fields'];
+                foreach ($diff['fields'] as $name => $sides) {
+                    $restored[$name] = $sides[ObjectDiff::BEFORE];
+                }
+                $clashes = array_values(array_diff(
+                    $this->shop->clashingObjects($record->objectType, $record->objectId, $restored),
+                    $this->shop->clashingObjects($record->objectType, $record->objectId, $current['fields'])
+                ));
+                if ([] !== $clashes) {
+                    $step['conflicts'][] = ['reason' => DeletionPolicy::CONFLICT_OVERLAPPING_PRICE, 'ids' => $clashes];
+                }
                 break;
 
             case ChangeOperation::CREATE:

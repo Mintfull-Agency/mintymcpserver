@@ -155,6 +155,30 @@ final class FakeShopObjects implements ShopObjects
         return in_array($class . '.' . $field . '=' . (string) $value, $this->taken, true);
     }
 
+    /**
+     * What clashingObjects() answers: ids of the other objects, by "class:id", when the fields hold
+     * every "field=value" pair of the key (one key per entry).
+     *
+     * @var array<string, array<string, list<int>>>
+     */
+    public array $clashes = [];
+
+    public function clashingObjects(string $class, int $id, array $fields): array
+    {
+        foreach ($this->clashes[$class . ':' . $id] ?? [] as $when => $ids) {
+            $matches = true;
+            foreach (explode('&', $when) as $pair) {
+                [$field, $value] = explode('=', $pair, 2);
+                $matches = $matches && (string) ($fields[$field] ?? '') === $value;
+            }
+            if ($matches) {
+                return $ids;
+            }
+        }
+
+        return [];
+    }
+
     /** @var array<string, list<int>> what productsUsing() answers, by "class:id" */
     public array $usedBy = [];
 
@@ -285,7 +309,13 @@ final class FakeShopObjects implements ShopObjects
 
     public function recreateConflicts(string $class, int $id, array $snapshot): array
     {
-        return $this->exists($class, $id) ? [['reason' => DeletionPolicy::CONFLICT_EXISTS_AGAIN]] : [];
+        $conflicts = $this->exists($class, $id) ? [['reason' => DeletionPolicy::CONFLICT_EXISTS_AGAIN]] : [];
+        $clashes = $this->clashingObjects($class, $id, DeletionSnapshot::stateFor($snapshot, 0)['fields']);
+        if ([] !== $clashes) {
+            $conflicts[] = ['reason' => DeletionPolicy::CONFLICT_OVERLAPPING_PRICE, 'ids' => $clashes];
+        }
+
+        return $conflicts;
     }
 
     public function recreate(string $class, int $id, array $snapshot, int $idShop): void

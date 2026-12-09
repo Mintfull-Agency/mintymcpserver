@@ -214,6 +214,7 @@ final class McpServerFactory
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\TaxTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\AttachmentTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\PriceRuleTools::create($db, $logger));
+        $registry->addProvider(\Mintfull\MintyMcpServer\Tool\SpecificPriceTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CustomerGroupTools::create($db, $logger));
 
         // [providers:stock-and-sales] (keep this marker: tools of this group are registered below it)

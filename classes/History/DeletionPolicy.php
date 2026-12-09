@@ -39,8 +39,19 @@ final class DeletionPolicy
      * - CMSCategory: only when empty (CMSCategory::delete() deletes its pages and sub-categories
      *   first, each one reported here: see parentsLosingChildren()).
      * - Meta: parent::delete() then Tools::generateHtaccess(), run again after the recreation.
+     * - SpecificPrice: one row, no language or shop table; delete() only flushes the price caches and
+     *   refreshes PS_SPECIFIC_PRICE_FEATURE_ACTIVE, which add() sets again. Only a price written by hand
+     *   (see HEAVY_WHEN_SET): one a catalog price rule generated is written again by the rule, and one
+     *   of a cart belongs to that cart. Its product, combination and customer must still exist (OWNERS).
      */
-    public const RESTORABLE = ['Address', 'CartRule', 'CMS', 'CMSCategory', 'Manufacturer', 'Meta', 'Supplier'];
+    public const RESTORABLE = ['Address', 'CartRule', 'CMS', 'CMSCategory', 'Manufacturer', 'Meta', 'SpecificPrice', 'Supplier'];
+
+    /**
+     * Fields that make one object of a light class heavy when they hold anything but 0 or "".
+     */
+    public const HEAVY_WHEN_SET = [
+        'SpecificPrice' => ['id_specific_price_rule', 'id_cart'],
+    ];
 
     /** Why a deletion cannot be undone (DELETE payload). */
     public const REASON_NOT_LIGHT = 'not_light';
@@ -62,6 +73,8 @@ final class DeletionPolicy
     public const CONFLICT_OWNER_DELETED = 'owner_deleted_since';
     public const CONFLICT_LINKED_ROWS_EXIST = 'linked_rows_exist';
     public const CONFLICT_LINK_BLOCK_CHANGED = 'link_block_changed_since';
+    /** Another specific price for the same buyers, quantity and dates was written since (also checked on an update undo). */
+    public const CONFLICT_OVERLAPPING_PRICE = 'overlapping_price_since';
 
     /**
      * Cart rule conditions that make a brand or supplier not light: the "type" of
@@ -119,6 +132,7 @@ final class DeletionPolicy
         'CartRule' => ['id_customer' => 'Customer'],
         'CMS' => ['id_cms_category' => 'CMSCategory'],
         'CMSCategory' => ['id_parent' => 'CMSCategory'],
+        'SpecificPrice' => ['id_product' => 'Product', 'id_product_attribute' => 'Combination', 'id_customer' => 'Customer'],
     ];
 
     /** Field => container class: a container deleted with what it holds is not light. */
@@ -136,6 +150,23 @@ final class DeletionPolicy
     public static function isRestorable(string $class): bool
     {
         return in_array($class, self::RESTORABLE, true);
+    }
+
+    /**
+     * Whether this object of a light class is heavy all the same, from its values read at the hook.
+     *
+     * @param array<string, string|null> $fields
+     */
+    public static function isHeavyObject(string $class, array $fields): bool
+    {
+        foreach (self::HEAVY_WHEN_SET[$class] ?? [] as $field) {
+            $value = trim((string) ($fields[$field] ?? ''));
+            if ('' !== $value && '0' !== $value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

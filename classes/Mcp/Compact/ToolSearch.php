@@ -43,7 +43,7 @@ final class ToolSearch
         ['stock', 'inventory', 'inventaire', 'quantity', 'quantite'],
         ['category', 'categorie', 'rayon'],
         ['cart', 'panier', 'basket'],
-        ['rule', 'voucher', 'coupon', 'promo', 'promotion', 'discount', 'reduction', 'remise', 'bon'],
+        ['rule', 'voucher', 'coupon', 'promo', 'promotion', 'discount', 'reduction', 'remise', 'bon', 'solde', 'rabais'],
         ['price', 'prix', 'tarif', 'pricing'],
         ['address', 'adresse'],
         ['brand', 'marque', 'manufacturer', 'fabricant'],
