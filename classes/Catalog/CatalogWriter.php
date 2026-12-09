@@ -307,6 +307,9 @@ class CatalogWriter
      * The given products whose main category on the shop is disabled, a root or not on the shop: a
      * redirect to the main category would land on an error page. Read on the master: it gates a write.
      *
+     * The same rule as CatalogRepository::redirectTarget() for one category, in SQL for many
+     * products at once: change both together.
+     *
      * @param list<int> $productIds
      *
      * @return list<int>

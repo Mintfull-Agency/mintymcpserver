@@ -144,6 +144,9 @@ class CatalogRepository
      * there, and for a category whether it is a root visitors cannot be sent to (the home category
      * of the shop is accepted). Null when it is not on the shop.
      *
+     * The same rule is written in SQL for many products at once in
+     * CatalogWriter::withUnreachableMainCategory(): change both together.
+     *
      * @return array{active: bool, root: bool}|null
      */
     public function redirectTarget(bool $isProduct, int $id, int $idShop): ?array
