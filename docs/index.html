@@ -1151,7 +1151,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
 <tr id="tool-merchandise_returns_list"><th scope="row"><code>merchandise_returns_list</code></th><td>Return requests of the shop, newest first, with counts per status; filters on status, filing dates, order and customer. Names masked and no customer explanation without <code>personal_data.read</code>.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-merchandise_return_get"><th scope="row"><code>merchandise_return_get</code></th><td>One return: status, order and customer, returned lines with what is left to refund, return form availability and the next refund step (<code>order_return_products</code> or <code>order_refund_partial</code>). The customer explanation needs <code>personal_data.read</code>.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-merchandise_return_set_status"><th scope="row"><code>merchandise_return_set_status</code></th><td>Changes the status of a return as the back office does, with the <code>order_return_state</code> e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first.</td><td><code>merchandise_returns.update</code>, <code>merchandise_returns.read</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-merchandise_return_set_status"><th scope="row"><code>merchandise_return_set_status</code></th><td>Changes the status of a return as the back office does, with the <code>order_return_state</code> e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first. Unlike the legacy page, setting the same status again sends nothing, and a deleted customer is not e-mailed.</td><td><code>merchandise_returns.update</code>, <code>merchandise_returns.read</code></td><td>write</td><td>yes</td><td>no</td></tr>
 <tr id="tool-merchandise_return_remove_product"><th scope="row"><code>merchandise_return_remove_product</code></th><td>Removes one product line from a return; the return keeps at least one product. Preview first, cannot be undone.</td><td><code>merchandise_returns.delete</code>, <code>merchandise_returns.read</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-merchandise_return_settings"><th scope="row"><code>merchandise_return_settings</code></th><td>Return settings (enabled, validity days, prefix, return address, statuses, e-mail on status change) and, for an order, why its customer can or cannot file a return.</td><td><code>merchandise_returns.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 </tbody></table></div>
@@ -3566,7 +3566,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "merchandise_return_set_status",
    "title": "Change the status of a merchandise return",
-   "description": "Changes the status of a return as the back office does, with the order_return_state e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first.",
+   "description": "Changes the status of a return as the back office does, with the order_return_state e-mail to the customer when the shop's back-office page sends it. Preview of the e-mail first. Unlike the legacy page, setting the same status again sends nothing, and a deleted customer is not e-mailed.",
    "group": "returns",
    "group_label": "Merchandise returns",
    "rights": [
@@ -3575,7 +3575,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    ],
    "read_only": false,
    "destructive": false,
-   "idempotent": false,
+   "idempotent": true,
    "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"

@@ -61,9 +61,11 @@ final class MerchandiseReturnToolsTest extends OrderTestCase
         foreach (['merchandise_return_set_status', 'merchandise_return_remove_product'] as $name) {
             $tool = self::tool($this->tools(), $name);
             self::assertFalse(UndoPolicy::records($tool), $name);
-            self::assertFalse($tool->idempotent, $name);
             self::assertArrayHasKey('dry_run', $tool->properties, $name);
         }
+        // Setting the status the return already has is a no-op (no save, no e-mail).
+        self::assertTrue(self::tool($this->tools(), 'merchandise_return_set_status')->idempotent);
+        self::assertFalse(self::tool($this->tools(), 'merchandise_return_remove_product')->idempotent);
     }
 
     public function testRights_AreInTheOrdersGroupOnTheReturnsTab(): void

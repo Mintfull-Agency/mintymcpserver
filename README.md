@@ -248,6 +248,7 @@ Continuous integration (GitHub Actions) runs the syntax check, the `vendor/` fre
 - On PrestaShop 8, predefined feature values have no position: they are listed in the order they were created, and `feature_value_create` / `feature_value_update` refuse a `position`.
 - On PrestaShop 8, enabling a module that overrides core classes is left to the back office (`module_set_active` refuses it).
 - Configuration changes made by extension modules are only recorded in the history from PrestaShop 9.1.0.
+- `merchandise_return_set_status` differs from the legacy Merchandise Returns page on purpose: setting the status a return already has changes nothing and sends no e-mail (the legacy page e-mails on every save), and a deleted customer is never e-mailed.
 - A call touching more than 500 objects, or a write affecting several shops at once, is listed in the history but cannot be undone automatically.
 
 ## Security

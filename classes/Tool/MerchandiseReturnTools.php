@@ -39,7 +39,7 @@ final class MerchandiseReturnTools implements ToolProviderInterface
 
         return new self(new MerchandiseReturnService(
             $repository,
-            new MerchandiseReturnWriter($repository),
+            new MerchandiseReturnWriter($repository, $logger),
             new OrderLocator(new OrderRepository($db), new OrderInspector()),
             new OrderEditRepository($db),
             $logger
@@ -109,8 +109,10 @@ final class MerchandiseReturnTools implements ToolProviderInterface
                 . 'this shop uses, the customer gets the "order_return_state" e-mail (PrestaShop 8.x, 9.0 and 9.1 legacy page, 9.2 and later); '
                 . 'the new page of 9.0 and 9.1 sends none. A status that cancels the return marks its products cancelled where the back office '
                 . 'does. dry_run is true by default and shows the e-mail that would be sent: show it to the user and call again with dry_run=false '
-                . 'once they confirm. Setting the status the return already has changes nothing and sends no e-mail (changed: false), so a retry '
-                . 'never e-mails twice. Not recorded in the history: an e-mail cannot be taken back. Refunding is a separate step (order_return_products).',
+                . 'once they confirm. Two deliberate differences with the legacy page, which e-mails on every save: setting the status the '
+                . 'return already has changes nothing and sends no e-mail (changed: false), so a retry never e-mails twice; and a deleted '
+                . 'customer is never e-mailed. Not recorded in the history: an e-mail cannot be taken back. Refunding is a separate step '
+                . '(order_return_products).',
                 [
                     'id_order_return' => $return,
                     'id_order_return_state' => Schema::id('New status id.'),
@@ -128,7 +130,7 @@ final class MerchandiseReturnTools implements ToolProviderInterface
                     $ctx->canReadPersonalData()
                 ),
                 readOnly: false,
-                idempotent: false,
+                idempotent: true,
                 alsoRequires: [Capability::MERCHANDISE_RETURNS_READ],
                 undoable: false
             ),
