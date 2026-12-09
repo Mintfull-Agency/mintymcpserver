@@ -59,6 +59,17 @@ final class MerchandiseReturnRepositoryTest extends TestCase
         }
     }
 
+    public function testFeatureFlagState_ReadTwice_QueriesTheDatabaseOnce(): void
+    {
+        $this->db->rows = [['Tables_in_db' => 'ps_feature_flag']];
+        $this->db->value = '1';
+        $repository = new MerchandiseReturnRepository($this->db);
+
+        self::assertTrue($repository->featureFlagState());
+        self::assertTrue($repository->featureFlagState());
+        self::assertCount(2, $this->db->queries);
+    }
+
     public function testCountByState_IsRestrictedToTheOrdersOfTheShop(): void
     {
         (new MerchandiseReturnRepository($this->db))->countByState([], 41);

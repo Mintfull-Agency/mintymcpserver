@@ -188,6 +188,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Order\\OrderStateStore' => $baseDir . '/classes/Order/OrderStateStore.php',
     'Mintfull\\MintyMcpServer\\Order\\OrderTextValidator' => $baseDir . '/classes/Order/OrderTextValidator.php',
     'Mintfull\\MintyMcpServer\\Order\\PsrLoggerBridge' => $baseDir . '/classes/Order/PsrLoggerBridge.php',
+    'Mintfull\\MintyMcpServer\\Order\\ReturnFeatureFlag' => $baseDir . '/classes/Order/ReturnFeatureFlag.php',
     'Mintfull\\MintyMcpServer\\Order\\ReturnStatusBehaviour' => $baseDir . '/classes/Order/ReturnStatusBehaviour.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\BlockCatalog' => $baseDir . '/classes/PrettyBlocks/BlockCatalog.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\BlockPatcher' => $baseDir . '/classes/PrettyBlocks/BlockPatcher.php',

@@ -203,6 +203,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Order\\OrderStateStore' => __DIR__ . '/../..' . '/classes/Order/OrderStateStore.php',
         'Mintfull\\MintyMcpServer\\Order\\OrderTextValidator' => __DIR__ . '/../..' . '/classes/Order/OrderTextValidator.php',
         'Mintfull\\MintyMcpServer\\Order\\PsrLoggerBridge' => __DIR__ . '/../..' . '/classes/Order/PsrLoggerBridge.php',
+        'Mintfull\\MintyMcpServer\\Order\\ReturnFeatureFlag' => __DIR__ . '/../..' . '/classes/Order/ReturnFeatureFlag.php',
         'Mintfull\\MintyMcpServer\\Order\\ReturnStatusBehaviour' => __DIR__ . '/../..' . '/classes/Order/ReturnStatusBehaviour.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\BlockCatalog' => __DIR__ . '/../..' . '/classes/PrettyBlocks/BlockCatalog.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\BlockPatcher' => __DIR__ . '/../..' . '/classes/PrettyBlocks/BlockPatcher.php',

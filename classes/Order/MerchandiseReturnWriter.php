@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Order;
 
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Support\CoreFeatures;
+use PrestaShop\PrestaShop\Adapter\SymfonyContainer;
 
 /**
  * What the Merchandise Returns page of the back office does, through the same core objects:
@@ -19,20 +21,57 @@ class MerchandiseReturnWriter
     public const MAIL_TEMPLATE = 'order_return_state';
     private const SUBJECT = 'Your order return status has changed';
 
-    public function __construct(private readonly MerchandiseReturnRepository $repository)
-    {
+    private ?ReturnStatusBehaviour $behaviour = null;
+
+    public function __construct(
+        private readonly MerchandiseReturnRepository $repository,
+        private readonly ?ModuleLogger $logger = null,
+    ) {
     }
 
+    /**
+     * Resolved once per request, as the core FeatureFlagManager does.
+     */
     public function behaviour(): ReturnStatusBehaviour
     {
-        $environment = getenv('PS_FF_MERCHANDISE_RETURN');
-
-        return ReturnStatusBehaviour::detect(
-            $this->repository->featureFlagState(),
-            false === $environment || '' === $environment ? null : filter_var($environment, FILTER_VALIDATE_BOOLEAN),
+        return $this->behaviour ??= ReturnStatusBehaviour::detect(
+            $this->featureFlag(),
             CoreFeatures::returnStatusHandlerSendsEmail(),
             CoreFeatures::returnLinesCancellable()
         );
+    }
+
+    private function featureFlag(): ?bool
+    {
+        $inDatabase = $this->repository->featureFlagState();
+        if (null === $inDatabase) {
+            return null;
+        }
+        $fromCore = null;
+        try {
+            $fromCore = ReturnFeatureFlag::fromContainer($this->container());
+        } catch (\Throwable $e) {
+            $this->logger?->warning('Merchandise return: the core feature flag checker failed, the flag is read by hand', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return ReturnFeatureFlag::resolve($inDatabase, $fromCore, getenv(ReturnFeatureFlag::VARIABLE), $_ENV, $_SERVER);
+    }
+
+    /**
+     * The container of the request: the back-office kernel when it is booted, otherwise the legacy
+     * front container the module front controller (the MCP endpoint) builds.
+     */
+    protected function container(): ?object
+    {
+        $container = SymfonyContainer::getInstance();
+        if (null !== $container) {
+            return $container;
+        }
+        $controller = \Context::getContext()->controller ?? null;
+
+        return $controller instanceof \Controller ? $controller->getContainer() : null;
     }
 
     public function updateState(int $idOrderReturn, int $idOrderReturnState): bool

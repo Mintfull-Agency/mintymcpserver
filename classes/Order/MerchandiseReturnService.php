@@ -152,13 +152,13 @@ class MerchandiseReturnService
 
         $behaviour = $this->writer->behaviour();
         $cancelsLines = $behaviour->cancelsLines((bool) ($target['is_cancelling_return'] ?? false));
-        $email = $behaviour->sendsEmail(true) ? $this->statusEmail($return, $idState, $revealPersonalData) : null;
+        $email = $behaviour->sendsEmail() ? $this->statusEmail($return, $idState, $revealPersonalData) : null;
         $whatHappens = [sprintf('The return gets the status "%s" (it is "%s" now), as when an employee saves it in the back office.', $next['name'], $previous['name'])];
         if ($cancelsLines) {
             $whatHappens[] = 'This status cancels the return: its products are marked cancelled, as the back office does.';
         }
         $whatHappens[] = match (true) {
-            null === $email => $behaviour->sendsEmail(true)
+            null === $email => $behaviour->sendsEmail()
                 ? 'No e-mail: the customer account no longer exists or has no e-mail address.'
                 : 'No e-mail is sent: the back office page this shop uses does not e-mail the customer (PrestaShop 9.0 and 9.1).',
             default => 'The e-mail above is sent to the customer: it cannot be taken back.',
@@ -253,13 +253,16 @@ class MerchandiseReturnService
                 'Read its lines (id_order_detail, id_customization) with merchandise_return_get.'
             );
         }
-        if ($this->writer->countLines($idOrderReturn) <= 1) {
+        // Same count as the core guard: lines not cancelled (all of them before 9.2).
+        $activeLines = $this->writer->countLines($idOrderReturn);
+        if ($activeLines <= 1) {
             throw new ConflictException(
                 'A merchandise return must keep at least one product: this is its last one.',
                 'To turn the whole return down, give it a refusing status with merchandise_return_set_status instead.'
             );
         }
 
+        $linesLeft = $activeLines - ((bool) ($match['cancelled'] ?? false) ? 0 : 1);
         $removed = [
             'id_order_detail' => $idOrderDetail,
             'id_customization' => $idCustomization,
@@ -271,7 +274,7 @@ class MerchandiseReturnService
                 'dry_run' => true,
                 'id_order_return' => $idOrderReturn,
                 'would_remove' => $removed,
-                'lines_left' => count($lines) - 1,
+                'lines_left' => $linesLeft,
                 'note' => 'The line would leave the return; no e-mail is sent, stock and refunds do not change. It cannot be undone: '
                     . 'the customer would have to file a new return for this product. Call again with dry_run=false once the user confirmed.',
             ];
@@ -281,7 +284,7 @@ class MerchandiseReturnService
             throw new ToolException('PrestaShop could not remove the line (database error).', 'Read the return with merchandise_return_get before retrying.');
         }
 
-        return ['removed' => true, 'id_order_return' => $idOrderReturn, 'line' => $removed, 'lines_left' => count($lines) - 1];
+        return ['removed' => true, 'id_order_return' => $idOrderReturn, 'line' => $removed, 'lines_left' => $linesLeft];
     }
 
     /**

@@ -13,6 +13,7 @@ use Mintfull\MintyMcpServer\Order\MerchandiseReturnService;
 use Mintfull\MintyMcpServer\Order\MerchandiseReturnWriter;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\ReturnStatusBehaviour;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 final class MerchandiseReturnServiceTest extends OrderTestCase
@@ -187,7 +188,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_DryRun_ShowsTheEmailWithoutWriting(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->expects(self::never())->method('updateState');
         $this->writer->expects(self::never())->method('sendStatusEmail');
 
@@ -211,7 +212,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_DryRunWithPersonalData_ShowsTheAddress(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, null, true, true));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, true, true));
 
         $email = $this->service()->setStatus(12, 2, true, 1, 1, self::employee(), true)['email'];
 
@@ -222,7 +223,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_SymfonyPageOfNinePointOne_SendsNoEmail(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, false, false));
         $this->writer->expects(self::once())->method('updateState')->with(12, 3)->willReturn(true);
         $this->writer->expects(self::never())->method('sendStatusEmail');
 
@@ -238,7 +239,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_Real_SavesThenSendsTheCoreEmail(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, null, true, true));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, true, true));
         $this->writer->expects(self::once())->method('updateState')->with(12, 3)->willReturn(true);
         $this->writer->expects(self::never())->method('cancelLines');
         $this->writer->expects(self::once())->method('sendStatusEmail')
@@ -260,7 +261,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_LegacyPageOfNinePointTwo_CancelsTheLinesForACancellingStatus(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(false, null, true, true));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(false, true, true));
         $this->writer->method('updateState')->willReturn(true);
         $this->writer->method('sendStatusEmail')->willReturn(true);
         $this->writer->expects(self::once())->method('cancelLines')->with(12);
@@ -273,7 +274,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_EmailFails_KeepsTheStatusAndWarns(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->method('updateState')->willReturn(true);
         $this->writer->method('sendStatusEmail')->willReturn(false);
 
@@ -286,7 +287,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_MailerThrows_LogsWithoutTheAddressAndReportsTheEmailNotSent(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->expects(self::once())->method('updateState')->willReturn(true);
         $this->writer->method('sendStatusEmail')->willThrowException(
             new \RuntimeException('Expected response code 250 but got 550 for "jane.doe@example.test", copy to <other@example.test>')
@@ -313,7 +314,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_CancellingLinesThrows_StillEmailsAndWarns(): void
     {
         $this->givenReturn();
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(false, null, true, true));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(false, true, true));
         $this->writer->method('updateState')->willReturn(true);
         $this->writer->method('cancelLines')->willThrowException(new \RuntimeException('Lock wait timeout'));
         $this->writer->expects(self::once())->method('sendStatusEmail')->willReturn(true);
@@ -329,7 +330,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     public function testSetStatus_DeletedCustomer_IsNotEmailed(): void
     {
         $this->givenReturn(['customer_deleted' => '1']);
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->method('updateState')->willReturn(true);
         $this->writer->expects(self::never())->method('sendStatusEmail');
 
@@ -407,12 +408,43 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
         self::assertTrue($result['removed']);
     }
 
+    /**
+     * PrestaShop 9.2 keeps the cancelled lines in the return: they do not count, as for the core guard.
+     */
+    #[DataProvider('removedLines')]
+    public function testRemoveProduct_ReturnWithACancelledLine_CountsOnlyTheActiveLinesLeft(int $idOrderDetail, int $expectedLeft): void
+    {
+        $this->givenReturn([], null, [
+            ['id_order_return' => 12, 'id_order_detail' => 42, 'id_customization' => 0, 'product_quantity' => 1, 'cancelled' => 1,
+                'product_id' => 142, 'product_attribute_id' => 0, 'product_name' => 'Product 42', 'product_reference' => 'REF42'],
+        ]);
+        $this->writer->method('countLines')->willReturn(2);
+        $this->writer->method('removeLine')->willReturn(true);
+
+        $dryRun = $this->service()->removeProduct(12, $idOrderDetail, 0, true, 1, 1, self::employee());
+        $result = $this->service()->removeProduct(12, $idOrderDetail, 0, false, 1, 1, self::employee());
+
+        self::assertSame($expectedLeft, $dryRun['lines_left']);
+        self::assertSame($expectedLeft, $result['lines_left']);
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function removedLines(): array
+    {
+        return [
+            'an active line' => [40, 1],
+            'the cancelled line' => [42, 2],
+        ];
+    }
+
     public function testSettings_OrderOutOfTime_ExplainsWhyTheCustomerCannotReturnIt(): void
     {
         \Configuration::$values['PS_ORDER_RETURN_NB_DAYS'] = 14;
         $this->givenOrder(['state_name' => 'Delivered']);
         $this->repository->method('countByState')->willReturn([1 => 2]);
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->method('eligibility')->willReturn([
             'state_paid' => true, 'state_shipped' => true, 'delivery_date' => '2026-10-01 10:00:00', 'days_since_delivery' => 68, 'core_returnable' => false,
         ]);
@@ -433,7 +465,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     {
         \Configuration::$values['PS_ORDER_RETURN'] = 0;
         $this->givenOrder(['state_name' => 'Payment accepted']);
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, null, false, false));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(null, false, false));
         $this->writer->method('eligibility')->willReturn([
             'state_paid' => true, 'state_shipped' => false, 'delivery_date' => null, 'days_since_delivery' => null, 'core_returnable' => false,
         ]);
@@ -450,7 +482,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
 
     public function testSettings_WithoutOrder_HasNoOrderCheck(): void
     {
-        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, null, true, true));
+        $this->writer->method('behaviour')->willReturn(ReturnStatusBehaviour::detect(true, true, true));
         $this->writer->expects(self::never())->method('eligibility');
 
         $settings = $this->service()->settings(null, 1, 1);
@@ -479,8 +511,9 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
     /**
      * @param array<string, mixed> $overrides
      * @param list<array<string, mixed>>|null $orderLines
+     * @param list<array<string, mixed>> $extraReturnLines
      */
-    private function givenReturn(array $overrides = [], ?array $orderLines = null): void
+    private function givenReturn(array $overrides = [], ?array $orderLines = null, array $extraReturnLines = []): void
     {
         $this->repository->method('find')->willReturn($overrides + [
             'id_order_return' => 12, 'id_order' => 7, 'id_customer' => 3, 'state' => 1, 'question' => self::QUESTION,
@@ -494,6 +527,7 @@ final class MerchandiseReturnServiceTest extends OrderTestCase
                 'product_id' => 140, 'product_attribute_id' => 0, 'product_name' => 'Product 40', 'product_reference' => 'REF40'],
             ['id_order_return' => 12, 'id_order_detail' => 41, 'id_customization' => 8, 'product_quantity' => 2, 'cancelled' => 0,
                 'product_id' => 141, 'product_attribute_id' => 6, 'product_name' => 'Product 41', 'product_reference' => 'REF41'],
+            ...$extraReturnLines,
         ]);
         $this->orderLines->method('lines')->willReturn($orderLines ?? [self::line(40), self::line(41, ['product_quantity_refunded' => 1])]);
     }

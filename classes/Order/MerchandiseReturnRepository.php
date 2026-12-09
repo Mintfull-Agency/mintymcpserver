@@ -16,6 +16,10 @@ class MerchandiseReturnRepository
     /** Status the core treats as "refused" when it counts what is left to return (OrderReturn::checkEnoughProduct). */
     public const REFUSED_STATE = 4;
 
+    /** The flag row is read once per request (the instance lives for one request). */
+    private bool $flagRead = false;
+    private ?bool $flagState = null;
+
     public function __construct(private readonly \Db $db)
     {
     }
@@ -176,9 +180,20 @@ class MerchandiseReturnRepository
     }
 
     /**
-     * State of the "merchandise_return" feature flag (PrestaShop 9.x), null when the shop has no such flag.
+     * State of the "merchandise_return" feature flag row (PrestaShop 9.x), null when the shop has no such flag.
+     * Only the database layer: ReturnFeatureFlag resolves the environment layers.
      */
     public function featureFlagState(): ?bool
+    {
+        if (!$this->flagRead) {
+            $this->flagState = $this->readFeatureFlagState();
+            $this->flagRead = true;
+        }
+
+        return $this->flagState;
+    }
+
+    private function readFeatureFlagState(): ?bool
     {
         $exists = $this->db->executeS('SHOW TABLES LIKE \'' . _DB_PREFIX_ . 'feature_flag\'');
         if (!is_array($exists) || [] === $exists) {

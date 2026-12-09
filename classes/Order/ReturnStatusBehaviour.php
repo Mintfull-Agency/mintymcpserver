@@ -31,22 +31,24 @@ final class ReturnStatusBehaviour
     }
 
     /**
-     * @param ?bool $flagInDatabase state of the merchandise_return feature flag, null when the core has no such flag (8.x)
-     * @param ?bool $flagInEnvironment PS_FF_MERCHANDISE_RETURN when set, which takes precedence over the database
+     * @param ?bool $flag state of the merchandise_return feature flag as the core resolves it (ReturnFeatureFlag),
+     *                    null when the core has no such flag (8.x)
      * @param bool $symfonySendsEmail the Symfony command handler e-mails the customer (9.2 and later)
      * @param bool $legacyCancelsLines the legacy page marks the lines cancelled (9.2 and later)
      */
-    public static function detect(?bool $flagInDatabase, ?bool $flagInEnvironment, bool $symfonySendsEmail, bool $legacyCancelsLines): self
+    public static function detect(?bool $flag, bool $symfonySendsEmail, bool $legacyCancelsLines): self
     {
         // Without the flag, the Symfony routes of this page are not wired: the legacy page is used.
-        $symfony = null !== $flagInDatabase && ($flagInEnvironment ?? $flagInDatabase);
-
-        return new self($symfony ? self::PAGE_SYMFONY : self::PAGE_LEGACY, $symfonySendsEmail, $legacyCancelsLines);
+        return new self(true === $flag ? self::PAGE_SYMFONY : self::PAGE_LEGACY, $symfonySendsEmail, $legacyCancelsLines);
     }
 
-    public function sendsEmail(bool $statusChanges): bool
+    /**
+     * Whether a status change e-mails the customer. Only called for an actual change: setting the
+     * status the return already has is a no-op of the service (no save, no e-mail).
+     */
+    public function sendsEmail(): bool
     {
-        return self::PAGE_LEGACY === $this->page || ($statusChanges && $this->symfonySendsEmail);
+        return self::PAGE_LEGACY === $this->page || $this->symfonySendsEmail;
     }
 
     public function cancelsLines(bool $newStatusCancels): bool
@@ -61,7 +63,7 @@ final class ReturnStatusBehaviour
     {
         return [
             'page' => $this->page,
-            'emails_customer_on_status_change' => $this->sendsEmail(true),
+            'emails_customer_on_status_change' => $this->sendsEmail(),
             'note' => match (true) {
                 self::PAGE_LEGACY === $this->page => 'The shop uses the legacy Merchandise Returns page: each status change e-mails the customer '
                     . '(template order_return_state)' . ($this->legacyCancelsLines ? ', and a status that cancels the return marks its products cancelled.' : '.'),
