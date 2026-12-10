@@ -2,7 +2,7 @@
 
 > A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: AI assistants (Claude, ChatGPT, Codex, or any other MCP client) read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
-Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect their AI assistant with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks.
+Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect their AI assistant with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks, or publish their tools with the `#[McpTool]` / `#[PsMcpTool]` attributes of PrestaShop's official MCP server.
 
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
@@ -182,7 +182,7 @@ More details: [`docs/index.html#architecture`](docs/index.html#architecture).
 
 ## Extending
 
-Another module can add tools, prompts and rights without touching this one, through the `actionMintyMcpServerRegisterRights` and `actionMintyMcpServerRegisterTools` hooks. Extension rights stay disabled until a super administrator enables them, and the employee still needs the matching profile permission. See [`docs/EXTENDING.md`](docs/EXTENDING.md) and the complete example module in [`docs/examples/mintymcpexample/`](docs/examples/mintymcpexample/).
+Another module can add tools, prompts and rights without touching this one, through the `actionMintyMcpServerRegisterRights` and `actionMintyMcpServerRegisterTools` hooks. A module written for `ps_mcp_server` or the MCP PHP SDK (`isMcpCompliant()` and `#[PsMcpTool]` / `#[McpTool]` attributes) is published as is, with two rights of its own (`<module>.tools.read`, `<module>.tools.write`, checked on the Modules page) plus `personal_data.read`: those tools run with the module's own access, so the employee's permissions on Orders, or beyond viewing Customers, do not apply to them. Extension rights stay disabled until a super administrator enables them, and the employee still needs the matching profile permission. See [`docs/EXTENDING.md`](docs/EXTENDING.md) and the complete example module in [`docs/examples/mintymcpexample/`](docs/examples/mintymcpexample/).
 
 ## Development
 

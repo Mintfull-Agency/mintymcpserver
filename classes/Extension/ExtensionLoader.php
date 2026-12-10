@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Extension;
 
+use Mintfull\MintyMcpServer\Extension\Attribute\AttributeExtensions;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\McpServerFactory;
@@ -11,7 +12,8 @@ use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Security\RightRegistrar;
 
 /**
- * Runs the extension hooks one module at a time.
+ * Runs the extension hooks one module at a time, then publishes the tools other modules
+ * declare with MCP attributes (#[McpTool], #[PsMcpTool]) when they do not use the hook.
  *
  * Calling each hooked module on its own tells which module is declaring a right (so it can
  * only use its own name), and a module that throws is logged and skipped without taking the
@@ -24,11 +26,13 @@ final class ExtensionLoader
     /**
      * @param \Closure(string): list<array{id_module: int, module: string}> $hookedModules modules hooked on a hook, in execution order
      * @param \Closure(string, array<string, mixed>, int): void $execute runs a hook for one module
+     * @param AttributeExtensions|null $attributes tools declared with attributes, null to ignore them
      */
     public function __construct(
         private readonly ModuleLogger $logger,
         private readonly \Closure $hookedModules,
         private readonly \Closure $execute,
+        private readonly ?AttributeExtensions $attributes = null,
     ) {
     }
 
@@ -53,12 +57,14 @@ final class ExtensionLoader
             },
             static function (string $hookName, array $params, int $idModule): void {
                 \Hook::exec($hookName, $params, $idModule, true);
-            }
+            },
+            AttributeExtensions::createDefault()
         );
     }
 
     /**
-     * Fills the catalog with the rights of the modules hooked on actionMintyMcpServerRegisterRights.
+     * Fills the catalog with the rights of the modules hooked on actionMintyMcpServerRegisterRights,
+     * then with the default rights of the tools declared with attributes.
      */
     public function loadRights(RightCatalog $catalog): void
     {
@@ -69,12 +75,16 @@ final class ExtensionLoader
                 'api_version' => McpServerFactory::EXTENSION_API_VERSION,
             ]
         );
+        $this->attributes?->loadRights($catalog, $this->moduleNames(McpServerFactory::HOOK_REGISTER_TOOLS));
     }
 
     /**
-     * Lets the modules hooked on actionMintyMcpServerRegisterTools add their tools and prompts.
+     * Lets the modules hooked on actionMintyMcpServerRegisterTools add their tools and prompts,
+     * then adds the tools the other modules declare with attributes.
+     *
+     * @param RightCatalog|null $rights catalog the registry checks the rights against (the request catalog by default)
      */
-    public function loadTools(ToolRegistry $registry): void
+    public function loadTools(ToolRegistry $registry, ?RightCatalog $rights = null): void
     {
         $this->runPerModule(
             McpServerFactory::HOOK_REGISTER_TOOLS,
@@ -83,6 +93,20 @@ final class ExtensionLoader
                 'api_version' => McpServerFactory::EXTENSION_API_VERSION,
             ]
         );
+        $this->attributes?->loadTools($registry, $rights ?? RightCatalog::shared(), $this->moduleNames(McpServerFactory::HOOK_REGISTER_TOOLS));
+    }
+
+    /**
+     * @return list<string> technical names of the modules hooked on a hook, empty when they cannot be listed
+     */
+    private function moduleNames(string $hookName): array
+    {
+        try {
+            return array_map(static fn (array $module): string => $module['module'], ($this->hookedModules)($hookName));
+        } catch (\Throwable) {
+            // Already logged by runPerModule().
+            return [];
+        }
     }
 
     /**
