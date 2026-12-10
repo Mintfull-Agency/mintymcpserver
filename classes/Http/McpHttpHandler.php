@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Exception\AuthenticationException;
 use Mintfull\MintyMcpServer\Exception\JsonRpcException;
+use Mintfull\MintyMcpServer\History\ChangeStore;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
@@ -33,6 +34,7 @@ final class McpHttpHandler
         private readonly AuditLogRepository $auditLog,
         private readonly ModuleSettings $settings,
         private readonly ModuleLogger $logger,
+        private readonly ChangeStore $changes,
     ) {
     }
 
@@ -116,7 +118,7 @@ final class McpHttpHandler
             $result = $server->handleMessage($payload, $context);
         }
 
-        $this->maybePurgeAuditLog();
+        $this->maybePurge();
 
         if (null === $result) {
             return new HttpResponse(202, $securityHeaders);
@@ -195,10 +197,21 @@ final class McpHttpHandler
         return false;
     }
 
-    private function maybePurgeAuditLog(): void
+    /**
+     * Retention without waiting for a write or for a back-office visit.
+     */
+    private function maybePurge(): void
     {
-        if (1 === random_int(1, 200)) {
+        if (1 !== random_int(1, 200)) {
+            return;
+        }
+        // The request has been handled: a failed purge must not turn its answer into an error.
+        try {
             $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
+            ModuleLogger::purgeFiles($this->settings->logRetentionDays());
+            $this->changes->purgeOld();
+        } catch (\Throwable $e) {
+            $this->logger->error('Retention purge failed: ' . $e->getMessage());
         }
     }
 }

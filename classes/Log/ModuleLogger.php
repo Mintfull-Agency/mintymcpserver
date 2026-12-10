@@ -51,7 +51,7 @@ class ModuleLogger
     {
         try {
             if (null === $this->file) {
-                $directory = rtrim(_PS_ROOT_DIR_, '/') . '/var/logs';
+                $directory = self::directory();
                 if (!is_dir($directory) || !is_writable($directory)) {
                     throw new \RuntimeException($directory . ' is not writable');
                 }
@@ -63,6 +63,43 @@ class ModuleLogger
             // Never let logging break the request, but never lose it either: PHP error log as last resort.
             error_log('mintymcpserver: file log failed (' . $e->getMessage() . '): ' . self::format($message, $context));
         }
+    }
+
+    /**
+     * Deletes the daily files older than $days days. The date is read from the file name,
+     * not from the file time, which a backup restore can change.
+     */
+    public static function purgeFiles(int $days, ?string $directory = null): void
+    {
+        self::deleteFiles(date('Y-m-d', strtotime(sprintf('-%d days', max(1, $days)))), $directory);
+    }
+
+    /**
+     * Deletes every daily file of the module, on uninstall.
+     */
+    public static function purgeAllFiles(?string $directory = null): void
+    {
+        self::deleteFiles(null, $directory);
+    }
+
+    /**
+     * @param string|null $before Y-m-d: files dated before it are deleted; null deletes them all
+     */
+    private static function deleteFiles(?string $before, ?string $directory): void
+    {
+        foreach (glob(($directory ?? self::directory()) . '/' . self::FILE_PREFIX . '-*.log') ?: [] as $path) {
+            if (1 === preg_match('/-(\d{4}-\d{2}-\d{2})\.log$/', $path, $match)
+                && (null === $before || $match[1] < $before)
+                && !unlink($path)
+            ) {
+                error_log('mintymcpserver: could not delete the old log file ' . $path);
+            }
+        }
+    }
+
+    private static function directory(): string
+    {
+        return rtrim(_PS_ROOT_DIR_, '/') . '/var/logs';
     }
 
     /**

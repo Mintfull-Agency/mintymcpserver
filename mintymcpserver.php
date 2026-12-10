@@ -36,6 +36,9 @@ class MintyMcpServer extends Module
         'actionDeleteGDPRCustomer',
     ];
 
+    /** True while a failed install rolls back: its log files say why, they are kept. */
+    private bool $keepLogFiles = false;
+
     public function __construct()
     {
         $this->name = 'mintymcpserver';
@@ -94,6 +97,8 @@ class MintyMcpServer extends Module
             || !$this->registerHook(self::HISTORY_HOOKS)
             || !$this->createExtensionHook()
         ) {
+            // Rollback, not a real uninstall: keep the log file that says why the install failed.
+            $this->keepLogFiles = true;
             $this->uninstall();
 
             return false;
@@ -106,6 +111,9 @@ class MintyMcpServer extends Module
     {
         // Photos dropped in the back office and not attached yet.
         \Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore::removeDirectory();
+        if (!$this->keepLogFiles) {
+            \Mintfull\MintyMcpServer\Log\ModuleLogger::purgeAllFiles();
+        }
         $result = $this->runSqlFile(__DIR__ . '/sql/uninstall.php');
         $result = (new ModuleSettings())->uninstall() && $result;
         foreach (\Mintfull\MintyMcpServer\Translation\TranslationGuidelines::configurationKeys() as $key) {

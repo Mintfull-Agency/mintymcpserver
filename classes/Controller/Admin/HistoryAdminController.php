@@ -69,6 +69,7 @@ final class HistoryAdminController extends AbstractAdminController
         }
         $employee = $this->currentEmployee();
         $page = max(1, $request->query->getInt('page', 1));
+        $this->store->purgeOld();
         $result = $this->store->page($idShop, $employee->isSuperAdmin() ? null : (int) $employee->id, null, $page, self::PER_PAGE);
 
         $rows = [];
