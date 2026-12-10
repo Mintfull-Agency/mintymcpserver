@@ -229,11 +229,12 @@ public function hookActionMintyMcpServerOrderDocuments(array $params): void
 }
 ```
 
-- `addFile($name, $contents)`: the file goes into the folder of the order (sub-folders allowed, unsafe characters replaced, a name already used gets a suffix). Limits: 64 MB per file, 256 MB and 1,000 files per archive; past them the file is listed as missing with the reason, and `addFile` returns `false`.
+- `addFile($name, $contents)`: the file goes into the folder of the order (sub-folders allowed, unsafe characters replaced, a name already used gets a suffix). It is written to disk at once, not kept in memory. Limits: 64 MB per file, 256 MB and 1,000 files per archive; past them the file is listed as missing with the reason, and `addFile` returns `false`.
+- `addFileFromPath($name, $path)`: same, from a file on disk, copied without being loaded in memory. Prefer it for large files (print files, videos). An unreadable file is listed as missing.
 - `addLink($label, $url)`: an http(s) link instead of a file, for a document kept elsewhere or too heavy to copy. It is listed in the answer and in `manifest.json`; it must open without the back-office session.
 - `addMissing($document, $reason)`: a document this order should have but that is not available yet. The assistant reports it to the user.
-- Everything is credited to your module (`source`) in the answer. If your module throws, the error is logged, the order gets a missing entry "Documents of <module>" and the export goes on.
-- The hook runs inside an MCP call, once per order (up to 50 orders per call): keep it fast, and fetch remote files with a short timeout.
+- Everything is credited to your module (`source`) in the answer. If your module throws, the error is logged with its message, the order gets a missing entry "Documents of <module>" with a generic reason (the message may hold paths or SQL, it is not sent to the assistant) and the export goes on.
+- The hook runs inside an MCP call, once per order (up to 50 orders per call): keep it fast, and fetch remote files with a short timeout. A call stops taking new orders once it has used half of `max_execution_time` (40 seconds at most) and answers a cursor to continue, but it cannot interrupt your hook.
 - Your files hold customer data: the tool already requires `orders.read` and `personal_data.read`, so the connection is allowed to see them.
 
 ## What the server guarantees

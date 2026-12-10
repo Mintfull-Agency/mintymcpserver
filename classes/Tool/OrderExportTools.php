@@ -45,7 +45,8 @@ final class OrderExportTools implements ToolProviderInterface
                 static function (object $order, OrderDocuments $documents, int $idShop) use ($extensions): void {
                     $extensions->collectOrderDocuments($order, $documents, $idShop);
                 },
-                static fn (string $id): string => \Context::getContext()->link->getModuleLink('mintymcpserver', 'export', ['id' => $id], true, null, $ctx->idShop)
+                static fn (string $id): string => \Context::getContext()->link->getModuleLink('mintymcpserver', 'export', ['id' => $id], true, null, $ctx->idShop),
+                OrderDocumentExporter::timeBudget((int) ini_get('max_execution_time'))
             );
         });
     }
@@ -60,7 +61,7 @@ final class OrderExportTools implements ToolProviderInterface
                 . 'delivery slip and credit slips as the back office renders them, plus the files other modules add for the order '
                 . '(print files, labels...), and manifest.json. Answers a download link valid one hour, what each order got, and what is '
                 . 'missing and why. Orders are taken by increasing id: for many orders, call again with cursor=next_cursor and the same '
-                . 'filters until has_more is false. Read only: nothing changes in the shop, no invoice is created. The documents hold '
+                . 'filters until has_more is false (a call may export fewer orders than asked, to stay within the time of one request). Read only: nothing changes in the shop, no invoice is created. The documents hold '
                 . 'customer names and addresses, hence personal_data.read.',
                 [
                     'order_ids' => Schema::idList('Only these orders (50 at most).'),

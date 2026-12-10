@@ -10,6 +10,7 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Order\OrderDocumentExporter;
 use Mintfull\MintyMcpServer\Order\OrderPdfRenderer;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -21,6 +22,8 @@ final class OrderDocumentExporterTest extends TestCase
 
     /** @var list<int> orders handed to the modules */
     private array $collected = [];
+
+    private float $clock = 1000.0;
 
     protected function setUp(): void
     {
@@ -95,6 +98,68 @@ final class OrderDocumentExporterTest extends TestCase
         self::assertNotNull($result['download']);
     }
 
+    public function testExport_TimeBudgetSpent_StopsThePageAndGivesTheCursorOfTheLastOrderExported(): void
+    {
+        $this->orders->method('forExport')->willReturn([self::row(7), self::row(8), self::row(9)]);
+        // Each PDF takes 6 seconds; the budget is 10.
+        $this->renderer->method('render')->willReturnCallback(function (int $idOrder): array {
+            $this->clock += 6.0;
+
+            return ['files' => [['name' => 'invoice.pdf', 'contents' => '%PDF']], 'missing' => null];
+        });
+
+        $result = $this->exporter(10.0)->export([], null, ['invoice'], false, 0, 3, 1, 4);
+
+        self::assertSame([7, 8], array_column($result['orders'], 'id_order'));
+        self::assertTrue($result['has_more']);
+        self::assertSame(8, $result['next_cursor']);
+        self::assertStringContainsString('stopped at 2 orders', $result['hint']);
+        self::assertStringContainsString('cursor=8', $result['hint']);
+    }
+
+    public function testExport_FirstOrderAlreadyOverTheBudget_IsStillExported(): void
+    {
+        $this->orders->method('forExport')->willReturn([self::row(7), self::row(8)]);
+        $this->renderer->method('render')->willReturnCallback(function (): array {
+            $this->clock += 60.0;
+
+            return ['files' => [['name' => 'invoice.pdf', 'contents' => '%PDF']], 'missing' => null];
+        });
+
+        $result = $this->exporter(10.0)->export([], null, ['invoice'], false, 0, 2, 1, 4);
+
+        self::assertSame([7], array_column($result['orders'], 'id_order'));
+        self::assertSame(7, $result['next_cursor']);
+        self::assertNotNull($result['download']);
+    }
+
+    public function testExport_AfterTheArchiveIsWritten_NoStagedFileIsLeft(): void
+    {
+        $this->orders->method('forExport')->willReturn([self::row(7)]);
+        $this->renderer->method('render')->willReturn(['files' => [['name' => 'invoice.pdf', 'contents' => '%PDF']], 'missing' => null]);
+
+        $this->exporter()->export([], null, ['invoice'], false, 0, 25, 1, 4);
+
+        self::assertSame([], glob($this->directory . 'staging-*') ?: []);
+    }
+
+    /**
+     * @return iterable<string, array{int, float}>
+     */
+    public static function timeLimits(): iterable
+    {
+        yield 'no limit' => [0, 40.0];
+        yield '30 seconds' => [30, 15.0];
+        yield '5 seconds' => [5, 5.0];
+        yield '300 seconds' => [300, 40.0];
+    }
+
+    #[DataProvider('timeLimits')]
+    public function testTimeBudget_MaxExecutionTime_KeepsAMargin(int $maxExecutionTime, float $expected): void
+    {
+        self::assertSame($expected, OrderDocumentExporter::timeBudget($maxExecutionTime));
+    }
+
     public function testExport_NoOrder_SaysSoWithoutArchive(): void
     {
         $this->orders->method('forExport')->willReturn([]);
@@ -106,7 +171,7 @@ final class OrderDocumentExporterTest extends TestCase
         self::assertSame('No order matches: nothing to export.', $result['hint']);
     }
 
-    private function exporter(): OrderDocumentExporter
+    private function exporter(float $timeBudget = OrderDocumentExporter::MAX_TIME_BUDGET): OrderDocumentExporter
     {
         return new OrderDocumentExporter(
             $this->orders,
@@ -119,7 +184,9 @@ final class OrderDocumentExporterTest extends TestCase
                 $documents->from('printmodule')->addFile('print.zip', 'PK');
                 $documents->from('mintymcpserver');
             },
-            static fn (string $id): string => 'https://shop.test/export?id=' . $id
+            static fn (string $id): string => 'https://shop.test/export?id=' . $id,
+            $timeBudget,
+            fn (): float => $this->clock
         );
     }
 

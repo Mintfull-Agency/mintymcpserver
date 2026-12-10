@@ -24,7 +24,11 @@ class OrderPdfRenderer
         $order = new \Order($idOrder);
         $context = \Context::getContext();
         $previousLanguage = $context->language;
-        $context->language = new \Language((int) $order->id_lang);
+        $language = new \Language((int) $order->id_lang);
+        if (\Validate::isLoadedObject($language)) {
+            // A deleted language falls back to the one of the context.
+            $context->language = $language;
+        }
 
         try {
             return match ($type) {

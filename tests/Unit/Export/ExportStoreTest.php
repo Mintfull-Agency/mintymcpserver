@@ -6,7 +6,6 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Export;
 
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Dto\Token;
-use Mintfull\MintyMcpServer\Export\ExportBundle;
 use Mintfull\MintyMcpServer\Export\ExportDownload;
 use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\Export\StoredExport;
@@ -80,6 +79,48 @@ final class ExportStoreTest extends TestCase
         self::assertNotNull($this->store()->find($recent->id));
     }
 
+    public function testSave_LeavesOnlyTheArchiveAndItsMetadata(): void
+    {
+        $this->saveOne();
+
+        $entries = array_values(array_diff(scandir($this->directory) ?: [], ['.', '..', '.htaccess', 'index.php']));
+        self::assertCount(2, $entries);
+        self::assertSame(['json', 'zip'], array_map(static fn (string $e): string => pathinfo($e, PATHINFO_EXTENSION), $entries));
+    }
+
+    public function testPurgeExpired_UnreadableMetadata_IsKeptWhileAnArchiveCouldStillBeBeingSaved(): void
+    {
+        // File times are real: the clock of the store follows them here.
+        $this->now = new \DateTimeImmutable('@' . time());
+        $this->saveOne();
+        // Another server is writing this one: empty for now, as a non-atomic write would show it.
+        file_put_contents($this->directory . str_repeat('b', 64) . '.json', '');
+        touch($this->directory . str_repeat('b', 64) . '.zip');
+
+        self::assertSame(0, $this->store()->purgeExpired());
+        self::assertFileExists($this->directory . str_repeat('b', 64) . '.zip');
+
+        $this->now = $this->now->modify('+61 minutes');
+        $this->store()->purgeExpired();
+        self::assertFileDoesNotExist($this->directory . str_repeat('b', 64) . '.json');
+        self::assertFileDoesNotExist($this->directory . str_repeat('b', 64) . '.zip');
+    }
+
+    public function testPurgeExpired_StagingFolderOfAnInterruptedExport_IsDeletedOnceStale(): void
+    {
+        $bundle = $this->store()->newBundle();
+        $bundle->add('R-7/invoice.pdf', '%PDF');
+        $staging = dirname(array_values($bundle->files())[0]);
+        $this->now = new \DateTimeImmutable('@' . time());
+
+        $this->store()->purgeExpired();
+        self::assertDirectoryExists($staging);
+
+        $this->now = $this->now->modify('+61 minutes');
+        $this->store()->purgeExpired();
+        self::assertDirectoryDoesNotExist($staging);
+    }
+
     public function testDownload_ValidLink_ResolvesAndIsAudited(): void
     {
         $export = $this->saveOne();
@@ -118,10 +159,14 @@ final class ExportStoreTest extends TestCase
 
     private function saveOne(): StoredExport
     {
-        $bundle = new ExportBundle();
+        $bundle = $this->store()->newBundle();
         $bundle->add('R-7/invoice.pdf', '%PDF-1.4');
 
-        return $this->store()->save($bundle, ['orders' => [7, 9]], 1, 4, 'orders-7-9');
+        try {
+            return $this->store()->save($bundle, ['orders' => [7, 9]], 1, 4, 'orders-7-9');
+        } finally {
+            $bundle->discard();
+        }
     }
 
     private function store(): ExportStore

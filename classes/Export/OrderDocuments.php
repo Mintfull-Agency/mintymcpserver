@@ -65,16 +65,21 @@ final class OrderDocuments
      */
     public function addFile(string $name, string $contents): bool
     {
-        try {
-            $path = $this->bundle->add($this->folder . '/' . $name, $contents);
-        } catch (ExportLimitReached $e) {
-            $this->addMissing($name, $e->getMessage());
+        return $this->stage($name, fn (string $path): string => $this->bundle->add($path, $contents));
+    }
 
-            return false;
-        }
-        $this->files[] = ['name' => substr($path, strlen($this->folder) + 1), 'source' => $this->source];
-
-        return true;
+    /**
+     * Same as addFile(), from a file on disk: it is copied without being loaded in memory, the way to
+     * add large files (print files, videos...).
+     *
+     * @api
+     *
+     * @return bool false when the file could not join the archive (unreadable, too heavy, archive full):
+     *              it is then listed as missing, with the reason
+     */
+    public function addFileFromPath(string $name, string $sourcePath): bool
+    {
+        return $this->stage($name, fn (string $path): string => $this->bundle->addFromFile($path, $sourcePath));
     }
 
     /**
@@ -130,6 +135,24 @@ final class OrderDocuments
             'links' => $this->links,
             'missing' => $this->missing,
         ];
+    }
+
+    /**
+     * @param \Closure(string): string $add adds the file at a path of the archive, returns the path it got
+     */
+    private function stage(string $name, \Closure $add): bool
+    {
+        try {
+            $path = $add($this->folder . '/' . $name);
+        } catch (\RuntimeException $e) {
+            // ExportLimitReached included; the messages hold no server path.
+            $this->addMissing($name, $e->getMessage());
+
+            return false;
+        }
+        $this->files[] = ['name' => substr($path, strlen($this->folder) + 1), 'source' => $this->source];
+
+        return true;
     }
 
     private static function text(string $value, int $max): string

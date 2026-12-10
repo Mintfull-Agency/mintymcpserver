@@ -128,15 +128,22 @@ final class ExtensionLoaderTest extends TestCase
                 }
             }
         );
-        $documents = new OrderDocuments(new ExportBundle(), 7, 'R', 'R-7');
+        $bundle = new ExportBundle(sys_get_temp_dir() . '/mintymcpserver-loader-test-' . bin2hex(random_bytes(4)));
+        $documents = new OrderDocuments($bundle, 7, 'R', 'R-7');
 
-        $loader->collectOrderDocuments($order, $documents, 1);
-        $documents->addFile('after.pdf', '%PDF');
+        try {
+            $loader->collectOrderDocuments($order, $documents, 1);
+            $documents->addFile('after.pdf', '%PDF');
+        } finally {
+            $bundle->discard();
+        }
 
         $summary = $documents->summary();
         self::assertSame(['printfiles', 'broken', 'mintymcpserver'], array_column($summary['files'], 'source'));
-        self::assertSame([['document' => 'Documents of broken', 'reason' => 'The module failed: API down', 'source' => 'broken']], $summary['missing']);
+        // The exception message stays in the log: it may hold paths or SQL.
+        self::assertSame([['document' => 'Documents of broken', 'reason' => 'The module failed (details in the module log).', 'source' => 'broken']], $summary['missing']);
         self::assertCount(1, $this->errors);
+        self::assertStringContainsString('API down', $this->errors[0]);
     }
 
     public function testLoadRights_ModuleListFails_IsLogged(): void

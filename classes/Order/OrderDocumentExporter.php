@@ -15,17 +15,27 @@ use Mintfull\MintyMcpServer\Repository\OrderRepository;
  * PDFs of PrestaShop and the files added by other modules, plus manifest.json.
  *
  * Orders are taken by increasing id after a cursor, a page at a time, so that hundreds of orders
- * are exported in a few calls, each within the time of a PHP request.
+ * are exported in a few calls. A page stops early once its time budget is spent (PDF rendering and
+ * module files can be slow): the answer then gives the cursor of the last order exported, so no
+ * call runs into max_execution_time.
  */
 class OrderDocumentExporter
 {
     public const MAX_ORDERS = 50;
     public const DEFAULT_ORDERS = 25;
 
+    /** Seconds a page may take when PHP has no time limit, and at most in any case. */
+    public const MAX_TIME_BUDGET = 40.0;
+
+    /** @var \Closure(): float */
+    private readonly \Closure $clock;
+
     /**
      * @param \Closure(int): ?object $loadOrder the \Order, null when it cannot be loaded
      * @param \Closure(object, OrderDocuments, int): void $collectFromModules runs actionMintyMcpServerOrderDocuments
      * @param \Closure(string): string $downloadUrl link of an archive from its id
+     * @param float $timeBudget seconds after which the page stops at the order being exported (see timeBudget())
+     * @param (\Closure(): float)|null $clock seconds, microtime(true) by default
      */
     public function __construct(
         private readonly OrderRepository $orders,
@@ -35,7 +45,23 @@ class OrderDocumentExporter
         private readonly \Closure $loadOrder,
         private readonly \Closure $collectFromModules,
         private readonly \Closure $downloadUrl,
+        private readonly float $timeBudget = self::MAX_TIME_BUDGET,
+        ?\Closure $clock = null,
     ) {
+        $this->clock = $clock ?? static fn (): float => microtime(true);
+    }
+
+    /**
+     * Half of max_execution_time, between 5 and MAX_TIME_BUDGET seconds: the request has already
+     * spent some time before the tool runs, and the archive is written after the last order.
+     */
+    public static function timeBudget(int $maxExecutionTime): float
+    {
+        if ($maxExecutionTime <= 0) {
+            return self::MAX_TIME_BUDGET;
+        }
+
+        return max(5.0, min(self::MAX_TIME_BUDGET, $maxExecutionTime / 2));
     }
 
     /**
@@ -47,14 +73,37 @@ class OrderDocumentExporter
      */
     public function export(array $filters, ?array $orderIds, array $types, bool $withModules, int $afterId, int $limit, int $idShop, int $idToken): array
     {
+        $startedAt = ($this->clock)();
         $limit = max(1, min(self::MAX_ORDERS, $limit));
-        $rows = $this->orders->forExport($filters, $orderIds, $idShop, $afterId, $limit + 1);
-        $hasMore = count($rows) > $limit;
-        $rows = array_slice($rows, 0, $limit);
+        $found = $this->orders->forExport($filters, $orderIds, $idShop, $afterId, $limit + 1);
+        $page = array_slice($found, 0, $limit);
 
-        $bundle = new ExportBundle();
+        $bundle = $this->store->newBundle();
+        try {
+            return $this->exportPage($bundle, $found, $page, $types, $withModules, $idShop, $idToken, $startedAt);
+        } finally {
+            $bundle->discard();
+        }
+    }
+
+    /**
+     * @param list<array{id_order: int, reference: string}> $found the page plus the next order, if any
+     * @param list<array{id_order: int, reference: string}> $page
+     * @param list<string> $types
+     *
+     * @return array<string, mixed>
+     */
+    private function exportPage(ExportBundle $bundle, array $found, array $page, array $types, bool $withModules, int $idShop, int $idToken, float $startedAt): array
+    {
+        $rows = [];
         $summaries = [];
-        foreach ($rows as $row) {
+        $cutShort = false;
+        foreach ($page as $row) {
+            if ([] !== $rows && ($this->clock)() - $startedAt >= $this->timeBudget) {
+                $cutShort = true;
+                break;
+            }
+            $rows[] = $row;
             $documents = new OrderDocuments(
                 $bundle,
                 $row['id_order'],
@@ -73,6 +122,7 @@ class OrderDocumentExporter
             $summaries[] = $documents->summary();
         }
 
+        $hasMore = count($found) > count($rows);
         $nextCursor = $hasMore && [] !== $rows ? $rows[count($rows) - 1]['id_order'] : null;
         $totals = [
             'orders' => count($summaries),
@@ -106,7 +156,7 @@ class OrderDocumentExporter
             'totals' => $totals,
             'has_more' => $hasMore,
             'next_cursor' => $nextCursor,
-            'hint' => self::hint($download, $hasMore, $nextCursor, [] === $rows),
+            'hint' => self::hint($download, $hasMore, $nextCursor, [] === $rows, $cutShort ? count($rows) : null),
         ];
     }
 
@@ -133,8 +183,9 @@ class OrderDocumentExporter
 
     /**
      * @param array<string, mixed>|null $download
+     * @param int|null $cutAt orders exported when the time budget cut the page short
      */
-    private static function hint(?array $download, bool $hasMore, ?int $nextCursor, bool $noOrder): string
+    private static function hint(?array $download, bool $hasMore, ?int $nextCursor, bool $noOrder, ?int $cutAt): string
     {
         if ($noOrder) {
             return 'No order matches: nothing to export.';
@@ -144,6 +195,9 @@ class OrderDocumentExporter
             $parts[] = 'Download the archive within one hour (the link needs no login; it dies with this connection, so do not share it).';
         } else {
             $parts[] = 'No file was produced for these orders: see missing.';
+        }
+        if (null !== $cutAt) {
+            $parts[] = sprintf('The archive stopped at %d orders to stay within the time of one request.', $cutAt);
         }
         if ($hasMore) {
             $parts[] = sprintf('More orders match: call again with cursor=%d and the same filters.', (int) $nextCursor);

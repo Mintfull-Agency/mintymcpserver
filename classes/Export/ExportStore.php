@@ -10,13 +10,19 @@ namespace Mintfull\MintyMcpServer\Export;
  * The folder sits in upload/ (shared between the web servers of a shop, like the dropped photos)
  * but is never served directly: the public id of an archive is a 128-bit random value, and the
  * files are named after its SHA-256, so knowing a download link gives no path to the file. The
- * folder also refuses listing and direct access (index.php, .htaccess). Expired archives are
- * deleted on the next export.
+ * folder also refuses listing and direct access (index.php, .htaccess). Expired archives, and
+ * the leftovers of an export interrupted by a fatal error, are deleted on the next export.
+ *
+ * Several web servers may share the folder: the metadata of an archive is written to a temporary
+ * file then renamed (atomic), and the purge only deletes unreadable metadata once it is older
+ * than the lifetime of an archive, so an archive being saved elsewhere is never taken for a
+ * broken one.
  */
 class ExportStore
 {
     public const LIFETIME_SECONDS = 3600;
     private const FOLDER = 'mintymcpserver-exports/';
+    private const STAGING_PREFIX = 'staging-';
 
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $now;
@@ -42,7 +48,17 @@ class ExportStore
     }
 
     /**
-     * Writes the bundle and manifest.json as one zip archive.
+     * An empty bundle whose files are staged in a folder of its own, inside the export folder.
+     *
+     * @throws \RuntimeException
+     */
+    public function newBundle(): ExportBundle
+    {
+        return new ExportBundle($this->ensureDirectory() . self::STAGING_PREFIX . bin2hex(random_bytes(16)) . '/');
+    }
+
+    /**
+     * Writes the bundle and manifest.json as one zip archive. The bundle is left as is: discard it.
      *
      * @param array<string, mixed> $manifest
      *
@@ -59,10 +75,11 @@ class ExportStore
 
         $zip = new \ZipArchive();
         if (true !== $zip->open($temporary, \ZipArchive::CREATE | \ZipArchive::OVERWRITE)) {
-            throw new \RuntimeException('The export archive cannot be created in ' . $directory . '.');
+            throw new \RuntimeException('The export archive cannot be created in ' . $this->shownDirectory() . '.');
         }
-        foreach ($bundle->files() as $path => $contents) {
-            $zip->addFromString($path, $contents);
+        foreach ($bundle->files() as $path => $staged) {
+            // Read from disk when the archive is closed: the contents never sit in memory.
+            $zip->addFile($staged, $path);
             // PDF and zip files are already compressed.
             if (preg_match('/\.(pdf|zip|png|jpe?g|webp|gif)$/i', $path)) {
                 $zip->setCompressionName($path, \ZipArchive::CM_STORE);
@@ -71,7 +88,7 @@ class ExportStore
         $zip->addFromString('manifest.json', (string) json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         if (!$zip->close() || !rename($temporary, $base . '.zip')) {
             self::unlink($temporary);
-            throw new \RuntimeException('The export archive could not be written in ' . $directory . '.');
+            throw new \RuntimeException('The export archive could not be written in ' . $this->shownDirectory() . '.');
         }
 
         $export = new StoredExport(
@@ -89,9 +106,12 @@ class ExportStore
             'size' => $export->size,
             'expires_at' => $export->expiresAt->format(\DateTimeInterface::ATOM),
         ];
-        if (false === file_put_contents($base . '.json', (string) json_encode($meta), LOCK_EX)) {
+        // Written aside then renamed: a reader never sees a half-written file.
+        $metaTemporary = $base . '.meta.tmp';
+        if (false === file_put_contents($metaTemporary, (string) json_encode($meta)) || !rename($metaTemporary, $base . '.json')) {
+            self::unlink($metaTemporary);
             self::unlink($base . '.zip');
-            throw new \RuntimeException('The export archive could not be registered in ' . $directory . '.');
+            throw new \RuntimeException('The export archive could not be registered in ' . $this->shownDirectory() . '.');
         }
 
         return $export;
@@ -128,7 +148,8 @@ class ExportStore
     }
 
     /**
-     * Deletes the expired archives, and leftovers of an interrupted write older than the lifetime.
+     * Deletes the expired archives, and the leftovers of an interrupted export (archive without
+     * metadata, unreadable metadata, staging folder) once they are older than the lifetime.
      *
      * @return int number of archives deleted
      */
@@ -137,23 +158,31 @@ class ExportStore
         if (!is_dir($this->directory)) {
             return 0;
         }
-        $now = ($this->now)();
+        $now = ($this->now)()->getTimestamp();
+        $staleBefore = $now - self::LIFETIME_SECONDS;
         $deleted = 0;
         foreach (scandir($this->directory) ?: [] as $entry) {
             $file = $this->directory . $entry;
-            if (str_ends_with($entry, '.json')) {
-                $meta = json_decode((string) file_get_contents($file), true);
+            if (str_starts_with($entry, self::STAGING_PREFIX)) {
+                if (is_dir($file) && self::modifiedAt($file) < $staleBefore) {
+                    ExportBundle::removeFolder($file);
+                }
+            } elseif (str_ends_with($entry, '.json')) {
+                $meta = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
                 $expiresAt = is_array($meta) && isset($meta['expires_at']) ? strtotime((string) $meta['expires_at']) : false;
-                if (false === $expiresAt || $expiresAt <= $now->getTimestamp()) {
-                    $base = substr($file, 0, -5);
-                    self::unlink($base . '.zip');
+                $expired = false === $expiresAt
+                    // Unreadable: only a leftover once older than any archive could live.
+                    ? self::modifiedAt($file) < $staleBefore
+                    : $expiresAt <= $now;
+                if ($expired) {
+                    self::unlink(substr($file, 0, -5) . '.zip');
                     self::unlink($file);
                     ++$deleted;
                 }
             } elseif ((str_ends_with($entry, '.tmp') || str_ends_with($entry, '.zip'))
                 && is_file($file)
-                && !is_file(preg_replace('/\.(tmp|zip)$/', '.json', $file) ?? '')
-                && (int) filemtime($file) < $now->getTimestamp() - self::LIFETIME_SECONDS) {
+                && !is_file(preg_replace('/(\.meta)?\.(tmp|zip)$/', '.json', $file) ?? '')
+                && self::modifiedAt($file) < $staleBefore) {
                 self::unlink($file);
             }
         }
@@ -172,6 +201,8 @@ class ExportStore
         foreach (scandir($this->directory) ?: [] as $entry) {
             if (is_file($this->directory . $entry)) {
                 unlink($this->directory . $entry);
+            } elseif (str_starts_with($entry, self::STAGING_PREFIX)) {
+                ExportBundle::removeFolder($this->directory . $entry);
             }
         }
         rmdir($this->directory);
@@ -184,6 +215,24 @@ class ExportStore
         }
     }
 
+    /**
+     * 0 when the file is gone (deleted meanwhile by another server).
+     */
+    private static function modifiedAt(string $file): int
+    {
+        clearstatcache(true, $file);
+
+        return file_exists($file) ? (int) filemtime($file) : 0;
+    }
+
+    /**
+     * The folder as shown in error messages, which may reach the MCP client: no absolute path.
+     */
+    private function shownDirectory(): string
+    {
+        return 'the export folder (' . basename(rtrim($this->directory, '/')) . ')';
+    }
+
     private static function fileKey(string $id): string
     {
         return hash('sha256', 'mintymcpserver-export:' . $id);
@@ -193,7 +242,7 @@ class ExportStore
     {
         $directory = $this->directory;
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            throw new \RuntimeException('The export folder ' . $directory . ' cannot be created.');
+            throw new \RuntimeException('The export folder (' . basename(rtrim($directory, '/')) . ') cannot be created.');
         }
         if (!is_file($directory . 'index.php')) {
             file_put_contents($directory . 'index.php', "<?php\nheader('HTTP/1.1 404 Not Found');\nexit;\n");

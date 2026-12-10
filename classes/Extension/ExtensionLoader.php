@@ -125,7 +125,8 @@ final class ExtensionLoader
                 'api_version' => McpServerFactory::EXTENSION_API_VERSION,
             ],
             static function (string $module, \Throwable $e) use ($documents): void {
-                $documents->from($module)->addMissing('Documents of ' . $module, 'The module failed: ' . $e->getMessage());
+                // The message may hold paths or SQL: it stays in the module log.
+                $documents->from($module)->addMissing('Documents of ' . $module, 'The module failed (details in the module log).');
             }
         );
         $documents->from('mintymcpserver');
