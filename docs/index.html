@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "215 MCP tools, plus 3 compact mode tools",
+    "216 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -310,7 +310,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <li>The employee connects their AI assistant with their back-office account (OAuth 2.1, nothing to copy) or with a personal access key (for scripts and tools that cannot do OAuth).</li>
   <li>Every tool call is written to an audit log. Most writes are also kept in a history, with the values they replaced, so they can be undone.</li>
   <li>Writes go through PrestaShop core objects and commands: same validations, same hooks, same e-mails as the back office.</li>
-  <li>Other modules can add their own rights, tools and prompts through two hooks.</li>
+  <li>Other modules can add their own rights, tools and prompts through two hooks, and their own files to order exports through a third.</li>
   <li>No other module is required (unlike the <code>ps_mcp_server</code>, <code>ps_mcp_tools</code> and <code>ps_accounts</code> set).</li>
 </ul>
 </section>
@@ -515,7 +515,7 @@ codex mcp login my-shop</code></pre>
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
 # Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.5.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
-<p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the two extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
+<p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the three extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
 </section>
 
@@ -762,7 +762,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <section id="web-server" aria-labelledby="web-server-title">
 <h3 id="web-server-title">Web server</h3>
 <ul>
-  <li>Dropped photos: stored under <code>upload/mintymcpserver/</code> with random names, served only through the back office. Apache refuses direct access (<code>.htaccess</code> created by the module). On nginx, add <code>location ^~ /upload/mintymcpserver/ { deny all; }</code>.</li>
+  <li>Dropped photos: stored under <code>upload/mintymcpserver/</code> with random names, served only through the back office. Apache refuses direct access (<code>.htaccess</code> created by the module). On nginx, add <code>location ^~ /upload/mintymcpserver { deny all; }</code> (no trailing slash: it also covers the order document archives of <code>upload/mintymcpserver-exports/</code>).</li>
   <li>Apache with PHP-FPM: if the <code>Authorization</code> header does not reach PHP, add to <code>.htaccess</code>: <code>SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1</code>.</li>
   <li>The MCP server also works when the shop is in maintenance mode.</li>
 </ul>
@@ -863,9 +863,10 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tbody>
 <tr><th scope="row"><code>actionMintyMcpServerRegisterRights</code></th><td><code>$params['rights']</code> (<code>RightRegistrar</code> bound to the calling module), <code>$params['api_version']</code></td><td>Declare the module's rights. Called before the tools hook.</td></tr>
 <tr><th scope="row"><code>actionMintyMcpServerRegisterTools</code></th><td><code>$params['registry']</code> (<code>ToolRegistry</code>), <code>$params['api_version']</code></td><td>Add tool and prompt providers (<code>addProvider()</code>).</td></tr>
+<tr><th scope="row"><code>actionMintyMcpServerOrderDocuments</code></th><td><code>$params['order']</code> (<code>Order</code>), <code>$params['documents']</code> (<code>Export\OrderDocuments</code>), <code>$params['id_shop']</code>, <code>$params['api_version']</code></td><td>Since 1.1. Add files (<code>addFile()</code>, or <code>addFileFromPath()</code> for large files, copied without being loaded in memory), links (<code>addLink()</code>) or missing documents (<code>addMissing()</code>) to the folder of an order in <code>orders_export_documents</code>. A module that throws is noted as missing for that order.</td></tr>
 </tbody></table></div>
 <ul>
-  <li><code>$params['api_version']</code> is <code>McpServerFactory::EXTENSION_API_VERSION</code>, currently <code>'1.0'</code>. The minor number goes up when the contract grows without breaking anything, the major number only when it breaks: check the major number before registering.</li>
+  <li><code>$params['api_version']</code> is <code>McpServerFactory::EXTENSION_API_VERSION</code>, currently <code>'1.1'</code> (1.1 added the order documents hook). The minor number goes up when the contract grows without breaking anything, the major number only when it breaks: check the major number before registering.</li>
   <li>The hooks run module by module: an exception is logged with the module name, that module is skipped, the server and the other modules carry on.</li>
   <li>Classes and methods marked <code>@api</code> are the public contract. The rest may change without notice.</li>
   <li>A module right (<code>ExtensionRight</code>) is named <code>&lt;module_technical_name&gt;.&lt;name&gt;</code> (lowercase, 100 characters at most), is tied to a tab and a permission, cannot redefine a built-in right nor another module's (50 rights at most per module), and stays disabled until a super administrator ticks it in Settings, "Rights added by other modules" block. When the module is uninstalled, its rights disappear from the catalog; tokens stay valid for their other rights.</li>
@@ -914,7 +915,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>215 tools</strong>: 194 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 96 tools read, 119 write; 50 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 50 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -1108,7 +1109,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </tbody></table></div>
 </section>
 <section id="tools-orders" aria-labelledby="tools-orders-title">
-<h3 id="tools-orders-title">Orders (20)</h3>
+<h3 id="tools-orders-title">Orders (21)</h3>
 <p>Orders are never deleted: cancelling an order gives it the Canceled status. Writes on orders are not recorded in the history: they cannot be undone with <code>change_revert</code>.</p>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Orders" domain</caption>
@@ -1122,6 +1123,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs <code>confirm_paid</code>=true.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_edit_options"><th scope="row"><code>order_edit_options</code></th><td>What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_documents_list"><th scope="row"><code>order_documents_list</code></th><td>Invoices, delivery slips, credit slips and payments of an order, without the PDFs.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-orders_export_documents"><th scope="row"><code>orders_export_documents</code></th><td>Zip archive of the PDF invoices, delivery slips and credit slips of up to 50 orders, with the files other modules add, behind a download link valid one hour; <code>next_cursor</code> walks hundreds of orders.</td><td><code>orders.read</code>, <code>personal_data.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_set_carrier"><th scope="row"><code>order_set_carrier</code></th><td>Changes the carrier of a shipment; PrestaShop recalculates the shipping costs and the totals.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_set_address"><th scope="row"><code>order_set_address</code></th><td>Replaces the delivery or invoice address with another address of the customer; taxes and totals recalculated.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_add_payment"><th scope="row"><code>order_add_payment</code></th><td>Records a payment received for an order, without changing its status.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
@@ -1333,7 +1335,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   <li>A product that carries an ecotax in another shop is switched to virtual from the back office ("All shops" context).</li>
   <li>Order product lines (<code>order_add_product</code>, <code>order_update_product</code>, <code>order_delete_product</code>) are only offered on PrestaShop 8.1 to 9.1; on 9.2 and later, they are edited in the back office.</li>
   <li>Main menu items cannot be removed over MCP yet.</li>
-  <li>Invoice and credit slip PDFs are not returned: open them from the back office.</li>
+  <li>PDF documents of orders are only returned as a zip archive behind a download link valid one hour (<code>orders_export_documents</code>), not inside the MCP answer.</li>
   <li><code>category_delete</code>, <code>product_delete</code> and deleting a brand, a supplier or an attribute value trigger the core's clean-up of cart rule conditions (<code>CartRule::cleanProductRuleIntegrity()</code>); the last three report it and require rights on the shops of the affected cart rules.</li>
   <li>The safeguards between modules (prefix, reserved names, built-in rights that cannot be redefined) prevent conflicts, but this is not a sandbox: an extension module runs PHP on the shop. Only install modules you trust.</li>
   <li>Hosted clients (claude.ai, ChatGPT) need a public HTTPS address: test a shop on <code>localhost</code> with Claude Code or Codex.</li>
@@ -1430,12 +1432,12 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "1.5.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 215,
-  "always": 194,
+  "total_regular": 216,
+  "always": 195,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
-  "read_only": 96,
+  "read_only": 97,
   "write": 119,
   "dry_run": 50,
   "recorded_in_history": 89
@@ -3296,6 +3298,23 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "group_label": "Orders",
    "rights": [
     "orders.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "always"
+  },
+  {
+   "name": "orders_export_documents",
+   "title": "Export order documents",
+   "description": "Zip archive of the PDF invoices, delivery slips and credit slips of up to 50 orders, with the files other modules add, behind a download link valid one hour; next_cursor walks hundreds of orders.",
+   "group": "orders",
+   "group_label": "Orders",
+   "rights": [
+    "orders.read",
+    "personal_data.read"
    ],
    "read_only": true,
    "destructive": false,

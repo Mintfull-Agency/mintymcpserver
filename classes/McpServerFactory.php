@@ -94,7 +94,15 @@ final class McpServerFactory
      *
      * @api
      */
-    public const EXTENSION_API_VERSION = '1.0';
+    public const EXTENSION_API_VERSION = '1.1';
+
+    /**
+     * Receives $params['order'] (\Order), $params['documents'] (Export\OrderDocuments), $params['id_shop'] and
+     * $params['api_version'] during orders_export_documents: modules add their own files for the order (since 1.1).
+     *
+     * @api
+     */
+    public const HOOK_ORDER_DOCUMENTS = 'actionMintyMcpServerOrderDocuments';
 
     public static function createHttpHandler(string $serverVersion): McpHttpHandler
     {
@@ -206,6 +214,7 @@ final class McpServerFactory
 
         // [providers:customer-service] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CustomerServiceTools::create($db, $logger));
+        $registry->addProvider(\Mintfull\MintyMcpServer\Tool\OrderExportTools::create($db, $logger));
 
         // [providers:catalog-structure] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\AttributeTools::create($db, $logger));

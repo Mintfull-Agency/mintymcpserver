@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit\Extension;
 
+use Mintfull\MintyMcpServer\Export\ExportBundle;
+use Mintfull\MintyMcpServer\Export\OrderDocuments;
 use Mintfull\MintyMcpServer\Extension\ExtensionLoader;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
@@ -109,6 +111,39 @@ final class ExtensionLoaderTest extends TestCase
         self::assertSame('Built in', $registry->get('products_search')?->title);
         self::assertCount(1, $this->errors);
         self::assertStringContainsString('shadow', $this->errors[0]);
+    }
+
+    public function testCollectOrderDocuments_EachModuleAddsUnderItsName_AndAFailureIsNotedForTheOrder(): void
+    {
+        $order = (object) ['id' => 7];
+        $loader = $this->loader(
+            [['id_module' => 1, 'module' => 'printfiles'], ['id_module' => 2, 'module' => 'broken']],
+            static function (string $hook, array $params, int $idModule) use ($order): void {
+                self::assertSame(McpServerFactory::HOOK_ORDER_DOCUMENTS, $hook);
+                self::assertSame($order, $params['order']);
+                self::assertSame(1, $params['id_shop']);
+                $params['documents']->addFile('print.zip', 'PK');
+                if (2 === $idModule) {
+                    throw new \RuntimeException('API down');
+                }
+            }
+        );
+        $bundle = new ExportBundle(sys_get_temp_dir() . '/mintymcpserver-loader-test-' . bin2hex(random_bytes(4)));
+        $documents = new OrderDocuments($bundle, 7, 'R', 'R-7');
+
+        try {
+            $loader->collectOrderDocuments($order, $documents, 1);
+            $documents->addFile('after.pdf', '%PDF');
+        } finally {
+            $bundle->discard();
+        }
+
+        $summary = $documents->summary();
+        self::assertSame(['printfiles', 'broken', 'mintymcpserver'], array_column($summary['files'], 'source'));
+        // The exception message stays in the log: it may hold paths or SQL.
+        self::assertSame([['document' => 'Documents of broken', 'reason' => 'The module failed (details in the module log).', 'source' => 'broken']], $summary['missing']);
+        self::assertCount(1, $this->errors);
+        self::assertStringContainsString('API down', $this->errors[0]);
     }
 
     public function testLoadRights_ModuleListFails_IsLogged(): void

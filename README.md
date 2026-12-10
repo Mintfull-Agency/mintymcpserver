@@ -2,12 +2,12 @@
 
 > A PrestaShop 8.1+ and 9 module that turns your shop into an MCP server: AI assistants (Claude, ChatGPT, Codex, or any other MCP client) read and update the shop on behalf of a back-office employee, never beyond that employee's PrestaShop permissions.
 
-Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect their AI assistant with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks, or publish their tools with the `#[McpTool]` / `#[PsMcpTool]` attributes of PrestaShop's official MCP server.
+Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to 9.2 (PHP 8.1+), published by Mintfull Agency under the Academic Free License 3.0 (AFL-3.0), like PrestaShop's native modules. Employees connect their AI assistant with their back-office account through OAuth 2.1, or with a personal access key. Every call is checked against three layers of rights, written to an audit log, and most writes are kept in a change history so they can be undone. Other modules can add their own tools, prompts and rights through two hooks, or publish their tools with the `#[McpTool]` / `#[PsMcpTool]` attributes of PrestaShop's official MCP server. They can also add their own files to order exports through a third hook.
 
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-215 MCP tools declared (194 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 212 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 96 read, 119 write, 50 accept `dry_run`, 89 record their writes in the history.
+216 MCP tools declared (195 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 213 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 97 read, 119 write, 50 accept `dry_run`, 89 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -19,6 +19,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 - **Prompts**: `seo_audit`, `seo_aeo_audit`, `shop_modules_review`, `shop_storefront_menu`, `shop_cache_maintenance`, `translate_prettyblocks`, `catalog_import_features`.
 - **Safe writes**: risky or bulk writes accept `dry_run` (on by default for most of them); every write goes through PrestaShop's ObjectModels or core commands, so native validation and `actionObject*` hooks run as in the back office.
 - **Change history with undo**: `changes_list`, `change_revert` and `changes_revert_batch`, plus a **History** screen in the back office.
+- **Order documents in bulk**: `orders_export_documents` zips the PDF invoices, delivery slips and credit slips of up to 50 orders per call (a cursor walks hundreds), with the files other modules add (print files, labels), behind a download link valid one hour.
 - **Audit log** of every call, with per-token rate limiting.
 - **Compact mode** for clients that struggle with long tool lists.
 - **Extensible**: other modules register tools, prompts and rights of their own.
@@ -54,7 +55,7 @@ php ../bin/console prestashop:module install mintymcpserver
 
 ### What the installation does
 
-It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the two extension hooks, and adds the **Advanced Parameters > MCP server** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines and the photos waiting to be attached.
+It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the three extension hooks, and adds the **Advanced Parameters > MCP server** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines, the photos waiting to be attached and the order document archives not expired yet.
 
 ### Upgrade
 
@@ -165,11 +166,13 @@ More details: [`docs/index.html#architecture`](docs/index.html#architecture).
 
 ## Web server notes
 
-- **Uploaded photos** are stored under `upload/mintymcpserver/` with random names and only served through the back office. On Apache, the module writes a `.htaccess` that denies direct access. On nginx, add:
+- **Uploaded photos** (`upload/mintymcpserver/`) and **order document archives** (`upload/mintymcpserver-exports/`) are stored with random names and only served through the back office or the module's download link. On Apache, the module writes a `.htaccess` that denies direct access. On nginx, add (no trailing slash: it covers both folders):
 
   ```nginx
-  location ^~ /upload/mintymcpserver/ { deny all; }
+  location ^~ /upload/mintymcpserver { deny all; }
   ```
+
+- **Several web servers** (Kubernetes replicas, load balancing): `upload/` must be shared between them, as for product images, otherwise a download link made on one server is not found on another.
 
 - **Apache with PHP-FPM**: if the `Authorization` header does not reach PHP, add to the shop's `.htaccess`:
 
@@ -243,7 +246,7 @@ Continuous integration (GitHub Actions) runs the syntax check, the `vendor/` fre
 - The product type switches between standard and virtual with `product_update`, and between standard and combinations by generating or deleting all the combinations; packs, and virtual products with combinations, are managed in the back office.
 - Combinations: the eco-tax, the supplier references and the shops a combination is on are managed in the back office. Deleting combinations cannot be undone.
 - Main menu items cannot be removed through MCP yet.
-- Invoice and credit slip PDFs are not returned.
+- PDF documents of orders are only returned as a zip archive behind a download link (`orders_export_documents`), not inside the MCP answer.
 - Order line tools (`order_add_product`, `order_update_product`, `order_delete_product`) are only offered on PrestaShop 8.1 to 9.1.
 - On PrestaShop 8, predefined feature values have no position: they are listed in the order they were created, and `feature_value_create` / `feature_value_update` refuse a `position`.
 - On PrestaShop 8, enabling a module that overrides core classes is left to the back office (`module_set_active` refuses it).
