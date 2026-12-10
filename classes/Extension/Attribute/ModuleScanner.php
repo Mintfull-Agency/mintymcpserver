@@ -8,8 +8,9 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 
 /**
  * Finds the modules that publish MCP tools with attributes: enabled, and whose isMcpCompliant()
- * returns true (the convention of ps_mcp_server), then the classes of their files that use a
- * tool attribute.
+ * returns true (the convention of ps_mcp_server), then the classes of the files of their src/
+ * directory that use a tool attribute: ps_mcp_server only looks there too, so a tool is served by
+ * both servers or by none.
  *
  * Instantiating every module and reading their files is too slow for each MCP call: the result
  * is cached per module and version in the PrestaShop cache directory, a module that could not be
@@ -163,7 +164,7 @@ final class ModuleScanner
             return [
                 'compliant' => true,
                 'label' => is_string($module->displayName) && '' !== trim($module->displayName) ? $module->displayName : $name,
-                'classes' => $this->classesIn(_PS_MODULE_DIR_ . $name, $name),
+                'classes' => self::toolClassesIn(_PS_MODULE_DIR_ . $name),
             ];
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('The module %s %s could not be checked for MCP tools declared with attributes, it is skipped until it is upgraded or the cache is cleared: %s', $name, $version, $e->getMessage()), [
@@ -176,12 +177,18 @@ final class ModuleScanner
     }
 
     /**
+     * Classes that may declare tools, in the src/ directory of a module (ps_mcp_server's rule).
+     *
      * @return list<array{class: string, file: string}> file relative to the module directory
      */
-    private function classesIn(string $directory, string $module): array
+    public static function toolClassesIn(string $moduleDirectory): array
     {
+        $directory = rtrim($moduleDirectory, '/');
+        if (!is_dir($directory . '/src')) {
+            return [];
+        }
         $files = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
-            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($directory . '/src', \FilesystemIterator::SKIP_DOTS),
             static fn (\SplFileInfo $file): bool => $file->isDir()
                 ? !in_array(strtolower($file->getFilename()), self::SKIPPED_DIRECTORIES, true)
                 : 'php' === strtolower($file->getExtension()) && 'index.php' !== $file->getFilename()
@@ -191,8 +198,7 @@ final class ModuleScanner
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */
             $relative = substr($file->getPathname(), strlen($directory) + 1);
-            // The main file holds the Module subclass, which PrestaShop builds itself.
-            if ($module . '.php' === $relative || $file->getSize() > self::MAX_FILE_SIZE) {
+            if ($file->getSize() > self::MAX_FILE_SIZE) {
                 continue;
             }
             $code = (string) file_get_contents($file->getPathname());

@@ -359,6 +359,35 @@ final class AttributeExtensionsTest extends TestCase
         self::assertSame(['Vendor\Module\Mcp\BlockTools', 'Vendor\Module\Mcp\BaseTools'], ModuleScanner::classesDeclaredIn($code));
     }
 
+    public function testToolClassesIn_ModuleDirectory_OnlyReadsSrcAsPsMcpServer(): void
+    {
+        $module = sys_get_temp_dir() . '/minty-module-' . bin2hex(random_bytes(4));
+        $files = [
+            'src/Mcp/ReportTools.php' => "<?php\nnamespace Vendor\\Report;\n#[PsMcpTool(name: 'a')]\nfinal class ReportTools {}\n",
+            'src/Model/Report.php' => "<?php\nnamespace Vendor\\Report;\nfinal class Report {}\n",
+            'src/vendor/lib/LibTools.php' => "<?php\n#[McpTool(name: 'b')]\nfinal class LibTools {}\n",
+            'classes/LegacyTools.php' => "<?php\n#[PsMcpTool(name: 'c')]\nfinal class LegacyTools {}\n",
+        ];
+        foreach ($files as $file => $code) {
+            if (!is_dir(dirname($module . '/' . $file))) {
+                mkdir(dirname($module . '/' . $file), 0777, true);
+            }
+            file_put_contents($module . '/' . $file, $code);
+        }
+
+        try {
+            self::assertSame([['class' => 'Vendor\Report\ReportTools', 'file' => 'src/Mcp/ReportTools.php']], ModuleScanner::toolClassesIn($module . '/'));
+            self::assertSame([], ModuleScanner::toolClassesIn($module . '/classes'));
+        } finally {
+            $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($module, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($items as $item) {
+                /** @var \SplFileInfo $item */
+                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            }
+            rmdir($module);
+        }
+    }
+
     public function testModules_OutsidePrestaShop_ListsNothing(): void
     {
         self::assertSame([], (new ModuleScanner($this->logger))->modules(true));

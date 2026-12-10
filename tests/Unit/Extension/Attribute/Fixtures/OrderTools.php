@@ -66,6 +66,32 @@ final class OrderTools
         return new FakeCallToolResult([(object) ['type' => 'text', 'text' => 'Order 7 is already shipped.']], true);
     }
 
+    /**
+     * Same shape as update_customer_by_id in ps_mcp_tools: the allowed fields are an allow-list.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_customer_update')]
+    #[Schema(properties: ['data' => ['type' => 'object', 'properties' => ['firstname' => ['type' => 'string'], 'email' => ['type' => 'string']], 'additionalProperties' => false]])]
+    public function customerUpdate(int $id, array $data): array
+    {
+        return ['id' => $id, 'data' => $data];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_options')]
+    #[Schema(properties: ['options' => ['type' => 'object', 'additionalProperties' => false]])]
+    public function options(array $options = [], #[Schema(pattern: '^a\\\\/b$')] ?string $path = null): array
+    {
+        return ['options' => $options, 'path' => $path];
+    }
+
     #[McpTool(name: 'orders_structured')]
     public function structured(): FakeCallToolResult
     {

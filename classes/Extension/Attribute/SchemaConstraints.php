@@ -11,8 +11,9 @@ use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
  * lengths, items...), as the MCP SDK does before it calls a tool: a tool written for the SDK
  * may rely on them, for instance to put an "ASC" / "DESC" argument straight into SQL.
  *
- * The PHP type has already been checked and converted by AttributeToolAdapter: only the nested
- * values (items, object properties) get their JSON type checked here.
+ * The value has already been converted to the PHP type by AttributeToolAdapter, leniently ("2"
+ * for an int). Its JSON type is still checked here: a PHP array holds a JSON array as well as a
+ * JSON object, and an object sent for a list would skip "items".
  *
  * @internal
  */
@@ -26,7 +27,8 @@ final class SchemaConstraints
      */
     public static function check(string $argument, array|\stdClass $schema, mixed $value): void
     {
-        self::checkValue($argument, $argument, (array) $schema, self::jsonValue($value), false);
+        // null is left to the conversion: an optional nullable parameter is published without the null type.
+        self::checkValue($argument, $argument, (array) $schema, self::jsonValue($value), null !== $value);
     }
 
     /**
@@ -149,10 +151,22 @@ final class SchemaConstraints
             }
         }
         $properties = $schema['properties'] ?? null;
-        if (!is_array($properties) && !$properties instanceof \stdClass) {
+        $declared = is_array($properties) || $properties instanceof \stdClass ? (array) $properties : [];
+        // ps_mcp_tools uses it as the allow-list of the fields its write tools send to the webservice.
+        $additional = $schema['additionalProperties'] ?? null;
+        $extra = array_values(array_diff(array_map('strval', array_keys($value)), array_map('strval', array_keys($declared))));
+        if (false === $additional && [] !== $extra) {
+            self::fail($argument, sprintf('Argument "%s" does not accept: %s.', $path, implode(', ', $extra)));
+        }
+        if (is_array($additional) || $additional instanceof \stdClass) {
+            foreach ($extra as $name) {
+                self::checkValue($argument, $path . '.' . $name, (array) $additional, $value[$name], true);
+            }
+        }
+        if ([] === $declared) {
             return;
         }
-        foreach ((array) $properties as $name => $propertySchema) {
+        foreach ($declared as $name => $propertySchema) {
             if (array_key_exists($name, $value) && (is_array($propertySchema) || $propertySchema instanceof \stdClass)) {
                 self::checkValue($argument, $path . '.' . $name, (array) $propertySchema, $value[$name], true);
             }
@@ -161,8 +175,9 @@ final class SchemaConstraints
 
     private static function matches(string $pattern, string $value): bool
     {
-        // JSON Schema patterns are not anchored and come without delimiters.
-        $regex = '/' . preg_replace('#(?<!\\\\)/#', '\\/', $pattern) . '/u';
+        // As opis/json-schema, the SDK's validator: a delimiter no pattern holds, so nothing to escape,
+        // and D so that "$" does not accept a final line break.
+        $regex = "\x07" . $pattern . "\x07uD";
         set_error_handler(static fn (): bool => true);
         try {
             $result = preg_match($regex, $value);
@@ -245,6 +260,10 @@ final class SchemaConstraints
     private static function display(mixed $value): string
     {
         $value = self::jsonValue($value);
+
+        if (null === $value) {
+            return 'null';
+        }
 
         return is_scalar($value) ? var_export($value, true) : (string) json_encode($value);
     }

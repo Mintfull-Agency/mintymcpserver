@@ -134,6 +134,11 @@ final class AttributeToolAdapterTest extends TestCase
         yield 'too many items' => ['orders_sorted', ['ids' => [1, 2, 3, 4]], 'Argument "ids" must hold at most 3 items.'];
         yield 'duplicate items' => ['orders_sorted', ['ids' => [1, 1]], 'Argument "ids" must not hold the same item twice.'];
         yield 'item type from @param' => ['orders_sorted', ['ids' => [1, 'two']], 'Argument "ids[1]" must be of type integer.'];
+        yield 'object sent for a list' => ['orders_sorted', ['ids' => ['a' => '1 OR 1=1']], 'Argument "ids" must be of type array.'];
+        yield 'final line break after a pattern' => ['orders_sorted', ['reference' => "XKBKNABJK\n"], 'Argument "reference" does not match the expected format.'];
+        yield 'field outside the allow-list' => ['orders_customer_update', ['id' => 7, 'data' => ['firstname' => 'Ann', 'is_guest' => true, 'max_payment_days' => 90]], 'Argument "data" does not accept: is_guest, max_payment_days.'];
+        yield 'list sent for an object' => ['orders_customer_update', ['id' => 7, 'data' => ['Ann']], 'Argument "data" must be of type object.'];
+        yield 'no field allowed' => ['orders_options', ['options' => ['debug' => true]], 'Argument "options" does not accept: debug.'];
         yield 'minLength' => ['weather_get', ['city' => 'L'], 'Argument "city" must be at least 2 characters long.'];
     }
 
@@ -155,6 +160,14 @@ final class AttributeToolAdapterTest extends TestCase
             ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 'b']],
             $this->call(OrderTools::class, 'orders_sorted', ['dir' => 'DESC', 'limit' => 100, 'reference' => 'XKBKNABJK', 'ids' => [1, 2, 3], 'tags' => ['a', 'b'], 'extra' => [1, 'x']])
         );
+    }
+
+    public function testCall_AllowedFieldsAndEscapedPattern_AreAccepted(): void
+    {
+        self::assertSame(['id' => 7, 'data' => ['firstname' => 'Ann', 'email' => 'ann@example.test']], $this->call(OrderTools::class, 'orders_customer_update', ['id' => 7, 'data' => ['firstname' => 'Ann', 'email' => 'ann@example.test']]));
+        self::assertSame(['id' => 7, 'data' => []], $this->call(OrderTools::class, 'orders_customer_update', ['id' => 7, 'data' => []]));
+        // ^a\\/b$: a slash after an escaped backslash, which a "/" delimiter would break.
+        self::assertSame(['options' => [], 'path' => 'a\\/b'], $this->call(OrderTools::class, 'orders_options', ['path' => 'a\\/b']));
     }
 
     public function testCall_UnionType_KeepsAValueThatAlreadyHasOneOfTheTypes(): void
