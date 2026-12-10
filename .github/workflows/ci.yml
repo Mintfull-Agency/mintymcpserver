@@ -42,6 +42,8 @@ jobs:
         run: vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no
       - name: Documentation catalog is up to date
         run: python3 bin/build-tool-catalog.py --check
+      - name: Module version is the same everywhere
+        run: python3 bin/check-release.py
 
   test:
     runs-on: ubuntu-latest
