@@ -121,11 +121,12 @@ for p, s in src.items():
         print(f'{p.relative_to(root)}: constants -> methods: {moved}')
     src[p] = s
 
-# ---- 3. `?? throw` that Rector does not rewrite
+# ---- 3. `?? throw` and named arguments that Rector does not rewrite
 fixes = {
-    'classes/Tool/ProductTools.php': [(
-        "            $args->float('price_tax_excl') ?? throw new InvalidArgumentsException('Argument \"price_tax_excl\" is required.');",
-        "            if (null === $args->float('price_tax_excl')) {\n                throw new InvalidArgumentsException('Argument \"price_tax_excl\" is required.');\n            }")],
+    # A named argument skips $reader, whose default (new AttributeReader()) Rector cannot fill in.
+    'classes/Extension/Attribute/AttributeExtensions.php': [(
+        "                static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly),\n                log: ",
+        "                static fn (bool $contextShopOnly): array => $scanner->modules($contextShopOnly),\n                new AttributeReader(),\n                log: ")],
     'classes/Tool/OrderRefundTools.php': [(
         "(bool) ($args->bool('restock') ?? throw new InvalidArgumentsException(",
         "(bool) self::requiredBool($args->bool('restock'), new InvalidArgumentsException(")],

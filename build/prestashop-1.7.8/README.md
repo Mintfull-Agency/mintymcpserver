@@ -32,7 +32,8 @@ image + MariaDB, in Docker):
 - checks that every PHP file of the build parses on PHP 7.4;
 - installs the module, then checks that the back office still boots (a services.yml that Symfony 3.4
   rejects takes the whole back office down);
-- issues an access key (`ci/issue-token.php`) and runs `ci/smoke.py`: the 170 tools are listed, every
+- issues an access key (`ci/issue-token.php`) and runs `ci/smoke.py`: the tools of `docs/tool-catalog.json` are listed (all
+  but PrettyBlocks, not installed there, and the compact-mode ones), every
   read tool is called with generated arguments, then the writes that depend on the 1.7.8 core
   (order creation, line add, payment, discount, tracking number, cancel products, refund preview,
   feature and attribute values). Any unexpected error fails the job.
@@ -50,8 +51,9 @@ build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 
 - every PHP file of the build parses on PHP 7.4;
 - install, the 7 back-office screens, settings (profiles), translation guidelines, photo upload;
-- MCP endpoint: 170 tools, every read tool (79) and write tool (91) called with generated
-  arguments: no failure specific to 1.7.8 left;
+- MCP endpoint, by hand when this build was written: 170 tools, every read tool (79) and write
+  tool (91) called with generated arguments: no failure specific to 1.7.8 left. The tools added
+  since (198 on 1.5.0) are covered by the CI smoke test only: listed, read tools called;
 - every order tool that builds core command handlers (carrier, addresses, payment, discounts,
   invoice, line add/update/delete, partial/standard refunds, returns, cancel products);
 - photo attach with thumbnails; full OAuth flow (registration, login, consent, PKCE token,

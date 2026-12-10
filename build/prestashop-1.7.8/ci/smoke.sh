@@ -12,7 +12,9 @@ BUILD=$(cd "${1:?usage: smoke.sh <build dir>}" && pwd)
 IMAGE=${PS_IMAGE:-prestashop/prestashop-flashlight:1.7.8.11-7.4-nginx}
 DB_IMAGE=${DB_IMAGE:-mariadb:11.4}
 PORT=${PORT:-8178}
-EXPECTED_TOOLS=${EXPECTED_TOOLS:-170}
+# Tools the shop lists: those of docs/tool-catalog.json, except PrettyBlocks (not installed on the
+# test shop) and the compact-mode ones (listed instead of the others only when compact mode is on).
+EXPECTED_TOOLS=${EXPECTED_TOOLS:-$(python3 -I -c 'import json, sys; tools = json.load(open(sys.argv[1]))["tools"].values(); print(sum(t["group"] not in ("prettyblocks", "compact") for t in tools))' "$HERE/../../../docs/tool-catalog.json")}
 NET=mmcp178-net; DB=mmcp178-db; SHOP=mmcp178-shop
 
 cleanup() {

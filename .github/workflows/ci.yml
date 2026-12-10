@@ -107,7 +107,8 @@ jobs:
       - name: Install Rector
         run: |
           mkdir -p "$RUNNER_TEMP/rector"
-          composer -d "$RUNNER_TEMP/rector" require --no-interaction --no-progress rector/rector:2.9.2
+          # PHPStan pinned too: Rector allows ^2.3.5, and 2.4.0 crashes on @phpstan-type aliases.
+          composer -d "$RUNNER_TEMP/rector" require --no-interaction --no-progress rector/rector:2.9.2 phpstan/phpstan:2.3.7
       - name: Build
         run: RECTOR="$RUNNER_TEMP/rector/vendor/bin/rector" build/prestashop-1.7.8/build.sh "$RUNNER_TEMP/mintymcpserver"
       - name: Install and smoke test on PrestaShop 1.7.8.11
