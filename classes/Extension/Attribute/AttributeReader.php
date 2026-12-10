@@ -307,6 +307,10 @@ final class AttributeReader
             }
         }
         $jsonTypes = array_values(array_unique($jsonTypes));
+        // The SDK's SchemaGenerator publishes an array shape (array{id: int}) as an object.
+        if (self::isArrayShape($docComment, $parameter->getName())) {
+            $jsonTypes = array_map(static fn (string $type): string => 'array' === $type ? 'object' : $type, $jsonTypes);
+        }
         // A required nullable parameter: the client must be told that null is a valid value.
         $nullable = [] !== $jsonTypes && $parameter->allowsNull() && !$parameter->isOptional();
         if ($nullable) {
@@ -516,6 +520,16 @@ final class AttributeReader
         $schema['items'] = null === $itemType ? new \stdClass() : ['type' => $itemType];
 
         return $schema;
+    }
+
+    /**
+     * Whether the @param type of the parameter is an array shape. Matched on the whole doc comment,
+     * so a shape written over several lines or holding a nested one is found.
+     */
+    private static function isArrayShape(string|false $docComment, string $parameter): bool
+    {
+        return false !== $docComment
+            && 1 === preg_match('/@param\s+\??array\s*\{[^@]*\}\s+\$' . preg_quote($parameter, '/') . '\b/', $docComment);
     }
 
     /**

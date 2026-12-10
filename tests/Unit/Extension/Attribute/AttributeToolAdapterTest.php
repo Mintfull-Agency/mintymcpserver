@@ -170,6 +170,16 @@ final class AttributeToolAdapterTest extends TestCase
         self::assertSame(['options' => [], 'path' => 'a\\/b'], $this->call(OrderTools::class, 'orders_options', ['path' => 'a\\/b']));
     }
 
+    public function testCall_ArrayShape_IsPublishedAndAcceptedAsAnObject(): void
+    {
+        $tool = $this->tool(OrderTools::class, 'orders_shape');
+        $customer = ['firstname' => 'Ann', 'address' => ['city' => 'Lyon']];
+
+        self::assertSame('object', $tool->properties['customer']['type']);
+        self::assertSame(['object', 'null'], $tool->properties['extra']['type']);
+        self::assertSame(['customer' => $customer, 'extra' => null], $this->call(OrderTools::class, 'orders_shape', ['customer' => $customer, 'extra' => null]));
+    }
+
     public function testCall_UnionType_KeepsAValueThatAlreadyHasOneOfTheTypes(): void
     {
         self::assertSame(['type' => 'int'], $this->call(OrderTools::class, 'orders_lookup', ['idOrReference' => 42]));

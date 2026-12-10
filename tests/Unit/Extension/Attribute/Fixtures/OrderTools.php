@@ -92,6 +92,21 @@ final class OrderTools
         return ['options' => $options, 'path' => $path];
     }
 
+    /**
+     * @param array{
+     *     firstname: string,
+     *     address: array{city: string},
+     * } $customer
+     * @param ?array{note: string} $extra
+     *
+     * @return array<string, mixed>
+     */
+    #[McpTool(name: 'orders_shape')]
+    public function shape(array $customer, ?array $extra): array
+    {
+        return ['customer' => $customer, 'extra' => $extra];
+    }
+
     #[McpTool(name: 'orders_structured')]
     public function structured(): FakeCallToolResult
     {
