@@ -21,6 +21,8 @@ final class ObjectRights
         'Product' => Capability::PRODUCTS_DELETE,
         'Pack' => Capability::PRODUCTS_DELETE,
         'Combination' => Capability::PRODUCTS_UPDATE,
+        // The reference a supplier gives a combination, created by combination_update.
+        'ProductSupplier' => Capability::PRODUCTS_UPDATE,
         // As catalog_delete_product_images, which also needs the right to delete products.
         'Image' => Capability::PRODUCTS_DELETE,
         'SpecificPrice' => Capability::PRODUCTS_UPDATE,

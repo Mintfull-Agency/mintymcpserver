@@ -20,6 +20,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\Money;
 
@@ -29,17 +30,24 @@ use Mintfull\MintyMcpServer\Support\Money;
  * several, delete.
  *
  * Multistore, as the back office in a single shop context: the values of a combination (impacts,
- * minimal quantity, default...) are those of the shop of the token; its reference, barcodes and
- * images are shared by every shop it is on (all_shops), and so is the product type.
+ * ecotax, minimal quantity, default...) are those of the shop of the token; its reference, barcodes,
+ * images and supplier references are shared by every shop it is on (all_shops), and so is the
+ * product type. combinations_set_shops adds combinations to the other shops of the product, or
+ * takes them out of some of them.
  */
 final class CombinationTools implements ToolProviderInterface
 {
     /** Combinations a bulk edit or a delete takes at most (each one is a recorded object of the history). */
     public const MAX_BATCH = 200;
 
+    /** Suppliers one combination_update call sets at most. */
+    public const MAX_SUPPLIERS = 20;
+
     private const TYPE_COMBINATIONS = 'combinations';
     private const TYPE_STANDARD = 'standard';
     private const SAMPLE = 20;
+    /** Specific prices a change of shops lists at most (their count is given in full). */
+    private const SAMPLE_PRICES = 100;
     private const LABEL = 'combination';
     private const LIST_HINT = 'List the combinations of the product with combinations_list.';
 
@@ -60,6 +68,7 @@ final class CombinationTools implements ToolProviderInterface
      */
     private const SHOP_FIELDS = [
         'price_impact_tax_excl' => ['price', 'float', -1e9, 1e9],
+        'ecotax_tax_excl' => ['ecotax', 'float', 0, 1e9],
         'weight_impact' => ['weight', 'float', -1e6, 1e6],
         'wholesale_price' => ['wholesale_price', 'float', 0, 1e9],
         'unit_price_impact' => ['unit_price_impact', 'float', -1e9, 1e9],
@@ -86,16 +95,17 @@ final class CombinationTools implements ToolProviderInterface
     public function getTools(): array
     {
         $productId = Schema::id('Product id (see products_search).');
-        $dryRun = Schema::boolean('true (default): report what would change, write nothing.');
+        $dryRun = Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE);
 
         return [
             new ToolDefinition(
                 'combinations_list',
                 'Combinations: list',
                 'Combinations of a product on this shop, as the Combinations tab of the product page: attribute values, reference, '
-                . 'EAN-13, UPC, MPN, ISBN, impacts on the price (tax excluded), weight and unit price, cost price, minimal quantity, '
-                . 'low stock level and alert, availability date, default combination, available quantity and the ids of the images each one shows '
-                . '(product_image_ids lists the images of the product that can be linked).',
+                . 'EAN-13, UPC, MPN, ISBN, impacts on the price (tax excluded), weight and unit price, ecotax, cost price, minimal quantity, '
+                . 'low stock level and alert, availability date, default combination, available quantity, the ids of the images each one shows '
+                . '(product_image_ids lists the images of the product that can be linked), the reference, price and currency each supplier of the '
+                . 'product gives it, and the shops it is on (shop_ids; product_shops lists the shops of the product).',
                 [
                     'product_id' => $productId,
                     'combination_ids' => Schema::idList('Only these combinations.'),
@@ -129,10 +139,11 @@ final class CombinationTools implements ToolProviderInterface
             new ToolDefinition(
                 'combination_update',
                 'Combinations: edit one',
-                'Edit one combination: reference and barcodes, impacts on the price (tax excluded), weight and unit price, cost price, minimal '
-                . 'quantity, low stock level and alert, availability date, default combination, images. Only the fields given change. The impacts and '
-                . 'quantities are those of this shop; the reference, barcodes and images are shared by every shop the combination is on: a change of '
-                . 'them on a combination other shops also have is refused unless all_shops is true (tell the user which shops first). Stock is set with '
+                'Edit one combination: reference and barcodes, impacts on the price (tax excluded), weight and unit price, ecotax, cost price, minimal '
+                . 'quantity, low stock level and alert, availability date, default combination, images, and the reference, price and currency each '
+                . 'supplier of the product gives it. Only the fields given change. The impacts, ecotax and quantities are those of this shop; the '
+                . 'reference, barcodes, images and supplier references are shared by every shop the combination is on: a change of them on a '
+                . 'combination other shops also have is refused unless all_shops is true (tell the user which shops first). Stock is set with '
                 . 'stock_set_quantity. change_revert puts the former values back.',
                 [
                     'combination_id' => Schema::id('Combination id (see combinations_list).'),
@@ -144,7 +155,24 @@ final class CombinationTools implements ToolProviderInterface
                 ] + $this->shopFieldProperties() + [
                     'default' => Schema::boolean('true: make it the default combination of the product on this shop (the one shown first).'),
                     'image_ids' => Schema::idList('Images of the product this combination shows (see combinations_list product_image_ids). Replaces the list; [] shows the images of the product again.'),
-                    'all_shops' => Schema::boolean('Allow the change of the reference, barcodes or images of a combination other shops also have.'),
+                    'suppliers' => [
+                        'type' => 'array',
+                        'description' => 'What suppliers of the product give this combination, e.g. [{"supplier_id": 3, "reference": "PULL-S-RED", "price_tax_excl": 12.4, "currency": "EUR"}]. '
+                            . 'Only the suppliers listed and the values given change. The supplier must already be a supplier of the product (product page, Options > Suppliers). '
+                            . 'The reference given by the default supplier of the product is also the supplier reference of the combination.',
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'supplier_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Supplier id (see combinations_list suppliers, or suppliers_list).'],
+                                'reference' => ['type' => 'string', 'description' => 'Reference this supplier gives the combination, 64 characters at most. "" clears it.'],
+                                'price_tax_excl' => ['type' => 'number', 'minimum' => 0, 'description' => 'Purchase price from this supplier, tax excluded.'],
+                                'currency' => ['type' => 'string', 'description' => 'ISO code of the currency of that price (EUR, USD...), a currency of the shop.'],
+                            ],
+                            'required' => ['supplier_id'],
+                        ],
+                        'maxItems' => self::MAX_SUPPLIERS,
+                    ],
+                    'all_shops' => Schema::boolean('Allow the change of the reference, barcodes, images or supplier references of a combination other shops also have.'),
                 ],
                 ['combination_id'],
                 Capability::PRODUCTS_UPDATE,
@@ -168,6 +196,32 @@ final class CombinationTools implements ToolProviderInterface
                 Capability::PRODUCTS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->updateSeveral($args, $ctx),
                 readOnly: false
+            ),
+            new ToolDefinition(
+                'combinations_set_shops',
+                'Combinations: shops',
+                'Add combinations of a product to other shops of the product, or take them out of some shops without deleting them elsewhere: the ones '
+                . 'given, or all the combinations of the product on this shop. A combination added to a shop gets the values it has on this shop '
+                . '(impacts, ecotax, minimal quantity...), never as the default one unless the shop had none, and a stock of 0 there unless the shop '
+                . 'shares its stock with this one. A combination taken out of a shop loses its stock and its cart lines there, and PrestaShop deletes '
+                . 'its specific prices on every shop (counted in specific_prices_deleted_count, the first ones listed); a combination must stay on at '
+                . 'least one shop (else use '
+                . 'combinations_delete). The product must already be on the shops given. Always run it first with dry_run true (the default), tell '
+                . 'the user what changes and wait for their go. Cannot be undone.',
+                [
+                    'product_id' => $productId,
+                    'combination_ids' => Schema::idList('These combinations (they must be on this shop).'),
+                    'all' => Schema::boolean('Every combination of the product on this shop.'),
+                    'add_shop_ids' => Schema::idList('Shops of the product to add the combinations to (see product_shops in combinations_list).'),
+                    'remove_shop_ids' => Schema::idList('Shops to take the combinations out of; may include this shop.'),
+                    'dry_run' => $dryRun,
+                    'language' => Schema::language(),
+                ],
+                ['product_id'],
+                Capability::PRODUCTS_UPDATE,
+                fn (Args $args, AuthContext $ctx): array => $this->setShops($args, $ctx),
+                readOnly: false,
+                destructive: true
             ),
             new ToolDefinition(
                 'combinations_delete',
@@ -214,6 +268,7 @@ final class CombinationTools implements ToolProviderInterface
             'limit' => $limit,
             'offset' => $offset,
             'product_image_ids' => $this->combinations->productImages($product['id_product'], $ctx->idShop),
+            'product_shops' => $this->scope->describe($this->combinations->productShops($product['id_product'])),
             'language' => $this->languages->isoCode($idLang, $ctx->idShop),
         ];
     }
@@ -284,7 +339,7 @@ final class CombinationTools implements ToolProviderInterface
         }
         if ([] !== $plan['other_shops_only']) {
             $report['on_other_shops_only_ids'] = array_slice($plan['other_shops_only'], 0, self::SAMPLE);
-            $report['note'] = 'Some of these combinations exist on other shops only: they are not created again nor added to this shop. Add them to this shop in the back office.';
+            $report['note'] = 'Some of these combinations exist on other shops only: they are not created again nor added to this shop. Add them to this shop with combinations_set_shops, called with the token of a shop they are on.';
         }
         if ($dryRun || [] === $plan['create']) {
             return $report + ($dryRun ? [] : ['created' => []]);
@@ -341,7 +396,8 @@ final class CombinationTools implements ToolProviderInterface
             $images = array_values(array_unique($images));
             sort($images);
         }
-        if ([] === $shared && [] === $fields && null === $makeDefault && null === $images) {
+        $suppliers = $this->supplierChanges($args, $ctx);
+        if ([] === $shared && [] === $fields && null === $makeDefault && null === $images && [] === $suppliers) {
             throw new InvalidArgumentsException('Nothing to change: give at least one field of the combination.');
         }
 
@@ -351,6 +407,23 @@ final class CombinationTools implements ToolProviderInterface
         }
         $product = $this->loadProduct($idProduct, $ctx, $ctx->idLang);
         $before = $this->loadCombinations($idProduct, [$idCombination], $ctx)[0];
+        if ([] !== $suppliers) {
+            $ofProduct = $this->combinations->productSuppliers($idProduct, $ctx->idShop);
+            $unknown = array_values(array_diff(array_keys($suppliers), array_keys($ofProduct)));
+            if ([] !== $unknown) {
+                throw new InvalidArgumentsException(
+                    sprintf('Supplier %s is not a supplier of product #%d on this shop.', self::ids($unknown), $idProduct),
+                    'Use the suppliers listed by combinations_list. To add a supplier to the product, use the product page in the back office (Options > Suppliers). Nothing was changed.',
+                    ['suppliers' => 'not a supplier of the product']
+                );
+            }
+            // The default supplier's reference is also the supplier reference of the combination (global).
+            $defaultReference = $suppliers[$product['id_supplier']]['reference'] ?? null;
+            if (null !== $defaultReference) {
+                $shared['supplier_reference'] = $defaultReference;
+                $sharedNames['supplier_reference'] = 'suppliers';
+            }
+        }
         $imagesBefore = array_map('intval', (array) $before['image_ids']);
         sort($imagesBefore);
         $imagesChange = null !== $images && $images !== $imagesBefore;
@@ -364,18 +437,22 @@ final class CombinationTools implements ToolProviderInterface
             }
         }
         $others = [];
-        if ([] !== $shared || $imagesChange) {
+        if ([] !== $shared || $imagesChange || [] !== $suppliers) {
             $others = $this->scope->guardShared(
                 'product_attribute',
                 $idCombination,
                 $ctx,
                 (bool) $args->bool('all_shops', false),
                 self::LABEL,
-                'changing its reference, barcodes or images'
+                'changing its reference, barcodes, images or supplier references'
             );
         }
 
         $this->gateway->assertValid($idCombination, $ctx->idShop, $shared + $fields, $sharedNames + $names);
+        // Every supplier row too, before the first write: one the core refuses changes nothing.
+        foreach ($suppliers as $idSupplier => $supplier) {
+            $this->gateway->assertSupplierValid($idProduct, $idCombination, $idSupplier, $supplier['reference'], $supplier['price'], $supplier['id_currency'], 'suppliers');
+        }
         if (true === $makeDefault) {
             // First, so that the history holds the former default before this one: an undo goes
             // in reverse order and must clear this one before it gives the former one its flag back
@@ -386,14 +463,100 @@ final class CombinationTools implements ToolProviderInterface
         if (null !== $images && $imagesChange) {
             $this->gateway->setImages($idProduct, $idCombination, $images);
         }
+        foreach ($suppliers as $idSupplier => $supplier) {
+            $this->gateway->setSupplier($idProduct, $idCombination, $idSupplier, $supplier['reference'], $supplier['price'], $supplier['id_currency'], 'suppliers');
+        }
         $this->log(sprintf('Combination %d of product %d updated', $idCombination, $idProduct), $ctx, $idProduct);
 
-        return [
+        $result = [
             'updated' => true,
             'previous' => $this->present($before, $product),
             'combination' => $this->present($this->loadCombinations($idProduct, [$idCombination], $ctx)[0], $product),
             'other_shops' => $this->scope->describe($others),
         ];
+        $note = $this->ecotaxNote($fields, $ctx);
+
+        return null === $note ? $result : $result + ['note' => $note];
+    }
+
+    /**
+     * The suppliers argument of combination_update, by supplier id.
+     *
+     * @return array<int, array{reference: ?string, price: ?float, id_currency: ?int}>
+     */
+    private function supplierChanges(Args $args, AuthContext $ctx): array
+    {
+        $raw = $args->raw('suppliers');
+        if (null === $raw) {
+            return [];
+        }
+        if (!is_array($raw) || !array_is_list($raw) || count($raw) > self::MAX_SUPPLIERS) {
+            throw new InvalidArgumentsException(
+                sprintf('Argument "suppliers" must be a list of at most %d objects.', self::MAX_SUPPLIERS),
+                'Pass [{"supplier_id": 3, "reference": "PULL-S-RED"}].',
+                ['suppliers' => 'invalid']
+            );
+        }
+        $changes = [];
+        foreach ($raw as $item) {
+            if (!is_array($item)) {
+                throw new InvalidArgumentsException('Each supplier must be an object with a supplier_id.', 'Pass [{"supplier_id": 3, "reference": "PULL-S-RED"}].', ['suppliers' => 'invalid']);
+            }
+            $entry = new Args($item);
+            $unknown = array_diff(array_keys($item), ['supplier_id', 'reference', 'price_tax_excl', 'currency']);
+            if ([] !== $unknown) {
+                throw new InvalidArgumentsException(
+                    sprintf('Unknown key(s) in suppliers: %s. Accepted: supplier_id, reference, price_tax_excl, currency.', implode(', ', $unknown)),
+                    'Nothing was changed.',
+                    ['suppliers' => 'invalid']
+                );
+            }
+            $idSupplier = $entry->requireInt('supplier_id', 1);
+            if (isset($changes[$idSupplier])) {
+                throw new InvalidArgumentsException(sprintf('Supplier #%d is given twice in suppliers.', $idSupplier), 'Give each supplier once. Nothing was changed.', ['suppliers' => 'duplicate']);
+            }
+            $idCurrency = null;
+            if ($entry->has('currency')) {
+                $iso = (string) $entry->trimmedString('currency', null, 3);
+                $idCurrency = $this->combinations->currencyId($iso, $ctx->idShop);
+                if (0 === $idCurrency) {
+                    throw new InvalidArgumentsException(
+                        sprintf('No currency "%s" on this shop.', $iso),
+                        'Give the ISO code of a currency of the shop (EUR, USD...). Nothing was changed.',
+                        ['suppliers' => 'unknown currency']
+                    );
+                }
+            }
+            $change = [
+                'reference' => $entry->has('reference') ? (string) $entry->trimmedString('reference', null, 64) : null,
+                'price' => $entry->has('price_tax_excl') ? (float) $entry->float('price_tax_excl', null, 0.0, 1e9) : null,
+                'id_currency' => $idCurrency,
+            ];
+            if (null === $change['reference'] && null === $change['price'] && null === $change['id_currency']) {
+                throw new InvalidArgumentsException(
+                    sprintf('Nothing to change for supplier #%d: give its reference, price_tax_excl or currency.', $idSupplier),
+                    'Nothing was changed.',
+                    ['suppliers' => 'empty']
+                );
+            }
+            $changes[$idSupplier] = $change;
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Told when an ecotax is set on a shop where the ecotax is off.
+     *
+     * @param array<string, mixed> $fields Combination property => value
+     */
+    private function ecotaxNote(array $fields, AuthContext $ctx): ?string
+    {
+        if (!isset($fields['ecotax']) || $this->combinations->ecotaxEnabled($ctx->idShop)) {
+            return null;
+        }
+
+        return 'The ecotax is saved but not applied: it is disabled on this shop (International > Taxes, "Use ecotax").';
     }
 
     /**
@@ -439,6 +602,10 @@ final class CombinationTools implements ToolProviderInterface
             'combinations' => array_map(static fn (array $change): array => array_diff_key($change, ['fields' => true]), $changes),
             'dry_run' => $dryRun,
         ];
+        $note = $this->ecotaxNote($fields, $ctx);
+        if (null !== $note) {
+            $report['note'] = $note;
+        }
         if ($dryRun) {
             return $report;
         }
@@ -460,21 +627,7 @@ final class CombinationTools implements ToolProviderInterface
         $allShops = (bool) $args->bool('all_shops', false);
         $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
         $idProduct = $product['id_product'];
-        $ids = $args->intList('combination_ids', self::MAX_BATCH);
-        $all = (bool) $args->bool('all', false);
-        if ((null === $ids || [] === $ids) === !$all) {
-            throw new InvalidArgumentsException('Give either combination_ids or all true.', 'Nothing was deleted.');
-        }
-        if ($all) {
-            $ids = $this->combinations->combinationIdsOnShop($idProduct, $ctx->idShop);
-            if (count($ids) > self::MAX_BATCH) {
-                throw new InvalidArgumentsException(
-                    sprintf('Product #%d has %d combinations on this shop: at most %d are deleted in one call.', $idProduct, count($ids), self::MAX_BATCH),
-                    'Delete them in several calls with combination_ids. Nothing was deleted.'
-                );
-            }
-        }
-        $rows = $this->loadCombinations($idProduct, (array) $ids, $ctx, $idLang);
+        $rows = $this->loadCombinations($idProduct, $this->selection($args, $idProduct, $ctx, 'deleted'), $ctx, $idLang);
 
         $shopsOf = [];
         $others = [];
@@ -528,7 +681,7 @@ final class CombinationTools implements ToolProviderInterface
             'dry_run' => $dryRun,
         ];
         if ($dryRun) {
-            return $report;
+            return $report + ['note' => 'Nothing was deleted. ' . DryRun::IRREVERSIBLE];
         }
 
         $defaultsBefore = [];
@@ -563,10 +716,205 @@ final class CombinationTools implements ToolProviderInterface
     /**
      * @return array<string, mixed>
      */
+    private function setShops(Args $args, AuthContext $ctx): array
+    {
+        $idLang = $this->idLang($args, $ctx);
+        $dryRun = (bool) $args->bool('dry_run', true);
+        $add = self::sortedIds($args->intList('add_shop_ids', 100) ?? []);
+        $remove = self::sortedIds($args->intList('remove_shop_ids', 100) ?? []);
+        if ([] === $add && [] === $remove) {
+            throw new InvalidArgumentsException('Give add_shop_ids, remove_shop_ids or both.', 'Nothing was changed.');
+        }
+        $both = array_values(array_intersect($add, $remove));
+        if ([] !== $both) {
+            throw new InvalidArgumentsException(sprintf('Shop %s is both in add_shop_ids and remove_shop_ids.', self::ids($both)), 'Nothing was changed.');
+        }
+        if ([] !== $remove && !$this->gateway->canLeaveSomeShops()) {
+            throw new ConflictException(
+                'On this PrestaShop version (before 8.1), taking a combination out of some shops also deletes its supplier references and cart lines on every shop, and the stock of the wrong shop.',
+                'Only add_shop_ids is offered here. To take a combination out of a shop, delete it with combinations_delete and generate it again where it belongs, or update PrestaShop. Nothing was changed.'
+            );
+        }
+        if (in_array($ctx->idShop, $add, true)) {
+            throw new InvalidArgumentsException('add_shop_ids holds this shop: the combinations given are already on it.', 'Nothing was changed.');
+        }
+        $product = $this->loadProduct($args->requireInt('product_id', 1), $ctx, $idLang);
+        $idProduct = $product['id_product'];
+        $productShops = $this->combinations->productShops($idProduct);
+        $notOnProduct = array_values(array_diff(array_merge($add, $remove), $productShops));
+        if ([] !== $notOnProduct) {
+            throw new InvalidArgumentsException(
+                sprintf('Product #%d is not on shop %s.', $idProduct, self::ids($notOnProduct)),
+                'Use the shops of product_shops in combinations_list; a product is added to a shop in the back office. Nothing was changed.'
+            );
+        }
+        ShopAuthority::assertManagesAll(array_values(array_unique(array_merge([$ctx->idShop], $add, $remove))), $ctx->employee, self::LABEL);
+        $rows = $this->loadCombinations($idProduct, $this->selection($args, $idProduct, $ctx, 'changed'), $ctx, $idLang);
+
+        $plan = [];
+        $orphans = [];
+        foreach ($rows as $row) {
+            $id = $row['id_product_attribute'];
+            $on = self::sortedIds(is_array($row['shop_ids']) ? $row['shop_ids'] : []);
+            $toAdd = array_values(array_diff($add, $on));
+            $toRemove = array_values(array_intersect($remove, $on));
+            $after = self::sortedIds(array_diff(array_merge($on, $toAdd), $toRemove));
+            if ([] === $after) {
+                $orphans[] = $id;
+            }
+            $plan[$id] = ['on' => $on, 'add' => $toAdd, 'remove' => $toRemove, 'after' => $after];
+        }
+        if ([] !== $orphans) {
+            throw new InvalidArgumentsException(
+                sprintf('Combination %s would be on no shop any more.', self::ids($orphans)),
+                'A combination stays on at least one shop: delete it with combinations_delete instead. Nothing was changed.'
+            );
+        }
+        $changing = array_filter($plan, static fn (array $step): bool => [] !== $step['add'] || [] !== $step['remove']);
+        $removedIds = array_keys(array_filter($changing, static fn (array $step): bool => [] !== $step['remove']));
+
+        // Per shop: what is left there once the combinations go, to give it a default again.
+        $existing = $this->combinations->existingCombinations($idProduct);
+        $notes = [];
+        $emptied = [];
+        foreach ($remove as $idShop) {
+            if ([] === array_filter($changing, static fn (array $step): bool => in_array($idShop, $step['remove'], true))) {
+                // None of these combinations is on that shop: nothing changes there.
+                continue;
+            }
+            $left = array_filter(
+                array_keys($existing),
+                static fn (int $id): bool => in_array($idShop, $existing[$id]['shops'], true) && !in_array($idShop, $changing[$id]['remove'] ?? [], true)
+            );
+            if ([] === $left) {
+                $emptied[] = $idShop;
+            }
+        }
+        if ([] !== $emptied) {
+            $notes[] = sprintf('Product #%d keeps no combination on %s: it shows there without any, until combinations are added again.', $idProduct, $this->shopNames($emptied));
+        }
+        if ([] !== array_filter($changing, static fn (array $step): bool => [] !== $step['add'])) {
+            $notes[] = 'On the shops added, the combinations start with a stock of 0 unless the shop shares its stock with a shop that has it: set it with stock_set_quantity, called with the token of that shop.';
+        }
+        $specificPrices = [] === $removedIds ? [] : $this->combinations->specificPricesOf($idProduct, $removedIds, self::SAMPLE_PRICES);
+        $specificPriceCount = [] === $specificPrices ? 0 : $this->combinations->countSpecificPricesOf($idProduct, $removedIds);
+        if ([] !== $specificPrices) {
+            $notes[] = 'PrestaShop deletes every specific price of a combination taken out of a shop, on every shop (as the back office): re-create the ones of the other shops after, with specific_price_create.';
+        }
+
+        $report = [
+            'product' => $this->describeProduct($product),
+            'combinations' => array_map(fn (array $row): array => [
+                'combination_id' => $row['id_product_attribute'],
+                'name' => $this->present($row, $product)['name'],
+                'shop_ids_before' => $plan[$row['id_product_attribute']]['on'],
+                'added_to' => $plan[$row['id_product_attribute']]['add'],
+                'removed_from' => $plan[$row['id_product_attribute']]['remove'],
+                'shop_ids_after' => $plan[$row['id_product_attribute']]['after'],
+            ], $rows),
+            'to_change_count' => count($changing),
+            'shops' => $this->scope->describe(self::sortedIds(array_merge($add, $remove))),
+            'specific_prices_deleted_count' => $specificPriceCount,
+            'specific_prices_deleted' => $specificPrices,
+            'undoable' => false,
+            'dry_run' => $dryRun,
+        ];
+        if ([] !== $notes) {
+            $report['notes'] = $notes;
+        }
+        if ($dryRun && [] !== $changing) {
+            return $report + ['note' => 'Nothing was changed. ' . DryRun::IRREVERSIBLE];
+        }
+        if ($dryRun || [] === $changing) {
+            return $report + ($dryRun ? [] : ['changed' => 0]);
+        }
+
+        $defaultsBefore = [];
+        foreach (array_merge($add, $remove) as $idShop) {
+            $defaultsBefore[$idShop] = $this->combinations->defaultCombination($idProduct, $idShop);
+        }
+        foreach ($changing as $id => $step) {
+            foreach ($step['add'] as $idShop) {
+                $this->gateway->copyToShop($idProduct, $id, $ctx->idShop, $idShop);
+            }
+        }
+        foreach ($changing as $id => $step) {
+            if ([] !== $step['remove']) {
+                // Its shops now: the ones it was on and the ones it was just added to.
+                $this->gateway->delete($id, $step['remove'], self::sortedIds(array_merge($step['on'], $step['add'])), $ctx->idShop);
+            }
+        }
+        foreach ($add as $idShop) {
+            $added = array_keys(array_filter($changing, static fn (array $step): bool => in_array($idShop, $step['add'], true)));
+            if (0 === $defaultsBefore[$idShop] && [] !== $added) {
+                // As the core ProductShopUpdater: a shop that had no combination gets its first one as the default.
+                $this->gateway->setDefault($idProduct, (int) min($added), $idShop, $product['id_shop_default']);
+            }
+        }
+        foreach ($remove as $idShop) {
+            $leftThere = array_keys(array_filter(
+                $existing,
+                static fn (array $combination, int $id): bool => in_array($idShop, $combination['shops'], true) && !in_array($idShop, $changing[$id]['remove'] ?? [], true),
+                ARRAY_FILTER_USE_BOTH
+            ));
+            if (in_array($defaultsBefore[$idShop], $removedIds, true) && [] !== $leftThere && 0 === $this->combinations->defaultCombination($idProduct, $idShop)) {
+                // As combinations_delete: the first combination left there becomes the default one.
+                $this->gateway->setDefault($idProduct, (int) min($leftThere), $idShop, $product['id_shop_default']);
+            }
+        }
+        $this->gateway->syncDefaultCache($idProduct, $product['id_shop_default']);
+        $this->log(sprintf('Shops of %d combinations of product %d changed', count($changing), $idProduct), $ctx, $idProduct);
+
+        return $report + ['changed' => count($changing)];
+    }
+
+    /**
+     * Combinations a delete or a change of shops takes: given, or all of them on this shop.
+     *
+     * @return list<int>
+     */
+    private function selection(Args $args, int $idProduct, AuthContext $ctx, string $verb): array
+    {
+        $ids = $args->intList('combination_ids', self::MAX_BATCH);
+        $all = (bool) $args->bool('all', false);
+        if ((null === $ids || [] === $ids) === !$all) {
+            throw new InvalidArgumentsException('Give either combination_ids or all true.', sprintf('Nothing was %s.', $verb));
+        }
+        if (!$all) {
+            return (array) $ids;
+        }
+        $ids = $this->combinations->combinationIdsOnShop($idProduct, $ctx->idShop);
+        if (count($ids) > self::MAX_BATCH) {
+            throw new InvalidArgumentsException(
+                sprintf('Product #%d has %d combinations on this shop: at most %d are taken in one call.', $idProduct, count($ids), self::MAX_BATCH),
+                sprintf('Give them in several calls with combination_ids. Nothing was %s.', $verb)
+            );
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param array<int|string, int> $ids
+     *
+     * @return list<int>
+     */
+    private static function sortedIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function shopFieldProperties(): array
     {
         return [
             'price_impact_tax_excl' => Schema::number('Impact on the price, tax excluded (negative lowers it).', -1e9, 1e9),
+            'ecotax_tax_excl' => Schema::number('Ecotax of the combination, tax excluded; 0 = the ecotax of the product applies.', 0, 1e9),
             'weight_impact' => Schema::number('Impact on the weight, in the shop weight unit.', -1e6, 1e6),
             'wholesale_price' => Schema::number('Cost price, tax excluded (0 = the one of the product).', 0, 1e9),
             'unit_price_impact' => Schema::number('Impact on the unit price (price per kg, per litre...), tax excluded.', -1e9, 1e9),
@@ -684,7 +1032,7 @@ final class CombinationTools implements ToolProviderInterface
     }
 
     /**
-     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, price: float, name: string}
+     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, name: string}
      */
     private function loadProduct(int $idProduct, AuthContext $ctx, int $idLang): array
     {
@@ -778,6 +1126,7 @@ final class CombinationTools implements ToolProviderInterface
             'isbn' => $row['isbn'],
             'price_impact_tax_excl' => Money::round($row['price_impact']),
             'price_tax_excl' => Money::round($product['price'] + (float) $row['price_impact']),
+            'ecotax_tax_excl' => Money::round($row['ecotax'] ?? 0.0),
             'weight_impact' => (float) $row['weight_impact'],
             'wholesale_price' => Money::round($row['wholesale_price']),
             'unit_price_impact' => Money::round($row['unit_price_impact']),
@@ -788,6 +1137,15 @@ final class CombinationTools implements ToolProviderInterface
             'default' => $row['default'],
             'quantity' => $row['quantity'],
             'image_ids' => $row['image_ids'],
+            'supplier_reference' => (string) ($row['supplier_reference'] ?? ''),
+            'suppliers' => array_map(static fn (array $supplier): array => [
+                'supplier_id' => $supplier['id_supplier'],
+                'name' => $supplier['name'],
+                'reference' => $supplier['reference'],
+                'price_tax_excl' => Money::round($supplier['price_tax_excl']),
+                'currency' => $supplier['currency'],
+            ], is_array($row['suppliers'] ?? null) ? $row['suppliers'] : []),
+            'shop_ids' => is_array($row['shop_ids'] ?? null) ? $row['shop_ids'] : [],
         ];
     }
 
@@ -799,7 +1157,7 @@ final class CombinationTools implements ToolProviderInterface
         return match ($argument) {
             'available_date' => '0000-00-00' === $value ? null : $value,
             'weight_impact' => (float) $value,
-            'price_impact_tax_excl', 'wholesale_price', 'unit_price_impact' => Money::round($value),
+            'price_impact_tax_excl', 'ecotax_tax_excl', 'wholesale_price', 'unit_price_impact' => Money::round($value),
             default => $value,
         };
     }

@@ -12,8 +12,12 @@ use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\History\ChangeOperation;
+use Mintfull\MintyMcpServer\History\ChangeRecord;
+use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Tests\Unit\CatalogStructure\CatalogStructureTestCase;
 use Mintfull\MintyMcpServer\Tool\CombinationTools;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -35,6 +39,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         'is_virtual' => false,
         'cache_is_pack' => false,
         'id_shop_default' => 1,
+        'id_supplier' => 0,
         'price' => 30.0,
         'name' => 'Pull',
     ];
@@ -57,6 +62,18 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     /** Run after each gateway delete, as the database would change. */
     private ?\Closure $afterDelete = null;
 
+    /** @var array<int, string> suppliers of the product on shop 1, by id */
+    private array $productSuppliers = [];
+
+    private bool $ecotaxEnabled = true;
+    /** The core takes a combination out of some shops only (PrestaShop 8.1+). */
+    private bool $leavesShopsAlone = true;
+    /** Supplier ids whose row the core refuses (ObjectModel validation). */
+    private array $invalidSupplierRows = [];
+
+    /** @var list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}> */
+    private array $specificPrices = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -69,6 +86,12 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $this->repository->method('existingCombinations')->willReturnCallback(fn (): array => $this->existing);
         $this->repository->method('productShops')->willReturnCallback(fn (): array => $this->productShops);
         $this->repository->method('productImages')->willReturn([90, 91]);
+        $this->repository->method('productSuppliers')->willReturnCallback(fn (): array => $this->productSuppliers);
+        $this->repository->method('ecotaxEnabled')->willReturnCallback(fn (): bool => $this->ecotaxEnabled);
+        $this->repository->method('currencyId')->willReturnCallback(static fn (string $iso): int => ['EUR' => 1, 'USD' => 2][strtoupper($iso)] ?? 0);
+        $this->repository->method('specificPricesOf')->willReturnCallback(fn (int $idProduct, array $ids, int $limit = 100): array => array_slice($this->specificPrices, 0, $limit));
+        $this->repository->method('countSpecificPricesOf')->willReturnCallback(fn (): int => count($this->specificPrices));
+        $this->gateway->method('canLeaveSomeShops')->willReturnCallback(fn (): bool => $this->leavesShopsAlone);
         $this->repository->method('combinationShops')->willReturnCallback(fn (int $id): array => $this->shops['product_attribute:' . $id] ?? [1]);
         $this->repository->method('combinations')->willReturnCallback(
             fn (int $idProduct, int $idShop, int $idLang, int $limit, int $offset, ?array $only = null): array => null === $only ? $this->rows : $this->rowsOf($only)
@@ -95,11 +118,14 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             12 => ['id_attribute' => 12, 'id_attribute_group' => 2, 'name' => 'Green', 'group_name' => 'Colour', 'group_position' => 1, 'position' => 2, 'on_shop' => false],
         ], array_flip($ids)));
 
-        foreach (['setProductType', 'generate', 'setDefault', 'assertValid', 'update', 'setImages', 'delete', 'syncDefaultCache'] as $method) {
+        foreach (['setProductType', 'generate', 'setDefault', 'assertValid', 'update', 'setImages', 'delete', 'syncDefaultCache', 'copyToShop', 'setSupplier', 'assertSupplierValid'] as $method) {
             $this->gateway->method($method)->willReturnCallback(function (mixed ...$args) use ($method): mixed {
-                $this->calls[] = $method . '(' . implode(', ', array_map(static fn (mixed $arg): string => is_array($arg) ? (string) json_encode($arg) : (string) $arg, $args)) . ')';
+                $this->calls[] = $method . '(' . implode(', ', array_map(static fn (mixed $arg): string => is_array($arg) ? (string) json_encode($arg) : (null === $arg ? 'null' : (string) $arg), $args)) . ')';
                 if ('setDefault' === $method) {
                     $this->defaults[$args[2]] = $args[1];
+                }
+                if ('assertSupplierValid' === $method && in_array($args[2], $this->invalidSupplierRows, true)) {
+                    throw new InvalidArgumentsException('Field "suppliers" is invalid.', 'Nothing was changed on this combination.');
                 }
                 if ('delete' === $method) {
                     // The combination goes from the shops given, and with it their default flag.
@@ -121,6 +147,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             'combinations_generate' => [Capability::PRODUCTS_UPDATE, false, false, true],
             'combination_update' => [Capability::PRODUCTS_UPDATE, false, false, true],
             'combinations_bulk_update' => [Capability::PRODUCTS_UPDATE, false, false, true],
+            'combinations_set_shops' => [Capability::PRODUCTS_UPDATE, false, true, true],
             'combinations_delete' => [Capability::PRODUCTS_UPDATE, false, true, false],
         ]);
     }
@@ -423,6 +450,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame([['id_product' => 15, 'name' => 'Lot']], $result['packs_losing_them']);
         self::assertSame('standard', $result['product_type_after']);
         self::assertFalse($result['undoable']);
+        self::assertSame('Nothing was deleted. ' . DryRun::IRREVERSIBLE, $result['note']);
         self::assertSame([], $this->calls);
     }
 
@@ -603,6 +631,335 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         ], $this->calls);
     }
 
+    public function testList_Combination_ShowsEcotaxSuppliersAndShops(): void
+    {
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], [
+            'ecotax' => 0.5,
+            'supplier_reference' => 'ACME-40',
+            'shop_ids' => [1, 2],
+            'suppliers' => [['id_supplier' => 3, 'name' => 'Acme', 'reference' => 'ACME-40', 'price_tax_excl' => 12.345, 'currency' => 'EUR']],
+        ])];
+        $this->repository->method('countOnShop')->willReturn(1);
+
+        $result = $this->call($this->tools, 'combinations_list', ['product_id' => 7]);
+
+        $combination = $result['combinations'][0];
+        self::assertSame(0.5, $combination['ecotax_tax_excl']);
+        self::assertSame('ACME-40', $combination['supplier_reference']);
+        self::assertSame([['supplier_id' => 3, 'name' => 'Acme', 'reference' => 'ACME-40', 'price_tax_excl' => 12.35, 'currency' => 'EUR']], $combination['suppliers']);
+        self::assertSame([1, 2], $combination['shop_ids']);
+        self::assertSame([['id_shop' => 1, 'name' => 'Main'], ['id_shop' => 2, 'name' => 'Outlet']], $result['product_shops']);
+    }
+
+    public function testUpdate_Ecotax_IsAShopValueAndIsNotedWhenTheEcotaxIsOff(): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->shops['product_attribute:46'] = [1, 2];
+        $this->ecotaxEnabled = false;
+
+        $result = $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'ecotax_tax_excl' => 0.83]);
+
+        self::assertSame('update(46, 1, {"ecotax":0.83}, {"ecotax":"ecotax_tax_excl"})', $this->calls[1]);
+        self::assertSame([], $result['other_shops']);
+        self::assertStringContainsString('disabled on this shop', $result['note']);
+
+        $this->ecotaxEnabled = true;
+        self::assertArrayNotHasKey('note', $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'ecotax_tax_excl' => 0.83]));
+    }
+
+    public function testBulkUpdate_Ecotax_ComparesTheRoundedValue(): void
+    {
+        $this->rows = [self::row(40, [1, 8], ['ecotax' => 0.5]), self::row(41, [2, 8])];
+
+        $result = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'ecotax_tax_excl' => 0.5]);
+
+        self::assertSame(1, $result['to_change']);
+        self::assertSame(['ecotax_tax_excl' => ['now' => 0.0, 'new' => 0.5]], $result['combinations'][0]['changes']);
+    }
+
+    public function testUpdate_Suppliers_WritesEachOneAndCopiesTheDefaultSupplierReference(): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->productSuppliers = [3 => 'Acme', 4 => 'Globex'];
+        $this->product['id_supplier'] = 3;
+
+        $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'suppliers' => [
+            ['supplier_id' => 3, 'reference' => ' ACME-46 ', 'price_tax_excl' => 12.4, 'currency' => 'usd'],
+            ['supplier_id' => 4, 'price_tax_excl' => 11],
+        ]]);
+
+        self::assertSame([
+            'assertValid(46, 1, {"supplier_reference":"ACME-46"}, {"supplier_reference":"suppliers"})',
+            'assertSupplierValid(7, 46, 3, ACME-46, 12.4, 2, suppliers)',
+            'assertSupplierValid(7, 46, 4, null, 11, null, suppliers)',
+            'update(46, 1, {"supplier_reference":"ACME-46"}, {"supplier_reference":"suppliers"})',
+            'setSupplier(7, 46, 3, ACME-46, 12.4, 2, suppliers)',
+            'setSupplier(7, 46, 4, null, 11, null, suppliers)',
+        ], $this->calls);
+    }
+
+    public function testUpdate_SupplierRowTheCoreRefuses_WritesNothing(): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->productSuppliers = [3 => 'Acme', 4 => 'Globex'];
+        $this->product['id_supplier'] = 3;
+        $this->invalidSupplierRows = [4];
+
+        try {
+            $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'price_impact_tax_excl' => 5, 'suppliers' => [
+                ['supplier_id' => 3, 'reference' => 'ACME-46'],
+                ['supplier_id' => 4, 'reference' => 'A<B'],
+            ]]);
+            self::fail('The supplier row should be refused.');
+        } catch (InvalidArgumentsException) {
+        }
+
+        // Checked, never written: neither the combination nor the first supplier.
+        self::assertSame([], array_values(array_filter($this->calls, static fn (string $call): bool => !str_starts_with($call, 'assert'))));
+    }
+
+    public function testUndo_SupplierRowCreatedByAnUpdate_NeedsTheRightToUpdateProducts(): void
+    {
+        // Without it, the change would be hidden from the history and could not be undone over MCP.
+        self::assertSame(Capability::PRODUCTS_UPDATE, ObjectRights::extraRightFor(new ChangeRecord(ChangeOperation::CREATE, 'ProductSupplier', 74, '', [])));
+    }
+
+    public function testUpdate_SupplierReferenceOfACombinationOnTwoShops_NeedsAllShops(): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->shops['product_attribute:46'] = [1, 2];
+        $this->productSuppliers = [4 => 'Globex'];
+
+        $this->expectException(ConflictException::class);
+
+        try {
+            $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'suppliers' => [['supplier_id' => 4, 'reference' => 'G-46']]]);
+        } finally {
+            self::assertSame([], $this->calls);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $supplier
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedSuppliers')]
+    public function testUpdate_RefusedSuppliers_ChangeNothing(mixed $supplier, string $message): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->productSuppliers = [3 => 'Acme'];
+
+        try {
+            $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'suppliers' => $supplier]);
+            self::fail('The suppliers should be refused.');
+        } catch (InvalidArgumentsException $e) {
+            self::assertStringContainsString($message, $e->getMessage());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function refusedSuppliers(): array
+    {
+        return [
+            'not a supplier of the product' => [[['supplier_id' => 9, 'reference' => 'X']], 'Supplier #9 is not a supplier of product #7'],
+            'unknown currency' => [[['supplier_id' => 3, 'currency' => 'XYZ']], 'No currency "XYZ" on this shop.'],
+            'nothing to change' => [[['supplier_id' => 3]], 'Nothing to change for supplier #3'],
+            'twice' => [[['supplier_id' => 3, 'reference' => 'A'], ['supplier_id' => 3, 'reference' => 'B']], 'given twice'],
+            'unknown key' => [[['supplier_id' => 3, 'ref' => 'A']], 'Unknown key(s) in suppliers: ref.'],
+            'not a list' => [['supplier_id' => 3], 'must be a list'],
+            'negative price' => [[['supplier_id' => 3, 'price_tax_excl' => -1]], 'price_tax_excl'],
+        ];
+    }
+
+    public function testSetShops_DryRun_ReportsWhatChangesAndWritesNothing(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]]), self::row(41, [2, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]], 41 => ['attribute_ids' => [2, 8], 'shops' => [1]]];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2]]);
+
+        self::assertSame(1, $result['to_change_count']);
+        self::assertSame([], $result['combinations'][0]['added_to']);
+        self::assertSame([2], $result['combinations'][1]['added_to']);
+        self::assertSame([1, 2], $result['combinations'][1]['shop_ids_after']);
+        self::assertFalse($result['undoable']);
+        self::assertStringContainsString('stock of 0', $result['notes'][0]);
+        self::assertSame('Nothing was changed. ' . DryRun::IRREVERSIBLE, $result['note']);
+        self::assertSame([], $this->calls);
+    }
+
+    public function testSetShops_Add_CopiesFromThisShopAndGivesAShopWithoutCombinationsADefault(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]], 41 => ['attribute_ids' => [2, 8], 'shops' => [1]]];
+        $this->defaults = [1 => 40];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'combination_ids' => [41, 40], 'add_shop_ids' => [2], 'dry_run' => false]);
+
+        self::assertSame([
+            'copyToShop(7, 40, 1, 2)',
+            'copyToShop(7, 41, 1, 2)',
+            'setDefault(7, 40, 2, 1)',
+            'syncDefaultCache(7, 1)',
+        ], $this->calls);
+        self::assertSame(2, $result['changed']);
+    }
+
+    public function testSetShops_Remove_GivesTheShopTheFirstCombinationLeftAndListsTheSpecificPricesLost(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]]), self::row(41, [2, 8], ['shop_ids' => [1, 2]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]], 41 => ['attribute_ids' => [2, 8], 'shops' => [1, 2]]];
+        $this->defaults = [1 => 40, 2 => 40];
+        $this->specificPrices = [['id_specific_price' => 5, 'id_product_attribute' => 40, 'id_shop' => 0]];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'combination_ids' => [40], 'remove_shop_ids' => [2], 'dry_run' => false]);
+
+        self::assertSame([
+            'delete(40, [2], [1,2], 1)',
+            'setDefault(7, 41, 2, 1)',
+            'syncDefaultCache(7, 1)',
+        ], $this->calls);
+        self::assertSame($this->specificPrices, $result['specific_prices_deleted']);
+        self::assertSame(1, $result['specific_prices_deleted_count']);
+        self::assertStringContainsString('specific price', $result['notes'][0]);
+    }
+
+    public function testSetShops_MoveToAnotherShop_DeletesKnowingEveryShopTheCombinationIsOnByThen(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]], 41 => ['attribute_ids' => [2, 8], 'shops' => [1]]];
+        $this->defaults = [1 => 41];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'combination_ids' => [40], 'add_shop_ids' => [2], 'remove_shop_ids' => [1], 'dry_run' => false]);
+
+        self::assertSame([
+            'copyToShop(7, 40, 1, 2)',
+            // [1,2]: on shop 2 since the copy, so not taken out of all its shops.
+            'delete(40, [1], [1,2], 1)',
+            'setDefault(7, 40, 2, 1)',
+            'syncDefaultCache(7, 1)',
+        ], $this->calls);
+        self::assertSame([2], $result['combinations'][0]['shop_ids_after']);
+    }
+
+    public function testSetShops_RemoveBeforePrestaShop81_IsRefusedButAddStaysOffered(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]]];
+        $this->leavesShopsAlone = false;
+
+        try {
+            $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [2]]);
+            self::fail('The removal should be refused.');
+        } catch (ConflictException $e) {
+            self::assertStringContainsString('before 8.1', $e->getMessage());
+        }
+        self::assertSame([], $this->calls);
+
+        $this->rows = [self::row(40, [1, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+        self::assertSame(1, $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2]])['to_change_count']);
+    }
+
+    public function testSetShops_AllBeyondTheBatchLimit_IsRefused(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = array_map(static fn (int $id): array => self::row($id, [1, 8]), range(1, CombinationTools::MAX_BATCH + 1));
+
+        $this->expectException(InvalidArgumentsException::class);
+        $this->expectExceptionMessage(sprintf('at most %d are taken in one call', CombinationTools::MAX_BATCH));
+
+        $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2]]);
+    }
+
+    public function testSetShops_RemoveFromTheLastShopsOfTheProduct_TellsTheShopKeepsNoCombination(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]]];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [2]]);
+
+        self::assertStringContainsString('keeps no combination on Outlet (2)', $result['notes'][0]);
+    }
+
+    public function testSetShops_RemoveFromAShopNoneOfThemIsOn_ChangesNothingAndWarnsOfNothing(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [2], 'dry_run' => false]);
+
+        self::assertSame(0, $result['to_change_count']);
+        self::assertSame(0, $result['changed']);
+        self::assertArrayNotHasKey('notes', $result);
+        self::assertSame([], $this->calls);
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('refusedShopChanges')]
+    public function testSetShops_RefusedChanges_ChangeNothing(array $arguments, string $message): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+
+        try {
+            $this->call($this->tools, 'combinations_set_shops', $arguments + ['product_id' => 7, 'dry_run' => false]);
+            self::fail('The change should be refused.');
+        } catch (InvalidArgumentsException $e) {
+            self::assertStringContainsString($message, $e->getMessage());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedShopChanges(): array
+    {
+        return [
+            'no shop' => [['all' => true], 'Give add_shop_ids, remove_shop_ids or both.'],
+            'same shop both ways' => [['all' => true, 'add_shop_ids' => [2], 'remove_shop_ids' => [2]], 'both in add_shop_ids and remove_shop_ids'],
+            'this shop added' => [['all' => true, 'add_shop_ids' => [1]], 'add_shop_ids holds this shop'],
+            'shop without the product' => [['all' => true, 'add_shop_ids' => [3]], 'Product #7 is not on shop #3.'],
+            'left on no shop' => [['combination_ids' => [40], 'remove_shop_ids' => [1]], 'Combination #40 would be on no shop any more.'],
+            'no selection' => [['add_shop_ids' => [2]], 'Give either combination_ids or all true.'],
+        ];
+    }
+
+    public function testSetShops_ShopNotManaged_IsForbiddenEvenInDryRun(): void
+    {
+        \Shop::$multistore = true;
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8])];
+
+        $this->expectException(ForbiddenException::class);
+
+        $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2]]);
+    }
+
     /**
      * @param list<int> $ids
      *
@@ -649,6 +1006,8 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             'default' => false,
             'quantity' => 0,
             'image_ids' => [],
+            'shop_ids' => [1],
+            'suppliers' => [],
         ];
     }
 }
