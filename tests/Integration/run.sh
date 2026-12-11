@@ -39,7 +39,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if git -C "$MODULE" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$MODULE" diff --quiet HEAD -- vendor; then
+# git status, not git diff: the dev packages composer install adds are untracked directories.
+if git -C "$MODULE" rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git -C "$MODULE" status --porcelain -- vendor)" ]; then
     echo "WARNING: vendor/ differs from the committed one (composer install?): this run does not test the"
     echo "         autoloader that ships. Run composer build-vendor first to test it."
 fi

@@ -13,12 +13,14 @@ The IDs are those of the demo data of the Flashlight image (customer 2 and its a
 ORDER_LINES_EDITABLE (set by run.sh from the PrestaShop version) says whether the order line tools
 must work on this core: the scenario does not take it from the module, which could hide them by mistake.
 """
-import json, os, subprocess, sys, traceback
+import hashlib, json, os, subprocess, sys, traceback, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mcp_client  # noqa: E402
 
 BASE, KEY = sys.argv[1].rstrip('/'), sys.argv[2]
+if os.environ.get('ORDER_LINES_EDITABLE') not in ('0', '1') or not os.environ.get('DB_CONTAINER'):
+    sys.exit('DB_CONTAINER and ORDER_LINES_EDITABLE=0|1 are required (run.sh sets them).')
 DB = os.environ['DB_CONTAINER']
 ORDER_LINES_EDITABLE = os.environ['ORDER_LINES_EDITABLE'] == '1'
 CUSTOMER, ADDRESS, CARRIER = 2, 2, 2
@@ -130,6 +132,66 @@ def order_create():
     expect(count(f'ps_order_history WHERE id_order = {id_order} AND id_order_state = {PAID}'), 1, 'status history')
     expect(count(f'ps_order_payment WHERE order_reference = "{order["reference"]}"'), 1, 'payment recorded')
     expect({p: stock(p) for p in (6, 7)}, {6: before[6] - 2, 7: before[7] - 1}, 'available stock after the order')
+
+
+ORDER_ARGS = {'id_customer': CUSTOMER, 'products': [{'id_product': 6, 'quantity': 1}, {'id_product': 7, 'quantity': 2}],
+              'payment_module': 'ps_wirepayment', 'id_order_state': PAID, 'id_address_delivery': ADDRESS, 'id_carrier': CARRIER}
+
+
+def footprint():
+    """What an order creation leaves in the database: orders, lines, carts, stock of the mugs."""
+    row = one('SELECT (SELECT COUNT(*) FROM ps_orders) AS orders, (SELECT COUNT(*) FROM ps_order_detail) AS lines_, '
+              '(SELECT COUNT(*) FROM ps_cart) AS carts, (SELECT COALESCE(MAX(id_cart), 0) FROM ps_cart) AS last_cart')
+    return {**row, 'stock': (stock(6), stock(7))}
+
+
+def order_create_dry_run():
+    before = footprint()
+    preview = tool('order_create', {**ORDER_ARGS, 'dry_run': True})
+    expect(preview.get('dry_run'), True, 'dry run answer')
+    expect(preview.get('warnings'), None, 'warnings of the dry run (temporary cart not deleted?)')
+    # The temporary cart is built then deleted: nothing stays, not even the cart.
+    expect(footprint(), before, 'orders, lines, carts and stock after a dry run')
+    expect(sorted((l['id_product'], l['quantity']) for l in preview['lines']), [(6, 1), (7, 2)], 'previewed lines')
+
+    # The same call for real: the order is the one previewed.
+    id_order = tool('order_create', ORDER_ARGS)['id_order']
+    order = one(f'SELECT * FROM ps_orders WHERE id_order = {id_order}')
+    expect((num(order['total_products_wt']), num(order['total_shipping_tax_incl']), num(order['total_paid_tax_incl'])),
+           (num(preview['total_products_tax_incl']), num(preview['total_shipping_tax_incl']), num(preview['total_paid_tax_incl'])),
+           'order created vs dry run totals')
+
+
+def order_create_idempotency():
+    key = str(uuid.uuid4())  # new per run: the scenario also passes on a kept shop
+    orders = count('ps_orders')
+    first = tool('order_create', {**ORDER_ARGS, 'idempotency_key': key})
+    again = tool('order_create', {**ORDER_ARGS, 'idempotency_key': key})
+    expect((again['id_order'], again.get('replayed'), first.get('replayed')), (first['id_order'], True, None), 'retry with the same key')
+    expect(count('ps_orders'), orders + 1, 'orders created by two calls with one key')
+    entry = one(f'SELECT id_order FROM ps_mintymcpserver_order_idempotency WHERE key_hash = "{hashlib.sha256(key.encode()).hexdigest()}"')
+    expect(entry['id_order'], str(first['id_order']), 'idempotency entry')
+
+    # The same key with other arguments is refused, and creates nothing.
+    other = {**ORDER_ARGS, 'products': [{'id_product': 6, 'quantity': 3}], 'idempotency_key': key}
+    tool('order_create', other, expect_error=True)
+    expect(count('ps_orders'), orders + 1, 'orders after the same key with other arguments')
+
+
+def order_writes_dry_run():
+    """dry_run on the order writes that default to writing: nothing changes."""
+    id_order = new_order([(6, 1)])
+    state = lambda: (one(f'SELECT current_state FROM ps_orders WHERE id_order = {id_order}')['current_state'],
+                     count(f'ps_order_history WHERE id_order = {id_order}'),
+                     count(f'ps_order_payment WHERE order_reference = (SELECT reference FROM ps_orders WHERE id_order = {id_order})'),
+                     count(f'ps_order_cart_rule WHERE id_order = {id_order}'))
+    before = state()
+    tool('order_update', {'id_order': id_order, 'id_order_state': DELIVERED, 'dry_run': True})
+    tool('order_add_payment', {'id_order': id_order, 'amount': 1.5, 'payment_method': 'Bank wire', 'dry_run': True})
+    tool('order_add_discount', {'id_order': id_order, 'name': 'it', 'type': 'percent', 'value': '10', 'dry_run': True})
+    expect(state(), before, 'status, history, payments and discounts after the dry runs')
+    tool('order_update', {'id_order': id_order, 'id_order_state': DELIVERED})
+    expect(state()[:2], (str(DELIVERED), before[1] + 1), 'status and history after the real change')
 
 
 def order_refund_partial():
@@ -258,15 +320,17 @@ def order_lines():
     expect(num(order['total_paid_tax_incl']), paid_total(order), 'total paid recomputed')
 
 
-SCENARIOS = [order_create, order_refund_partial, order_refund_standard, order_return_products,
+SCENARIOS = [order_create, order_create_dry_run, order_create_idempotency, order_writes_dry_run, order_refund_partial, order_refund_standard, order_return_products,
              stock_set_quantity, product_update, order_lines]
 
-# The orders of the scenarios use up the mugs: back to a known level first.
-for id_product in (6, 7):
-    stock_level(id_product, 300)
+def stock_reset():
+    """The orders of the scenarios use up the mugs: back to a known level first."""
+    for id_product in (6, 7):
+        stock_level(id_product, 300)
+
 
 failures = []
-for scenario in SCENARIOS:
+for scenario in [stock_reset] + SCENARIOS:
     try:
         scenario()
         print(f'ok    {scenario.__name__}')
