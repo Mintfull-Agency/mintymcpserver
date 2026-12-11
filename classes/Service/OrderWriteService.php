@@ -165,14 +165,14 @@ class OrderWriteService
         // Reserved once the arguments are known to be valid, right before the try that frees it on
         // failure; another call with the same key now waits for this one instead of creating a
         // second order.
-        $reserved = false;
+        $token = null;
         if (null !== $keyHash && !$dryRun) {
-            $replay = $this->reserve($idShop, (int) $employee->id, $keyHash, $requestHash);
-            if (null !== $replay) {
-                return $replay;
+            $token = $this->reserve($idShop, (int) $employee->id, $keyHash, $requestHash);
+            if (is_array($token)) {
+                return $token;
             }
-            $reserved = true;
         }
+        $reserved = null !== $token;
 
         try {
             $cart->id_shop = $idShop;
@@ -189,7 +189,7 @@ class OrderWriteService
                 throw new ToolException('PrestaShop could not create the cart for this order (database error).', 'Nothing was created. Retry in a moment.');
             }
             if ($reserved) {
-                $this->idempotency->attachCart($idShop, (int) $employee->id, (string) $keyHash, (int) $cart->id);
+                $this->idempotency->attachCart($idShop, (int) $employee->id, (string) $keyHash, (string) $token, (int) $cart->id);
             }
 
             $context->cart = $cart;
@@ -257,7 +257,7 @@ class OrderWriteService
                     $cart->delete();
                 }
                 if ($reserved) {
-                    $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, $hasCart ? (int) $cart->id : 0);
+                    $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, (string) $token);
                 }
             }
             throw $e;
@@ -278,12 +278,12 @@ class OrderWriteService
         $idOrder = (int) $paymentModule->currentOrder;
         if ($idOrder <= 0) {
             if ($reserved) {
-                $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, (int) $cart->id);
+                $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, (string) $token);
             }
             throw new ToolException('PrestaShop did not create the order.', 'Check the cart and payment method in the back office (Orders > Shopping carts) and retry.');
         }
         if ($reserved) {
-            $this->idempotency->complete($idShop, (int) $employee->id, (string) $keyHash, (int) $cart->id, $idOrder);
+            $this->idempotency->complete($idShop, (int) $employee->id, (string) $keyHash, (string) $token, $idOrder);
         }
 
         $order = new \Order($idOrder);
@@ -611,7 +611,7 @@ class OrderWriteService
             // The order was created but the call stopped before recording it.
             $idOrder = (int) \Order::getIdByCartId($entry['id_cart']);
             if ($idOrder > 0) {
-                $this->idempotency->complete($idShop, $idEmployee, $keyHash, $entry['id_cart'], $idOrder);
+                $this->idempotency->complete($idShop, $idEmployee, $keyHash, $entry['token'], $idOrder);
             }
         }
         if ($idOrder > 0) {
@@ -625,7 +625,7 @@ class OrderWriteService
         }
 
         // A call that stopped before creating anything: the key is free again.
-        $this->idempotency->release($idShop, $idEmployee, $keyHash, $entry['id_cart']);
+        $this->idempotency->release($idShop, $idEmployee, $keyHash, $entry['token']);
 
         return null;
     }
@@ -633,20 +633,22 @@ class OrderWriteService
     /**
      * Reserves the key for this call, or answers the order an earlier call created with it.
      *
-     * @return array<string, mixed>|null null when the key is now reserved for this call
+     * @return string|array<string, mixed> the token of the reservation, or the answer of the earlier call
      */
-    private function reserve(int $idShop, int $idEmployee, string $keyHash, string $requestHash): ?array
+    private function reserve(int $idShop, int $idEmployee, string $keyHash, string $requestHash): string|array
     {
-        if ($this->idempotency->reserve($idShop, $idEmployee, $keyHash, $requestHash)) {
-            return null;
+        $token = $this->idempotency->reserve($idShop, $idEmployee, $keyHash, $requestHash);
+        if (null !== $token) {
+            return $token;
         }
         // Taken meanwhile: replay() answers its order, refuses while it runs, or frees a stale one.
         $replay = $this->replay($idShop, $idEmployee, $keyHash, $requestHash);
         if (null !== $replay) {
             return $replay;
         }
-        if ($this->idempotency->reserve($idShop, $idEmployee, $keyHash, $requestHash)) {
-            return null;
+        $token = $this->idempotency->reserve($idShop, $idEmployee, $keyHash, $requestHash);
+        if (null !== $token) {
+            return $token;
         }
 
         // Taken by a call that has just started: it should finish soon.
@@ -672,7 +674,7 @@ class OrderWriteService
     /**
      * What the real call would do with a key already in the table, as the dry run tells it.
      *
-     * @param array{request_hash: string, id_cart: int, id_order: int, age_seconds: int} $entry
+     * @param array{request_hash: string, token: string, id_cart: int, id_order: int, age_seconds: int} $entry
      * @param int $idOrder the order the key created, found through its cart if need be (0: none)
      *
      * @return array<string, mixed>

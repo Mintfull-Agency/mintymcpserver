@@ -197,6 +197,7 @@ return [
         `id_employee` INT UNSIGNED NOT NULL,
         `key_hash` CHAR(64) NOT NULL,
         `request_hash` CHAR(64) NOT NULL,
+        `token` CHAR(32) NOT NULL,
         `id_cart` INT UNSIGNED NOT NULL DEFAULT 0,
         `id_order` INT UNSIGNED NOT NULL DEFAULT 0,
         `date_add` DATETIME NOT NULL,

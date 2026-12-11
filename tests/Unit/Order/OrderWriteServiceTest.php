@@ -191,7 +191,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         $customers = $this->createMock(CustomerRepository::class);
         $customers->expects(self::never())->method('isVisibleInShop');
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
-        $idempotency->method('find')->willReturn(['request_hash' => str_repeat('0', 64), 'id_cart' => 0, 'id_order' => 12, 'age_seconds' => 5]);
+        $idempotency->method('find')->willReturn(['request_hash' => str_repeat('0', 64), 'token' => 'tok', 'id_cart' => 0, 'id_order' => 12, 'age_seconds' => 5]);
         $idempotency->expects(self::never())->method('reserve');
 
         $this->expectException(ConflictException::class);
@@ -208,6 +208,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
         $idempotency->method('find')->willReturn([
             'request_hash' => OrderWriteService::requestHash(3, $lines, null, null, null, 'ps_wirepayment', 1, [], null),
+            'token' => 'tok',
             'id_cart' => 0,
             'id_order' => 0,
             'age_seconds' => 5,
@@ -242,7 +243,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         \Order::$byCart = [12 => 34];
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
         $idempotency->method('find')->willReturn(self::entry(idCart: 12));
-        $idempotency->expects(self::once())->method('complete')->with(1, 5, self::anything(), 12, 34);
+        $idempotency->expects(self::once())->method('complete')->with(1, 5, self::anything(), 'tok', 34);
 
         $result = $this->writer($this->createMock(CustomerRepository::class), $idempotency)
             ->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
@@ -257,7 +258,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         $customers->expects(self::once())->method('isVisibleInShop')->willReturn(false);
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
         $idempotency->method('find')->willReturn(self::entry(idCart: 12, age: 400));
-        $idempotency->expects(self::once())->method('release')->with(1, 5, self::anything(), 12);
+        $idempotency->expects(self::once())->method('release')->with(1, 5, self::anything(), 'tok');
 
         $this->expectException(NotFoundException::class);
 
@@ -281,7 +282,7 @@ final class OrderWriteServiceTest extends OrderTestCase
     }
 
     /**
-     * @return array<string, array{array{request_hash: string, id_cart: int, id_order: int, age_seconds: int}, int, string}>
+     * @return array<string, array{array{request_hash: string, token: string, id_cart: int, id_order: int, age_seconds: int}, int, string}>
      */
     public static function keysForTheDryRun(): array
     {
@@ -294,7 +295,7 @@ final class OrderWriteServiceTest extends OrderTestCase
     }
 
     /**
-     * @param array{request_hash: string, id_cart: int, id_order: int, age_seconds: int} $entry
+     * @param array{request_hash: string, token: string, id_cart: int, id_order: int, age_seconds: int} $entry
      */
     #[DataProvider('keysForTheDryRun')]
     public function testDescribeKey_EachStateOfTheKey_SaysWhatTheRealCallWouldDo(array $entry, int $idOrder, string $expected): void
@@ -312,12 +313,13 @@ final class OrderWriteServiceTest extends OrderTestCase
     }
 
     /**
-     * @return array{request_hash: string, id_cart: int, id_order: int, age_seconds: int}
+     * @return array{request_hash: string, token: string, id_cart: int, id_order: int, age_seconds: int}
      */
     private static function entry(int $idOrder = 0, int $idCart = 0, int $age = 5): array
     {
         return [
             'request_hash' => OrderWriteService::requestHash(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null),
+            'token' => 'tok',
             'id_cart' => $idCart,
             'id_order' => $idOrder,
             'age_seconds' => $age,
