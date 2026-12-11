@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\History\ChangeStore;
 use Mintfull\MintyMcpServer\History\PrestaShopObjects;
 use Mintfull\MintyMcpServer\Http\McpHttpHandler;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Mcp\Compact\WriteBatch;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
@@ -131,7 +132,8 @@ final class McpServerFactory
                 (string) \Configuration::get('PS_SHOP_NAME', null, null, $context->idShop),
                 $logger,
                 $settings->isCompactToolList($context->idShop),
-                new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger)
+                new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger),
+                WriteBatch::timeBudget((int) ini_get('max_execution_time'))
             );
         };
 

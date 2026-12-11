@@ -252,7 +252,7 @@ public function hookActionMintyMcpServerOrderDocuments(array $params): void
 
 ## Compact mode
 
-With the "Compact list of tools" setting (on by default for a new installation, off for a shop that upgrades the module), the MCP client only receives `shop_get_context`, `shop_search_tools`, `shop_run_read_tool`, `shop_run_write_tool` and `shop_run_write_batch`. Your tools are found by the search, which matches the words of the query (English or French, with a few synonyms) against the name, the title and the description. A title and a description that clearly state the action and the object are enough to rank well.
+With the "Compact list of tools" setting (on by default for a new installation, off for a shop that upgrades the module), the MCP client only receives `shop_get_context`, `shop_search_tools`, `shop_run_read_tool`, `shop_run_write_tool` and `shop_run_write_batch`. Each item of `shop_run_write_batch` is a call of your tool of its own: same rights, its own audit row and its own change of the history; with the batch dry run, a tool without a `dry_run` argument does not run at all. Your tools are found by the search, which matches the words of the query (English or French, with a few synonyms) against the name, the title and the description. A title and a description that clearly state the action and the object are enough to rank well.
 
 ## Public API (`@api`)
 
