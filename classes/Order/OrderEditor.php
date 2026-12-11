@@ -361,7 +361,7 @@ class OrderEditor
                 'dry_run' => true,
                 'id_order' => $idOrder,
                 'would_delete' => OrderDetailsReader::line($line),
-                'note' => 'The line would be removed without credit slip nor voucher, and the totals recomputed. Call again with dry_run=false once the user has confirmed.',
+                'note' => 'The line would be removed without credit slip nor voucher, and the totals recomputed. Call again with the same arguments, dry_run=false and the confirmation_token of this answer once the user has confirmed.',
             ];
         }
 

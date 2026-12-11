@@ -64,7 +64,7 @@ final class OrderStatusTools implements ToolProviderInterface
         ];
         $orderState = Schema::id('Order status id (see order_states_list).');
         $returnState = Schema::id('Return status id (see order_return_states_list).');
-        $dryRun = Schema::boolean('Only check whether it can be deleted (default true).');
+        $dryRun = Schema::boolean('Only check whether it can be deleted (default true).', true);
 
         return [
             new ToolDefinition(

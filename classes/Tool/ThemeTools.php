@@ -63,7 +63,7 @@ final class ThemeTools implements ToolProviderInterface
                 [
                     'page' => Schema::string('Page name (meta page), as theme_get returns it in pages[].page, e.g. "product".'),
                     'layout' => Schema::string('Layout key offered by the theme, e.g. "layout-full-width".'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.', true),
                 ],
                 ['page', 'layout'],
                 Capability::THEME_UPDATE,

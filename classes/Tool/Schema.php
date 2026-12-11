@@ -58,11 +58,13 @@ final class Schema
     }
 
     /**
+     * @param bool|null $default the JSON Schema default, when the tool applies one (required on dry_run: McpServer reads it)
+     *
      * @return array<string, mixed>
      */
-    public static function boolean(string $description): array
+    public static function boolean(string $description, ?bool $default = null): array
     {
-        return ['type' => 'boolean', 'description' => $description];
+        return ['type' => 'boolean', 'description' => $description] + (null === $default ? [] : ['default' => $default]);
     }
 
     /**

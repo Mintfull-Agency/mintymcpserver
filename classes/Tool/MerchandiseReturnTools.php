@@ -116,7 +116,7 @@ final class MerchandiseReturnTools implements ToolProviderInterface
                 [
                     'id_order_return' => $return,
                     'id_order_return_state' => Schema::id('New status id.'),
-                    'dry_run' => Schema::boolean('true (default): show what would happen and the e-mail, nothing is saved or sent.'),
+                    'dry_run' => Schema::boolean('true (default): show what would happen and the e-mail, nothing is saved or sent.', true),
                 ],
                 ['id_order_return', 'id_order_return_state'],
                 Capability::MERCHANDISE_RETURNS_UPDATE,
@@ -144,7 +144,7 @@ final class MerchandiseReturnTools implements ToolProviderInterface
                     'id_order_return' => $return,
                     'id_order_detail' => Schema::id('Order line of the return (lines[].id_order_detail of merchandise_return_get).'),
                     'id_customization' => Schema::integer('Customization of the line (lines[].id_customization), 0 by default.', 0),
-                    'dry_run' => Schema::boolean('true (default): only describe the removal.'),
+                    'dry_run' => Schema::boolean('true (default): only describe the removal.', true),
                 ],
                 ['id_order_return', 'id_order_detail'],
                 Capability::MERCHANDISE_RETURNS_DELETE,

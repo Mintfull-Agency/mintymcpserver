@@ -135,7 +135,7 @@ final class OrderLineTools implements ToolProviderInterface
                 [
                     'id_order' => $order,
                     'id_order_detail' => Schema::id('Line of the order (see order_edit_options).'),
-                    'dry_run' => Schema::boolean('Only describe the removal (default true).'),
+                    'dry_run' => Schema::boolean('Only describe the removal (default true).', true),
                 ],
                 ['id_order', 'id_order_detail'],
                 Capability::ORDERS_UPDATE,

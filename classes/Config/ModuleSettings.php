@@ -31,6 +31,7 @@ class ModuleSettings
     public const KEY_COMPACT_TOOLS = 'MINTYMCPSERVER_COMPACT_TOOLS';
     public const KEY_OAUTH_LOGIN_PAGE = 'MINTYMCPSERVER_OAUTH_LOGIN_PAGE';
     public const KEY_OAUTH_EMAIL_CODE = 'MINTYMCPSERVER_OAUTH_EMAIL_CODE';
+    public const KEY_WRITE_CONFIRMATION = 'MINTYMCPSERVER_WRITE_CONFIRMATION';
 
     public const DEFAULT_RATE_LIMIT = 60;
     public const DEFAULT_LOG_RETENTION_DAYS = 90;
@@ -51,6 +52,7 @@ class ModuleSettings
         self::KEY_COMPACT_TOOLS,
         self::KEY_OAUTH_LOGIN_PAGE,
         self::KEY_OAUTH_EMAIL_CODE,
+        self::KEY_WRITE_CONFIRMATION,
     ];
 
     public function isEnabled(int $idShop): bool
@@ -88,6 +90,36 @@ class ModuleSettings
     public function saveCompactToolList(bool $compact, ?int $idShopGroup, ?int $idShop): bool
     {
         return \Configuration::updateValue(self::KEY_COMPACT_TOOLS, $compact ? 1 : 0, false, $idShopGroup, $idShop);
+    }
+
+    /**
+     * A write with dry_run=false needs the confirmation_token of its dry run (Mcp\Confirmation\WriteConfirmation).
+     * A new installation turns it on (installDefaults()); a shop upgraded from a version before 2.1.0 keeps
+     * it off until an administrator turns it on, like the compact list of tools. No stored value: off.
+     */
+    public function requiresWriteConfirmation(int $idShop): bool
+    {
+        return (bool) \Configuration::get(self::KEY_WRITE_CONFIRMATION, null, null, $idShop);
+    }
+
+    public function saveWriteConfirmation(bool $required, ?int $idShopGroup, ?int $idShop): bool
+    {
+        return \Configuration::updateValue(self::KEY_WRITE_CONFIRMATION, $required ? 1 : 0, false, $idShopGroup, $idShop);
+    }
+
+    /**
+     * Upgrade to 2.1.0: stores "off" globally and for every shop, so that the clients and scripts of an
+     * existing installation keep writing as before. An administrator turns it on in Settings.
+     */
+    public function keepWriteConfirmationOffAfterUpgrade(): bool
+    {
+        $result = \Configuration::updateValue(self::KEY_WRITE_CONFIRMATION, 0);
+        foreach (\Shop::getShops(false, null, true) as $idShop) {
+            $idShop = (int) $idShop;
+            $result = \Configuration::updateValue(self::KEY_WRITE_CONFIRMATION, 0, false, (int) \Shop::getGroupFromShop($idShop, true), $idShop) && $result;
+        }
+
+        return $result;
     }
 
     /**
@@ -318,7 +350,8 @@ class ModuleSettings
             && $this->saveCompactToolList(true, null, null)
             // A new installation starts with the login page closed and the e-mail code asked.
             && $this->saveLoginPage(LoginPageState::closed(), null, null)
-            && $this->saveOAuthEmailCode(true, null, null);
+            && $this->saveOAuthEmailCode(true, null, null)
+            && $this->saveWriteConfirmation(true, null, null);
     }
 
     public function uninstall(): bool

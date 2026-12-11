@@ -345,7 +345,7 @@ def catalog_json(tools: list[dict], prompts: list[dict], data: dict, version: st
             'rights': 'Every right the caller needs (all of them). An empty list: no right of its own.',
             'read_only': 'true: the tool never changes the shop.',
             'destructive': 'true: the tool deletes or overwrites data (MCP destructiveHint).',
-            'dry_run': 'true: the tool takes a dry_run argument; run it with dry_run true first.',
+            'dry_run': 'true: the tool takes a dry_run argument; run it with dry_run true first, then with the same arguments, dry_run false and the confirmation_token of the dry run.',
             'recorded_in_history': 'true: its writes are recorded and can be undone with change_revert; null: decided by the tool it runs.',
             'availability': 'always, prettyblocks (PrettyBlocks module active), prestashop_9.0_9.1, compact_mode.',
         },

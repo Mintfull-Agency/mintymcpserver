@@ -123,7 +123,7 @@ final class CustomerTools implements ToolProviderInterface
                 [
                     'id_customer' => Schema::id('Customer id.'),
                     'mode' => Schema::enum(['allow', 'block'], 'allow: the email can register again (default). block: it cannot.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_customer'],
                 Capability::CUSTOMERS_DELETE,

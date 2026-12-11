@@ -110,7 +110,7 @@ final class SpecificPriceTools implements ToolProviderInterface
                 ['product_id' => Schema::id('Product (see products_search or catalog_find_products).'), 'combination_id' => Schema::id('Only this combination of the product; omitted = every combination.')]
                     + $this->termProperties(false) + [
                         'all_shops' => Schema::boolean('Write it for every shop (id_shop 0) instead of this one; needs an account that manages them all.'),
-                        'dry_run' => Schema::boolean('true (default): check and show the resulting price only, nothing is saved.'),
+                        'dry_run' => Schema::boolean('true (default): check and show the resulting price only, nothing is saved.', true),
                     ],
                 ['product_id'],
                 Capability::PRODUCTS_UPDATE,
@@ -127,7 +127,7 @@ final class SpecificPriceTools implements ToolProviderInterface
                 . 'price. Undo with change_revert.',
                 ['specific_price_id' => Schema::id('Specific price id (see specific_prices_list).')] + $this->termProperties(true) + [
                     'all_shops' => Schema::boolean('Allow the change of a specific price of every shop (ask the user first).'),
-                    'dry_run' => Schema::boolean('true (default): show the result only, nothing is saved.'),
+                    'dry_run' => Schema::boolean('true (default): show the result only, nothing is saved.', true),
                 ],
                 ['specific_price_id'],
                 Capability::PRODUCTS_UPDATE,
@@ -143,7 +143,7 @@ final class SpecificPriceTools implements ToolProviderInterface
                 [
                     'specific_price_id' => Schema::id('Specific price id (see specific_prices_list).'),
                     'all_shops' => Schema::boolean('Allow the deletion of a specific price of every shop (ask the user first).'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                 ],
                 ['specific_price_id'],
                 Capability::PRODUCTS_UPDATE,
@@ -163,7 +163,7 @@ final class SpecificPriceTools implements ToolProviderInterface
                 . 'the whole call.',
                 ['filter' => CatalogTools::FILTER_SCHEMA] + $this->termProperties(false) + [
                     'all_shops' => Schema::boolean('Write them for every shop (id_shop 0) instead of this one; needs an account that manages them all.'),
-                    'dry_run' => Schema::boolean('true (default): list what would be written, nothing is saved.'),
+                    'dry_run' => Schema::boolean('true (default): list what would be written, nothing is saved.', true),
                 ],
                 ['filter'],
                 Capability::PRODUCTS_UPDATE,

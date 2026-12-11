@@ -84,6 +84,19 @@ if (!class_exists('Configuration')) {
 
             return true;
         }
+
+        /** @var list<array{key: string, value: mixed, id_shop_group: int|null, id_shop: int|null}> what updateValue() wrote */
+        public static array $written = [];
+
+        public static function updateValue(string $key, mixed $values, bool $html = false, ?int $idShopGroup = null, ?int $idShop = null): bool
+        {
+            self::$written[] = ['key' => $key, 'value' => $values, 'id_shop_group' => $idShopGroup, 'id_shop' => $idShop];
+            if (null === $idShop) {
+                self::$values[$key] = $values;
+            }
+
+            return true;
+        }
     }
 }
 
@@ -147,9 +160,21 @@ if (!class_exists('Shop')) {
         /**
          * @return list<int>
          */
+        /** @var list<int>|null every shop of the installation, what getShops() returns without a group (null: none) */
+        public static ?array $allShopIds = null;
+
         public static function getShops(bool $active = true, ?int $idShopGroup = null, bool $getAsListId = false): array
         {
+            if (null === $idShopGroup && null !== self::$allShopIds) {
+                return array_combine(self::$allShopIds, self::$allShopIds);
+            }
+
             return self::$sharedOrderGroups[(int) $idShopGroup] ?? [];
+        }
+
+        public static function getGroupFromShop(int $idShop, bool $asId = true): int
+        {
+            return self::$groups[$idShop] ?? 1;
         }
 
         public static function isFeatureActive(): bool

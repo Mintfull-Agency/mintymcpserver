@@ -93,7 +93,7 @@ final class CatalogFeatureTools implements ToolProviderInterface, PromptProvider
                         ],
                     ],
                     'create_missing' => Schema::boolean('Create the features and shared values that do not exist yet (false by default).'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is written.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is written.', true),
                 ],
                 ['rows'],
                 Capability::PRODUCTS_UPDATE,

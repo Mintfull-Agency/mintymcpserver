@@ -107,7 +107,7 @@ final class MenuTools implements ToolProviderInterface, PromptProviderInterface
                     'new_window' => Schema::boolean('New custom link only: open it in a new tab (default false).'),
                     'position' => Schema::integer('1-based place in the menu; at the end when omitted.', 1),
                     'language' => Schema::language(),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.', true),
                 ],
                 ['type'],
                 Capability::MENU_UPDATE,

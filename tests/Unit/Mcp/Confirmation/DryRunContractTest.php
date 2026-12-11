@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mintfull\MintyMcpServer\Tests\Unit\Mcp\Confirmation;
+
+use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
+use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\Security\AccessReport;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Support\DryRun;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class DryRunContractTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function schemas(): iterable
+    {
+        yield 'default true' => [['type' => 'boolean', 'default' => true], true];
+        yield 'default false' => [['type' => 'boolean', 'default' => false], false];
+        yield 'the description is not read' => [['type' => 'boolean', 'description' => DryRun::SCHEMA_DEFAULT_FALSE], true];
+        yield 'no default (extension tool): a dry run' => [['type' => 'boolean'], true];
+        yield 'default that is not a boolean: a dry run' => [['type' => 'boolean', 'default' => 'false'], true];
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[DataProvider('schemas')]
+    public function testDefaultsToDryRun_ReadsTheSchema(array $schema, bool $expected): void
+    {
+        self::assertSame($expected, DryRunContract::defaultsToDryRun(self::tool(['dry_run' => $schema])));
+    }
+
+    public function testRegistry_WriteWithDryRun_GetsTheConfirmationArgument(): void
+    {
+        $registry = new ToolRegistry();
+        $registry->add(self::tool(['dry_run' => ['type' => 'boolean']]));
+
+        $tool = $registry->get('thing_delete');
+        self::assertNotNull($tool);
+        self::assertSame(['dry_run', 'confirmation_token'], array_keys($tool->properties));
+        self::assertSame('string', $tool->properties['confirmation_token']['type']);
+        self::assertStringContainsString('confirmation_token', $tool->description);
+        self::assertTrue($registry->isVisibleFor($tool, self::anyContext()));
+    }
+
+    public function testRegistry_ReadOnlyOrWithoutDryRun_IsUnchanged(): void
+    {
+        $registry = new ToolRegistry();
+        $write = self::tool(['id' => ['type' => 'integer']]);
+        $read = new ToolDefinition('thing_preview', 'Preview', 'Preview', ['dry_run' => ['type' => 'boolean']], [], Capability::PRODUCTS_READ, static fn (): array => []);
+        $registry->add($write);
+        $registry->add($read);
+
+        self::assertSame($write, $registry->get('thing_delete'));
+        self::assertSame($read, $registry->get('thing_preview'));
+    }
+
+    public function testRegistry_ToolDeclaringTheConfirmationArgument_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        (new ToolRegistry())->add(self::tool(['dry_run' => ['type' => 'boolean'], 'confirmation_token' => ['type' => 'string']]));
+    }
+
+    /**
+     * @param array<string, mixed> $properties
+     */
+    private static function tool(array $properties): ToolDefinition
+    {
+        return new ToolDefinition(
+            'thing_delete',
+            'Delete',
+            'Deletes a thing.',
+            $properties,
+            [],
+            Capability::PRODUCTS_DELETE,
+            static fn (): array => [],
+            readOnly: false,
+            destructive: true
+        );
+    }
+
+    private static function anyContext(): AuthContext
+    {
+        return new AuthContext(
+            new Token(1, 1, 1, 'test', 'mcp_test', [Capability::PRODUCTS_DELETE], [], null, null, null, null, new \DateTimeImmutable()),
+            new \Employee(1),
+            1,
+            1,
+            new AccessReport([Capability::PRODUCTS_DELETE], []),
+            '127.0.0.1'
+        );
+    }
+}

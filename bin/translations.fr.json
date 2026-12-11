@@ -107,6 +107,8 @@
 "Combination images": "Images des déclinaisons",
 "Comma or line separated addresses or CIDR ranges. Leave empty to accept any address.": "Adresses ou plages CIDR séparées par des virgules ou des retours à la ligne. Laisser vide pour accepter toutes les adresses.",
 "Compact list of tools": "Liste compacte des outils",
+"Confirm risky writes with their simulation": "Confirmer les écritures risquées par leur simulation",
+"A tool that offers a simulation (dry_run) only writes with the code its simulation returned, for the same changes, within 10 minutes and once. Untick only if an AI client cannot follow this two-step process.": "Un outil qui propose une simulation (dry_run) n'écrit qu'avec le code renvoyé par sa simulation, pour les mêmes changements, dans les 10 minutes et une seule fois. Ne décochez que si un client IA ne sait pas suivre ces deux étapes.",
 "Concerned a customer deleted since: removed from the history (GDPR)": "Concernait un client supprimé depuis : retiré de l'historique (RGPD)",
 "Connect an AI assistant": "Connecter un assistant IA",
 "Connect an AI assistant (Claude, ChatGPT, Codex...) to your shop with your back-office account (OAuth) or personal keys, never beyond the permissions of the employee.": "Connectez un assistant IA (Claude, ChatGPT, Codex...) à votre boutique avec votre compte du back-office (OAuth) ou des clés personnelles, sans jamais dépasser les droits de l'employé.",

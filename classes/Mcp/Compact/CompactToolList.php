@@ -197,7 +197,8 @@ final class CompactToolList
                 self::WRITE_TOOL,
                 'Run a tool that changes the shop',
                 'Run a shop tool that creates, changes or deletes data, found with ' . self::SEARCH_TOOL . '. '
-                . 'Summarise the change and get the user\'s confirmation first; when the tool offers dry_run, run it with dry_run first. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
+                . 'Summarise the change and get the user\'s confirmation first; when the tool offers dry_run, run it with dry_run=true first, '
+                . 'then with the same arguments, dry_run=false and the confirmation_token the dry run returned. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
                 $properties,
                 ['name'],
                 null,

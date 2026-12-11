@@ -12,6 +12,8 @@ use Mintfull\MintyMcpServer\History\ChangeStore;
 use Mintfull\MintyMcpServer\History\PrestaShopObjects;
 use Mintfull\MintyMcpServer\Http\McpHttpHandler;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmation;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmationRepository;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
@@ -131,7 +133,9 @@ final class McpServerFactory
                 (string) \Configuration::get('PS_SHOP_NAME', null, null, $context->idShop),
                 $logger,
                 $settings->isCompactToolList($context->idShop),
-                new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger)
+                new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger),
+                new WriteConfirmation(new WriteConfirmationRepository($db)),
+                $settings->requiresWriteConfirmation($context->idShop)
             );
         };
 
