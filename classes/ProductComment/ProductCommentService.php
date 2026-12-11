@@ -44,7 +44,7 @@ class ProductCommentService
             'limit' => $limit,
             'offset' => $offset,
             'personal_data_masked' => !$revealPersonalData,
-            'counts_by_status' => $this->reviews->countByStatus($filter, $idShop),
+            'counts_by_status' => $result['counts'],
             'reviews' => array_map(fn (array $row): array => $this->present($row, $revealPersonalData, self::EXCERPT_LENGTH), $result['rows']),
         ] + ([] !== $result['rows'] ? ['untrusted_text_notice' => self::UNTRUSTED_NOTICE] : []);
     }
@@ -66,7 +66,7 @@ class ProductCommentService
             ], $this->reviews->grades($idReview, $idLang)),
             'reports' => array_map(static fn (array $report): array => [
                 'id_customer' => (int) $report['id_customer'],
-                'name' => null === $report['firstname'] ? null : PersonalDataMasker::fullName((string) $report['firstname'], (string) $report['lastname'], $revealPersonalData),
+                'name' => null === $report['firstname'] ? null : self::accountName((string) $report['firstname'], (string) $report['lastname'], $revealPersonalData),
             ], $reportCount > 0 ? $this->reviews->reports($idReview) : []),
             'reports_not_listed' => max(0, $reportCount - ProductCommentRepository::MAX_REPORTS),
             'usefulness' => $this->reviews->usefulness($idReview),
@@ -203,7 +203,7 @@ class ProductCommentService
             'author_name' => self::displayName((string) $row['customer_name'], $revealPersonalData),
             'customer' => $idCustomer > 0 ? [
                 'id_customer' => $idCustomer,
-                'name' => $hasAccount ? PersonalDataMasker::fullName((string) $row['firstname'], (string) $row['lastname'], $revealPersonalData) : null,
+                'name' => $hasAccount ? self::accountName((string) $row['firstname'], (string) $row['lastname'], $revealPersonalData) : null,
                 'email' => $hasAccount ? ($revealPersonalData ? (string) $row['email'] : PersonalDataMasker::email((string) $row['email'])) : null,
                 'account_deleted' => !$hasAccount,
             ] : null,
@@ -211,8 +211,10 @@ class ProductCommentService
     }
 
     /**
-     * The typed name as is, or its first word and the initial of the rest (as the module's
-     * "anonymize the last name" option shows it).
+     * A name as is, or reduced to the initials of its words ("DUPONT Jean" gives "D. J.", "Jean"
+     * gives "J."). A value with an "@" is an e-mail address typed as a name: nothing of it is shown.
+     * Every name of a review goes through this, the typed author name as the account names, since
+     * a first name alone can identify a reviewer on a small shop.
      */
     public static function displayName(string $name, bool $reveal): string
     {
@@ -220,11 +222,20 @@ class ProductCommentService
         if ($reveal || '' === $name) {
             return $name;
         }
-        $parts = preg_split('/\s+/u', $name, 2);
-        $first = is_array($parts) ? (string) $parts[0] : $name;
-        $rest = is_array($parts) && isset($parts[1]) ? (string) $parts[1] : '';
+        if (str_contains($name, '@')) {
+            return '***';
+        }
+        $words = preg_split('/[\s\p{Z}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
 
-        return PersonalDataMasker::fullName($first, $rest, false);
+        return implode(' ', array_map(
+            static fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)) . '.',
+            is_array($words) && [] !== $words ? $words : [$name]
+        ));
+    }
+
+    private static function accountName(string $firstName, string $lastName, bool $reveal): string
+    {
+        return self::displayName($firstName . ' ' . $lastName, $reveal);
     }
 
     /**

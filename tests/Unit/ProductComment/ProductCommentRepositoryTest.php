@@ -21,19 +21,53 @@ final class ProductCommentRepositoryTest extends TestCase
 
     public function testSearch_NoFilter_KeepsTheProductsOfTheShopAndHidesDeletedReviews(): void
     {
-        $this->db->value = 3;
+        $this->db->row = ['pending' => '2', 'validated' => '5', 'reported' => '1'];
 
-        $result = (new ProductCommentRepository($this->db))->search(new ReviewFilter(), 2, 1, 20, 40);
+        $result = (new ProductCommentRepository($this->db))->search(new ReviewFilter(), 2, 1, 20, 4);
 
-        self::assertSame(3, $result['total']);
-        [$count, $select] = $this->db->queries;
-        foreach ([$count, $select] as $sql) {
+        [$counts, $select] = $this->db->queries;
+        foreach ([$counts, $select] as $sql) {
             self::assertStringContainsString('FROM `ps_product_comment` pc INNER JOIN `ps_product_shop` ps ON (ps.`id_product` = pc.`id_product` AND ps.`id_shop` = 2)', $sql);
             self::assertStringContainsString(' WHERE pc.`deleted` = 0', $sql);
         }
+        self::assertStringNotContainsString('COUNT(', $counts);
         self::assertStringContainsString('pl.`id_lang` = 1 AND pl.`id_shop` = 2', $select);
         self::assertStringContainsString('SUBSTRING(pc.`content`, 1, ' . ProductCommentRepository::LIST_CONTENT_LENGTH . ')', $select);
-        self::assertStringEndsWith('ORDER BY pc.`date_add` DESC, pc.`id_product_comment` DESC LIMIT 40, 20', $select);
+        self::assertStringEndsWith('ORDER BY pc.`id_product_comment` DESC LIMIT 4, 20', $select);
+        self::assertSame(['pending' => 2, 'validated' => 5, 'reported' => 1], $result['counts']);
+    }
+
+    /**
+     * @return iterable<string, array{?ReviewStatus, int}>
+     */
+    public static function totals(): iterable
+    {
+        // Reported reviews are pending or validated as well: they are not added again.
+        yield 'no status' => [null, 7];
+        yield 'pending' => [ReviewStatus::PENDING, 2];
+        yield 'validated' => [ReviewStatus::VALIDATED, 5];
+        yield 'reported' => [ReviewStatus::REPORTED, 1];
+    }
+
+    #[DataProvider('totals')]
+    public function testSearch_Total_ComesFromTheCountsPerStatus(?ReviewStatus $status, int $total): void
+    {
+        $this->db->row = ['pending' => '2', 'validated' => '5', 'reported' => '1'];
+
+        $result = (new ProductCommentRepository($this->db))->search(new ReviewFilter($status), 1, 1, 20, 0);
+
+        self::assertSame($total, $result['total']);
+        self::assertCount(2, $this->db->queries);
+    }
+
+    public function testSearch_OffsetPastTheTotal_SkipsTheListQuery(): void
+    {
+        $this->db->row = ['pending' => '2', 'validated' => '5', 'reported' => '1'];
+
+        $result = (new ProductCommentRepository($this->db))->search(new ReviewFilter(ReviewStatus::REPORTED), 1, 1, 20, 1);
+
+        self::assertSame(['total' => 1, 'counts' => ['pending' => 2, 'validated' => 5, 'reported' => 1], 'rows' => []], $result);
+        self::assertCount(1, $this->db->queries);
     }
 
     /**
@@ -42,20 +76,25 @@ final class ProductCommentRepositoryTest extends TestCase
     public static function statuses(): iterable
     {
         yield 'pending' => [ReviewStatus::PENDING, ' AND pc.`validate` = 0'];
-        yield 'validated' => [ReviewStatus::VALIDATED, ' AND pc.`validate` = 1'];
+        yield 'validated' => [ReviewStatus::VALIDATED, ' AND pc.`validate` <> 0'];
         yield 'reported' => [ReviewStatus::REPORTED, ' AND EXISTS (SELECT 1 FROM `ps_product_comment_report` r WHERE r.`id_product_comment` = pc.`id_product_comment`)'];
     }
 
     #[DataProvider('statuses')]
     public function testSearch_Status_IsTurnedIntoItsCondition(ReviewStatus $status, string $condition): void
     {
+        $this->db->row = ['pending' => '1', 'validated' => '1', 'reported' => '1'];
+
         (new ProductCommentRepository($this->db))->search(new ReviewFilter($status), 1, 1, 20, 0);
 
-        self::assertStringContainsString($condition, $this->db->queries[0]);
+        self::assertStringNotContainsString($condition, $this->db->queries[0]);
+        self::assertStringContainsString($condition, $this->db->queries[1]);
     }
 
     public function testSearch_EveryFilter_AddsUp(): void
     {
+        $this->db->row = ['pending' => '1', 'validated' => '0', 'reported' => '0'];
+
         (new ProductCommentRepository($this->db))->search(
             new ReviewFilter(null, 12, 1.5, 4.0, '2026-11-01 00:00:00', '2026-11-30 23:59:59'),
             1,
@@ -64,12 +103,13 @@ final class ProductCommentRepositoryTest extends TestCase
             0
         );
 
-        $where = $this->db->queries[0];
-        self::assertStringContainsString(' AND pc.`id_product` = 12', $where);
-        self::assertStringContainsString(' AND pc.`grade` >= 1.50', $where);
-        self::assertStringContainsString(' AND pc.`grade` <= 4.00', $where);
-        self::assertStringContainsString(" AND pc.`date_add` >= '2026-11-01 00:00:00'", $where);
-        self::assertStringContainsString(" AND pc.`date_add` <= '2026-11-30 23:59:59'", $where);
+        foreach ($this->db->queries as $where) {
+            self::assertStringContainsString(' AND pc.`id_product` = 12', $where);
+            self::assertStringContainsString(' AND pc.`grade` >= 1.50', $where);
+            self::assertStringContainsString(' AND pc.`grade` <= 4.00', $where);
+            self::assertStringContainsString(" AND pc.`date_add` >= '2026-11-01 00:00:00'", $where);
+            self::assertStringContainsString(" AND pc.`date_add` <= '2026-11-30 23:59:59'", $where);
+        }
     }
 
     public function testCountByStatus_LeavesTheStatusFilterOutAndCountsEachStatus(): void

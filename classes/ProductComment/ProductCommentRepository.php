@@ -26,40 +26,48 @@ class ProductCommentRepository
     }
 
     /**
-     * Reviews of the shop, newest first.
+     * Reviews of the shop, newest first by id (ids grow with time: the primary key gives the order
+     * without a sort on date_add, and the module's tables get no index of ours).
      *
-     * @return array{total: int, rows: list<array<string, mixed>>}
+     * The total comes from the counts per status, read once for the list: pending and validated
+     * split every review, reported overlaps them.
+     *
+     * @return array{total: int, counts: array<string, int>, rows: list<array<string, mixed>>}
      */
     public function search(ReviewFilter $filter, int $idShop, int $idLang, int $limit, int $offset): array
     {
-        $from = self::from($idShop);
-        $where = self::conditions($filter, true);
+        $counts = $this->countByStatus($filter, $idShop);
+        $total = null === $filter->status
+            ? $counts[ReviewStatus::PENDING->value] + $counts[ReviewStatus::VALIDATED->value]
+            : $counts[$filter->status->value];
+        if (0 === $total || $offset >= $total) {
+            return ['total' => $total, 'counts' => $counts, 'rows' => []];
+        }
 
-        $total = (int) $this->db->getValue('SELECT COUNT(*)' . $from . $where);
         $rows = $this->db->executeS(
             'SELECT ' . self::columns(self::LIST_CONTENT_LENGTH)
-            . $from
+            . self::from($idShop)
             . ' LEFT JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = pc.`id_product` AND pl.`id_lang` = ' . $idLang
             . ' AND pl.`id_shop` = ' . $idShop . ')'
             . ' LEFT JOIN `' . _DB_PREFIX_ . 'customer` c ON (c.`id_customer` = pc.`id_customer`)'
-            . $where
-            . ' ORDER BY pc.`date_add` DESC, pc.`id_product_comment` DESC'
+            . self::conditions($filter, true)
+            . ' ORDER BY pc.`id_product_comment` DESC'
             . ' LIMIT ' . $offset . ', ' . $limit
         );
 
-        return ['total' => $total, 'rows' => is_array($rows) ? array_values($rows) : []];
+        return ['total' => $total, 'counts' => $counts, 'rows' => is_array($rows) ? array_values($rows) : []];
     }
 
     /**
-     * Number of reviews per status for the same filters, the status filter left out. A reported
-     * review is also counted as pending or validated.
+     * Number of reviews per status for the same filters, the status filter left out. Pending and
+     * validated split the reviews (validate = 0 or not); a reported review is also one of them.
      *
      * @return array<string, int>
      */
     public function countByStatus(ReviewFilter $filter, int $idShop): array
     {
         $row = $this->db->getRow(
-            'SELECT SUM(pc.`validate` = 0) AS pending, SUM(pc.`validate` = 1) AS validated,'
+            'SELECT SUM(pc.`validate` = 0) AS pending, SUM(pc.`validate` <> 0) AS validated,'
             . ' SUM(EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'product_comment_report` r WHERE r.`id_product_comment` = pc.`id_product_comment`)) AS reported'
             . self::from($idShop)
             . self::conditions($filter, false),
@@ -178,7 +186,9 @@ class ProductCommentRepository
     }
 
     /**
-     * Deletes the review and the rows that reference it, children first as the module does from version 9.
+     * Deletes the rows that reference the review, then the review: this order also works on a schema with
+     * foreign keys. The module's released versions (6.0.0 to 9.0.0) delete the review first; its development
+     * branch has switched to the children first for that reason.
      */
     public function delete(int $idReview): bool
     {
@@ -213,7 +223,7 @@ class ProductCommentRepository
         if ($withStatus && null !== $filter->status) {
             $conditions[] = match ($filter->status) {
                 ReviewStatus::PENDING => 'pc.`validate` = 0',
-                ReviewStatus::VALIDATED => 'pc.`validate` = 1',
+                ReviewStatus::VALIDATED => 'pc.`validate` <> 0',
                 ReviewStatus::REPORTED => 'EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'product_comment_report` r WHERE r.`id_product_comment` = pc.`id_product_comment`)',
             };
         }
