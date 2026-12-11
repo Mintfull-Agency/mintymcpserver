@@ -22,10 +22,8 @@ done
 # 2. PHP 8.1 -> 7.4.
 M178=$OUT php "$RECTOR" process --config "$HERE/rector.php" --no-progress-bar --no-diffs
 # 3. Module metadata and autoloader for PHP 7.4.
-sed -i.bak "s/'min' => '8.1.0'/'min' => '1.7.8.0'/" "$OUT/mintymcpserver.php" && rm "$OUT/mintymcpserver.php.bak"  # GNU and BSD sed
 (cd "$OUT" && composer config platform.php 7.4.0 && composer config platform-check false \
     && composer dump-autoload --no-dev --optimize -q)
-rm -rf "$OUT/build"
 
 mkdir -p "$FINAL"
 find "$FINAL" -mindepth 1 -maxdepth 1 -exec rm -rf {} +

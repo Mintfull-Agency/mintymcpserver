@@ -98,6 +98,9 @@ jobs:
   prestashop-178:
     name: PrestaShop 1.7.8 build
     runs-on: ubuntu-latest
+    # Best effort, with no named owner: a red run here does not block a pull request. The build may
+    # lag behind main until someone repairs build/prestashop-1.7.8/ (see its README).
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2

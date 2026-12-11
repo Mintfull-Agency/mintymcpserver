@@ -4,41 +4,66 @@ The module is written for PHP 8.1 and PrestaShop 8.1+ / 9. PrestaShop 1.7.8 runs
 Symfony 3.4 and Twig 1, so it cannot load that code. This directory builds a separate PHP 7.4 variant
 from the same sources, so there is still one code base to maintain.
 
+> PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes. This build lets a shop use the module
+> before (or without) migrating; it is not a reason to stay on 1.7.8.
+
 ```bash
 RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcpserver-178
 ```
 
-1. `convert.py` rewrites what Rector cannot downgrade, or what differs in the 1.7.8 core:
-   - the 4 enums (`Capability`, `ChangeOperation`, `DenialReason`, `TestMailResult`) become classes
-     with one shared instance per case (`Capability::PRODUCTS_READ` -> `Capability::PRODUCTS_READ()`),
-     keeping `->value`, `->name`, `cases()`, `from()`, `tryFrom()`, `===` and `json_encode()`;
-   - class constants that use an enum case become static methods;
+1. `convert.py` rewrites what Rector cannot downgrade, or what differs in the 1.7.8 core. Every
+   rewrite checks that it found what it rewrites: a change of form on `main` stops the build with the
+   file and the pattern, instead of leaving the code as it was.
+   - every enum (5 in 1.5.0: `Capability`, `ChangeOperation`, `DenialReason`, `TestMailResult`,
+     `ThreadStatus`; found by `^enum`, so a new one is converted too) becomes a class with one shared
+     instance per case (`Capability::PRODUCTS_READ` -> `Capability::PRODUCTS_READ()`), keeping
+     `->value`, `->name` (read-only: private, read through `__get()`, `__set()` throws), `cases()`,
+     `from()`, `tryFrom()`, `===` and `json_encode()`;
+   - class constants that use an enum case become static methods; only arrays are expected (the
+     build stops on any other value, which would need a different return type);
    - two `?? throw` expressions;
    - `config/admin/services.yml`: explicit `class:` keys (without them Symfony 3.4 breaks the whole
      back office, not only the module pages);
-   - `ProductAttribute` is still named `Attribute`; `array_is_list()` polyfill; no `GdImage` types;
+   - `ProductAttribute` is still named `Attribute`; `_PS_PRODUCT_IMG_DIR_` is `_PS_PROD_IMG_DIR_`;
+     `array_is_list()` polyfill; no `GdImage` types, and the image checks accept a GD resource;
    - order commands: Symfony 3.4 translator interface, `OrderProductRemover` constructor,
-     `AddPaymentCommand` without employee, `Order::getWsShippingNumber()`.
+     `AddPaymentCommand` without employee, `Order::getWsShippingNumber()`;
+   - core APIs added in PrestaShop 8: `Configuration::getIdByNameFromGivenContext()` and
+     `deleteFromGivenContext()` (a generated `Support\LegacyConfiguration`), and the global
+     `PrestaShopAutoload` class;
+   - `ps_versions_compliancy` min `1.7.8.0`; `composer.json` of the build says PHP 7.4.
 2. Rector (`DowngradeLevelSetList::DOWN_TO_PHP_74`) downgrades the syntax (readonly, promoted
-   properties, match, union types, mixed, nullsafe, named arguments...): about 240 files.
-3. `ps_versions_compliancy` min `1.7.8.0`, autoloader dumped for PHP 7.4 without the platform check.
+   properties, match, union types, mixed, nullsafe, named arguments...): about 290 files.
+3. Autoloader dumped for PHP 7.4 without the platform check.
 
-## CI
+## CI and releases
 
 The `prestashop-178` job of `.github/workflows/ci.yml` runs on every push and pull request:
 `build.sh`, then `ci/smoke.sh`, which on a throwaway PrestaShop 1.7.8.11 / PHP 7.4 shop (Flashlight
 image + MariaDB, in Docker):
 
 - checks that every PHP file of the build parses on PHP 7.4;
-- installs the module, then checks that the back office still boots (a services.yml that Symfony 3.4
-  rejects takes the whole back office down);
-- issues an access key (`ci/issue-token.php`) and runs `ci/smoke.py`: the tools of `docs/tool-catalog.json` are listed (all
-  but PrettyBlocks, not installed there, and the compact-mode ones), every
-  read tool is called with generated arguments, then the writes that depend on the 1.7.8 core
-  (order creation, line add, payment, discount, tracking number, cancel products, refund preview,
-  feature and attribute values). Any unexpected error fails the job.
+- installs the module;
+- checks that every core class and static method the build calls exists on this PrestaShop
+  (`ci/core-api.php`; the ones the sources check before use are listed there);
+- checks that the back office still boots (a services.yml that Symfony 3.4 rejects takes the whole
+  back office down);
+- issues an access key (`ci/issue-token.php`) and runs `ci/smoke.py`: the tools of
+  `docs/tool-catalog.json` are listed (all but PrettyBlocks, not installed there, and the
+  compact-mode ones), every read tool is called with generated arguments, then the writes that
+  depend on the 1.7.8 core (order creation, line add, payment, discount, tracking number, cancel
+  products, refund preview, feature and attribute values) and a photo preview (GD). Any internal
+  error fails the job: error code `internal_error`, or a `(reference ...)` in the message.
 
-The zip of the build is attached to the run as the `mintymcpserver-ps178` artifact.
+The job is **best effort, with no named owner** (`continue-on-error`): a red run does not block a
+pull request, and the build may lag behind `main` until someone repairs this directory. Contributors
+to `main` do not have to keep it green.
+
+When a GitHub release is published, `.github/workflows/release-ps178.yml` builds the zip of its tag,
+smoke tests it and attaches it to the release as `mintymcpserver-ps178-<version>.zip`. If it fails,
+that release has no 1.7.8 zip (the main zip is not affected); it can be rerun by hand
+(`workflow_dispatch` with the tag) once the build is repaired. Every CI run also keeps the zip as
+the `mintymcpserver-ps178` artifact, for testing.
 
 Locally, with Docker and Rector:
 
@@ -46,6 +71,9 @@ Locally, with Docker and Rector:
 RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcpserver-178
 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 ```
+
+`KEEP=1` keeps the shop running after a successful run (its URL and login are printed). Runs use
+their own container names and a free port, so several can run at once.
 
 ## What was checked (PrestaShop 1.7.8.11, PHP 7.4.33, Flashlight image)
 
@@ -56,16 +84,27 @@ build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
   since (198 on 1.5.0) are covered by the CI smoke test only: listed, read tools called;
 - every order tool that builds core command handlers (carrier, addresses, payment, discounts,
   invoice, line add/update/delete, partial/standard refunds, returns, cancel products);
-- photo attach with thumbnails; full OAuth flow (registration, login, consent, PKCE token,
-  refresh, revocation).
+- on 1.5.0: photo upload in the back office, then attach through MCP with its thumbnails;
+- multistore on 1.5.0 (two shop groups, a shop in each): settings and the login page saved in a
+  shop context go to that shop only (all-shops values unchanged); translation guidelines saved for
+  "All shops" go to the global value, those of a shop to its own, and "use All shops" removes them;
+- full OAuth flow (registration, login, consent, PKCE token, refresh, revocation), when this build
+  was written.
 
-Not checked: PHP 7.1-7.3 (the target is 7.4), multistore, PrettyBlocks, undo from the history screen,
-PHPStan against the 1.7.8 core.
+Not checked: PHP 7.1-7.3 (the target is 7.4), PrettyBlocks, undo from the history screen, PHPStan
+against the 1.7.8 core.
 
 ## Limits
 
-- `convert.py` works on source patterns (regular expressions with assertions): a change of form
-  upstream can break the build; the CI job above is there to catch it.
+- `convert.py` works on source patterns (regular expressions with assertions): a change of form on
+  `main` can stop the build; the job above shows it, and someone has to adapt the pattern.
+- `ci/core-api.php` checks static calls and imported classes, not instance methods: a method added
+  to a core object in PrestaShop 8 (as `Order::getShippingNumber()` was) is only caught when the
+  smoke test reaches it.
+- Tools of modules written for `ps_mcp_server` (`#[PsMcpTool]` / `#[McpTool]` attributes) are not
+  published: PHP 7.4 has no attributes (Rector guards `getAttributes()`, so nothing fails, the tools
+  are just absent). Modules that declare their tools through the `actionMintyMcpServerRegisterTools`
+  hook are not affected.
 - The smoke test does not cover the back-office screens beyond the boot check (they were checked by
   hand), nor OAuth.
 - PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes.

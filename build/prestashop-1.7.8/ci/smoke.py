@@ -3,10 +3,12 @@
   python3 -I smoke.py <base url> <access key> <expected tool count>
 
 Fails when the tool list does not have the expected size, when a call does not answer JSON-RPC,
-or when a tool reports an unexpected error (an exception inside PrestaShop or the module). Refusals
-of the generated arguments ("does not exist", "nothing to update"...) are expected and pass.
+or when a tool reports an internal error (an exception inside PrestaShop or the module): error code
+"internal_error" in structuredContent, or a "(reference ...)" in the text, so that rewording one of
+them is not enough to hide a failure. Refusals of the generated arguments ("does not exist",
+"nothing to update"...) are expected and pass.
 """
-import json, sys, urllib.request, urllib.error
+import json, re, sys, urllib.request, urllib.error
 
 BASE, KEY, EXPECTED = sys.argv[1].rstrip('/'), sys.argv[2], int(sys.argv[3])
 failures = []
@@ -32,9 +34,14 @@ def call(method, params, fail=True):
         return None
     result = data['result']
     text = ' '.join(c.get('text', '') for c in result.get('content', []))
-    if result.get('isError') and 'unexpected error' in text and fail:
+    if result.get('isError') and is_internal(result, text) and fail:
         failures.append(f'{params.get("name")}: {text[:300]}')
     return result, text
+
+
+def is_internal(result, text):
+    error = (result.get('structuredContent') or {}).get('error') or {}
+    return error.get('code') == 'internal_error' or re.search(r'\(reference [0-9a-f]+\)', text) is not None
 
 
 def sample(name, schema):
@@ -89,6 +96,9 @@ def run(name, args):
 
 
 # Writes that go through the core order commands and the PrestaShop-version differences.
+# The IDs are those of the demo data of the Flashlight image (customer 2 and its address 2,
+# products 6 and 8, carrier 2, order state 10 "Awaiting bank wire payment", feature 1, attribute
+# group 1): another shop needs its own.
 order = run('order_create', {'id_customer': 2, 'products': [{'id_product': 6, 'quantity': 2}],
                              'payment_module': 'ps_wirepayment', 'id_order_state': 10,
                              'id_address_delivery': 2, 'id_address_invoice': 2, 'id_carrier': 2})
@@ -102,6 +112,11 @@ if id_order:
     if detail:
         run('order_cancel_products', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1}], 'dry_run': False})
         run('order_refund_partial', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1, 'amount': 1}], 'dry_run': True})
+
+# GD: an image is a resource on PHP 7, an object on PHP 8; a failed decode only drops the preview.
+previews = call('tools/call', {'name': 'catalog_get_product_images', 'arguments': {'product_ids': [6], 'previews': True}})
+if not previews or not any(c.get('type') == 'image' for c in previews[0].get('content', [])):
+    failures.append('catalog_get_product_images: no preview of the photos of product 6')
 run('feature_value_create', {'feature_id': 1, 'value': 'ci'})
 run('attribute_value_create', {'attribute_group_id': 1, 'name': 'ci'})
 
