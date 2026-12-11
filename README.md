@@ -224,7 +224,7 @@ docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/v
   prestashop/prestashop-flashlight:8.1.0-8.1-nginx vendor/bin/phpstan analyse -c phpstan-ps8.neon --memory-limit=-1
 ```
 
-Integration tests run the module on a real PrestaShop 9 (Docker, a throwaway Flashlight shop and MariaDB): install, back office boot, every read tool, then the riskiest writes checked in the database (order creation, partial and standard refunds, returns with and without restock, stock quantity and movements, `product_update` changing only the fields passed, order lines on 9.0 and 9.1). The CI runs them on 9.0.0, 9.1.0 and 9.2.0:
+Integration tests run the module on a real PrestaShop 9 (Docker, a throwaway Flashlight shop and MariaDB): install, back office boot, every read tool, then the riskiest writes checked in the database (order creation, its dry run and `idempotency_key`, dry runs of the other order writes, partial and standard refunds, returns with and without restock, stock quantity and movements, `product_update` changing only the fields passed, order lines on 9.0 and 9.1). The CI runs them on 9.0.0, 9.1.0 and 9.2.0:
 
 ```bash
 tests/Integration/run.sh                                                          # PrestaShop 9.2.0
