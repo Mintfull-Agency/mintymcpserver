@@ -79,6 +79,9 @@ final class ToolSearch
         ['tracking', 'suivi'],
         ['return', 'retour', 'rma'],
         ['merchandise', 'marchandise'],
+        ['review', 'avis', 'comment', 'commentaire', 'rating', 'evaluation'],
+        ['moderate', 'moderation', 'moderer', 'approve', 'approuver', 'validate', 'valider', 'publish', 'publier'],
+        ['abuse', 'abusive', 'abusif', 'signalement', 'signaler', 'reported', 'flagged'],
         ['country', 'pays'],
         ['context', 'contexte', 'shop', 'boutique', 'magasin'],
     ];

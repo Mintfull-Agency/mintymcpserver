@@ -58,6 +58,13 @@ parameters:
       identifier: staticMethod.notFound
       path: classes/Order/MerchandiseReturnWriter.php
       reportUnmatched: false
+    # Legacy ProductComment ObjectModel of the productcomments module (not autoloaded: the gateway loads it from the
+    # module, and only uses it when the module's repository service is missing, as on version 5).
+    -
+      identifier: class.notFound
+      message: '#ProductComment\b#'
+      path: classes/ProductComment/ProductCommentGateway.php
+      reportUnmatched: false
     # PrestaShop 8 annotation class, aliased only there.
     -
       identifier: class.notFound
