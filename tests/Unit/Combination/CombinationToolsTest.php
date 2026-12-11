@@ -898,6 +898,21 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertStringContainsString('keeps no combination on Outlet (2)', $result['notes'][0]);
     }
 
+    public function testSetShops_RemoveFromAShopNoneOfThemIsOn_ChangesNothingAndWarnsOfNothing(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]]];
+
+        $result = $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [2], 'dry_run' => false]);
+
+        self::assertSame(0, $result['to_change_count']);
+        self::assertSame(0, $result['changed']);
+        self::assertArrayNotHasKey('notes', $result);
+        self::assertSame([], $this->calls);
+    }
+
     /**
      * @param array<string, mixed> $arguments
      */

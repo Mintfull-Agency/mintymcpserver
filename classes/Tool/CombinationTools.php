@@ -419,7 +419,7 @@ final class CombinationTools implements ToolProviderInterface
             }
             // The default supplier's reference is also the supplier reference of the combination (global).
             $defaultReference = $suppliers[$product['id_supplier']]['reference'] ?? null;
-            if (null !== $defaultReference && !array_key_exists('supplier_reference', $shared)) {
+            if (null !== $defaultReference) {
                 $shared['supplier_reference'] = $defaultReference;
                 $sharedNames['supplier_reference'] = 'suppliers';
             }
@@ -778,6 +778,10 @@ final class CombinationTools implements ToolProviderInterface
         $notes = [];
         $emptied = [];
         foreach ($remove as $idShop) {
+            if ([] === array_filter($changing, static fn (array $step): bool => in_array($idShop, $step['remove'], true))) {
+                // None of these combinations is on that shop: nothing changes there.
+                continue;
+            }
             $left = array_filter(
                 array_keys($existing),
                 static fn (int $id): bool => in_array($idShop, $existing[$id]['shops'], true) && !in_array($idShop, $changing[$id]['remove'] ?? [], true)
