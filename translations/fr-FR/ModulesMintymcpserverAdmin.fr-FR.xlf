@@ -998,6 +998,10 @@
         <source>Minty MCP Server</source>
         <target state="final">Minty MCP Server</target>
       </trans-unit>
+      <trans-unit id="b744b2d5044f48953173931aa8227a81" approved="yes">
+        <source>Moderate product reviews (approve, delete, clear reports)</source>
+        <target state="final">Modérer les avis produits (approuver, supprimer, retirer les signalements)</target>
+      </trans-unit>
       <trans-unit id="e55f75a29310d7b60f7ac1d390c8ae42" approved="yes">
         <source>Module</source>
         <target state="final">Module</target>
@@ -1285,6 +1289,10 @@
       <trans-unit id="9ed04c87dcfdefd03851f39987e21613" approved="yes">
         <source>Read product attachments (files)</source>
         <target state="final">Consulter les fichiers joints aux produits</target>
+      </trans-unit>
+      <trans-unit id="e0e5344b37982f5bf82e51c62ba0804e" approved="yes">
+        <source>Read product reviews (reviewer names need personal data)</source>
+        <target state="final">Consulter les avis produits (les noms des auteurs demandent les données personnelles)</target>
       </trans-unit>
       <trans-unit id="e728f907211bf20a0f9ca39102e3a535" approved="yes">
         <source>Read products and catalog</source>

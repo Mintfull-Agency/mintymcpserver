@@ -1094,12 +1094,17 @@ class McpAdminController extends AbstractAdminController
      */
     private function rightItem(RightInterface $right, bool $checked, ?string $unavailableReason): array
     {
+        // A right checked on the permissions of a module (no tab of its own) names the module instead.
+        $permission = $right instanceof Capability && null !== $right->permissionModule()
+            ? 'module ' . $right->permissionModule() . ' / ' . $right->permissionLabel()
+            : $right->tabClassName() . ' / ' . $right->permission();
+
         return [
             'value' => $right->id(),
             'label' => $this->rightLabel($right),
             'checked' => $checked && null === $unavailableReason,
             'sensitive' => SensitiveRight::isHighlighted($right),
-            'title' => $this->trans('PrestaShop permission: %permission%', ['%permission%' => $right->tabClassName() . ' / ' . $right->permission()], self::DOMAIN),
+            'title' => $this->trans('PrestaShop permission: %permission%', ['%permission%' => $permission], self::DOMAIN),
             'available' => null === $unavailableReason,
             'reason' => $unavailableReason,
         ];

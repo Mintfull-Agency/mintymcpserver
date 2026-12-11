@@ -98,6 +98,9 @@ enum Capability: string implements RightInterface
     // ---- Carriers and shipping ----
     case CARRIERS_UPDATE = 'carriers.update';
     case SHIPPING_UPDATE = 'shipping.update';
+    // ---- Product reviews (productcomments module) ----
+    case PRODUCT_COMMENTS_READ = 'product_comments.read';
+    case PRODUCT_COMMENTS_MODERATE = 'product_comments.moderate';
 
     public function id(): string
     {
@@ -153,6 +156,9 @@ enum Capability: string implements RightInterface
             self::MERCHANDISE_RETURNS_READ, self::MERCHANDISE_RETURNS_UPDATE, self::MERCHANDISE_RETURNS_DELETE => 'AdminReturn',
             self::CARRIERS_UPDATE => 'AdminCarriers',
             self::SHIPPING_UPDATE => 'AdminShipping',
+            // productcomments has no tab: its reviews are moderated on its configuration page (Modules >
+            // Module Manager > Configure), guarded by the module permissions of the profile (psRole()).
+            self::PRODUCT_COMMENTS_READ, self::PRODUCT_COMMENTS_MODERATE => 'AdminModules',
         };
     }
 
@@ -170,7 +176,7 @@ enum Capability: string implements RightInterface
             self::PRODUCTS_UPDATE, self::CATEGORIES_UPDATE, self::CUSTOMERS_UPDATE, self::ADDRESSES_UPDATE,
             self::CART_RULES_UPDATE, self::ORDERS_UPDATE, self::CMS_UPDATE, self::CONTENT_UPDATE, self::TRANSLATIONS_UPDATE,
             self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE, self::CUSTOMER_SERVICE_UPDATE, self::MERCHANDISE_RETURNS_UPDATE,
-            self::CARRIERS_UPDATE, self::SHIPPING_UPDATE => 'update',
+            self::CARRIERS_UPDATE, self::SHIPPING_UPDATE, self::PRODUCT_COMMENTS_MODERATE => 'update',
             self::PRODUCTS_DELETE, self::CATEGORIES_DELETE, self::CUSTOMERS_DELETE, self::ADDRESSES_DELETE,
             self::CART_RULES_DELETE, self::ORDERS_DELETE, self::CMS_DELETE,
             self::FEATURES_DELETE, self::ATTRIBUTES_DELETE, self::BRANDS_DELETE, self::SUPPLIERS_DELETE, self::PRICE_RULES_DELETE, self::ORDER_STATUSES_DELETE, self::CACHE_CLEAR, self::MERCHANDISE_RETURNS_DELETE => 'delete',
@@ -183,7 +189,37 @@ enum Capability: string implements RightInterface
      */
     public function psRole(): string
     {
+        $module = $this->permissionModule();
+        if (null !== $module) {
+            // Module permissions of Advanced Parameters > Team > Permissions: view is READ, configure is UPDATE.
+            return sprintf('ROLE_MOD_MODULE_%s_%s', strtoupper($module), strtoupper($this->permission()));
+        }
+
         return sprintf('ROLE_MOD_TAB_%s_%s', strtoupper($this->tabClassName()), strtoupper($this->permission()));
+    }
+
+    /**
+     * Module whose own permissions (view, configure) the employee profile must hold, instead of a tab
+     * permission: for content managed on a module's configuration page, which has no tab of its own.
+     */
+    public function permissionModule(): ?string
+    {
+        return match ($this) {
+            self::PRODUCT_COMMENTS_READ, self::PRODUCT_COMMENTS_MODERATE => 'productcomments',
+            default => null,
+        };
+    }
+
+    /**
+     * Name of the permission in the back office: "view" and "configure" for a module permission.
+     */
+    public function permissionLabel(): string
+    {
+        if (null === $this->permissionModule()) {
+            return $this->permission();
+        }
+
+        return 'read' === $this->permission() ? 'view' : 'configure';
     }
 
     public function isWrite(): bool
@@ -213,6 +249,7 @@ enum Capability: string implements RightInterface
             self::MODULES_READ, self::MODULES_UPDATE, self::MENU_READ, self::MENU_UPDATE, self::THEME_READ, self::THEME_UPDATE, self::CACHE_READ, self::CACHE_CLEAR => 'shop',
             self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'customer_service',
             self::CARRIERS_UPDATE, self::SHIPPING_UPDATE => 'orders',
+            self::PRODUCT_COMMENTS_READ, self::PRODUCT_COMMENTS_MODERATE => 'products',
         };
     }
 
@@ -304,6 +341,8 @@ enum Capability: string implements RightInterface
             self::MERCHANDISE_RETURNS_DELETE => 'Remove products from merchandise returns',
             self::CARRIERS_UPDATE => 'Update carriers and shipping costs',
             self::SHIPPING_UPDATE => 'Update shipping preferences (free shipping, handling, default carrier)',
+            self::PRODUCT_COMMENTS_READ => 'Read product reviews (reviewer names need personal data)',
+            self::PRODUCT_COMMENTS_MODERATE => 'Moderate product reviews (approve, delete, clear reports)',
         };
     }
 

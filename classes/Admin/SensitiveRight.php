@@ -10,8 +10,8 @@ use Mintfull\MintyMcpServer\Security\RightInterface;
 /**
  * Which rights get the "sensitive" mark on the rights lists. Marking every write right made the
  * mark meaningless; it is kept for what is hard to undo or exposes people: deletions, refunds,
- * personal data, switching modules off, clearing the cache and e-mailing customers. Display only: the access rules
- * (RightInterface::isSensitive()) do not change.
+ * personal data, switching modules off, clearing the cache, e-mailing customers and deleting product
+ * reviews. Display only: the access rules (RightInterface::isSensitive()) do not change.
  */
 final class SensitiveRight
 {
@@ -21,6 +21,7 @@ final class SensitiveRight
         Capability::MODULES_UPDATE,
         Capability::CACHE_CLEAR,
         Capability::CUSTOMER_SERVICE_REPLY,
+        Capability::PRODUCT_COMMENTS_MODERATE,
     ];
 
     public static function isHighlighted(RightInterface $right): bool
