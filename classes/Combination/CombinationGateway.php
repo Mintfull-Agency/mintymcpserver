@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\Support\CoreFeatures;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
 
 /**
@@ -249,8 +250,11 @@ class CombinationGateway
         $combination = $this->load($idCombination, $fromShop);
         // NULL, not 0: product_attribute_shop has a unique key on (id_product, id_shop, default_on).
         $combination->default_on = null;
-        // id_product: a value of the main table that does not change, so its UPDATE is never empty;
-        // the row of the new shop is inserted with every shop value read from the source shop.
+        // Two core facts this relies on (checked on 8.1 to 9.2):
+        // - default_on is a shop-only field ('shop' => true): it is not written to product_attribute;
+        // - ObjectModel::update() inserts the missing _shop row of a shop of id_shop_list, with every
+        //   shop value of the object (here those read from the source shop), not only the fields to update.
+        // id_product is a value of the main table that does not change, so its UPDATE is never empty.
         $combination->setFieldsToUpdate(['id_product' => true, 'default_on' => true]);
         $combination->id_shop_list = [$toShop];
         if (!$combination->update(true)) {
@@ -263,12 +267,41 @@ class CombinationGateway
     }
 
     /**
+     * Whether a combination can be taken out of some of its shops only, leaving its other shops as
+     * they are (see CoreFeatures::combinationLeavesShopsAlone()).
+     */
+    public function canLeaveSomeShops(): bool
+    {
+        return CoreFeatures::combinationLeavesShopsAlone();
+    }
+
+    /**
+     * Checks the values setSupplier() would write with the core rules, writes nothing.
+     */
+    public function assertSupplierValid(int $idProduct, int $idCombination, int $idSupplier, ?string $reference, ?float $price, ?int $idCurrency, string $argument): void
+    {
+        $this->supplierRow($idProduct, $idCombination, $idSupplier, $reference, $price, $idCurrency, $argument);
+    }
+
+    /**
      * Sets what a supplier gives one combination (product_supplier, global): its reference, price
      * and currency, only the values given. Creates the row when the combination has none yet for
      * this supplier of the product, as the core updateMissingProductSuppliers() would. Through the
      * ProductSupplier ObjectModel, so the core validation runs and the history sees the write.
      */
     public function setSupplier(int $idProduct, int $idCombination, int $idSupplier, ?string $reference, ?float $price, ?int $idCurrency, string $argument): void
+    {
+        $productSupplier = $this->supplierRow($idProduct, $idCombination, $idSupplier, $reference, $price, $idCurrency, $argument);
+        $saved = $productSupplier->id ? $productSupplier->update() : $productSupplier->add();
+        if (!$saved) {
+            throw new ToolException(sprintf('PrestaShop could not save the supplier #%d of combination #%d (database error).', $idSupplier, $idCombination), 'Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
+        }
+    }
+
+    /**
+     * The product_supplier row of the combination with the new values, validated; a new one when it has none.
+     */
+    private function supplierRow(int $idProduct, int $idCombination, int $idSupplier, ?string $reference, ?float $price, ?int $idCurrency, string $argument): \ProductSupplier
     {
         $id = (int) \ProductSupplier::getIdByProductAndSupplier($idProduct, $idCombination, $idSupplier);
         $productSupplier = new \ProductSupplier($id > 0 ? $id : null);
@@ -294,10 +327,8 @@ class CombinationGateway
             $fields['id_currency'] = $argument . '.currency';
         }
         ObjectValidator::assertValid($productSupplier, $fields, 'Nothing was changed on this combination.', array_fill_keys(array_keys($fields), true));
-        $saved = 0 === $id ? $productSupplier->add() : $productSupplier->update();
-        if (!$saved) {
-            throw new ToolException(sprintf('PrestaShop could not save the supplier #%d of combination #%d (database error).', $idSupplier, $idCombination), 'Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
-        }
+
+        return $productSupplier;
     }
 
     /**

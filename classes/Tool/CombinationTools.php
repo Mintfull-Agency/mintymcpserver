@@ -45,6 +45,8 @@ final class CombinationTools implements ToolProviderInterface
     private const TYPE_COMBINATIONS = 'combinations';
     private const TYPE_STANDARD = 'standard';
     private const SAMPLE = 20;
+    /** Specific prices a change of shops lists at most (their count is given in full). */
+    private const SAMPLE_PRICES = 100;
     private const LABEL = 'combination';
     private const LIST_HINT = 'List the combinations of the product with combinations_list.';
 
@@ -201,7 +203,8 @@ final class CombinationTools implements ToolProviderInterface
                 . 'given, or all the combinations of the product on this shop. A combination added to a shop gets the values it has on this shop '
                 . '(impacts, ecotax, minimal quantity...), never as the default one unless the shop had none, and a stock of 0 there unless the shop '
                 . 'shares its stock with this one. A combination taken out of a shop loses its stock and its cart lines there, and PrestaShop deletes '
-                . 'its specific prices on every shop (listed in specific_prices_deleted); a combination must stay on at least one shop (else use '
+                . 'its specific prices on every shop (counted in specific_prices_deleted_count, the first ones listed); a combination must stay on at '
+                . 'least one shop (else use '
                 . 'combinations_delete). The product must already be on the shops given. Always run it first with dry_run true (the default), tell '
                 . 'the user what changes and wait for their go. Cannot be undone.',
                 [
@@ -445,6 +448,10 @@ final class CombinationTools implements ToolProviderInterface
         }
 
         $this->gateway->assertValid($idCombination, $ctx->idShop, $shared + $fields, $sharedNames + $names);
+        // Every supplier row too, before the first write: one the core refuses changes nothing.
+        foreach ($suppliers as $idSupplier => $supplier) {
+            $this->gateway->assertSupplierValid($idProduct, $idCombination, $idSupplier, $supplier['reference'], $supplier['price'], $supplier['id_currency'], 'suppliers');
+        }
         if (true === $makeDefault) {
             // First, so that the history holds the former default before this one: an undo goes
             // in reverse order and must clear this one before it gives the former one its flag back
@@ -721,6 +728,12 @@ final class CombinationTools implements ToolProviderInterface
         if ([] !== $both) {
             throw new InvalidArgumentsException(sprintf('Shop %s is both in add_shop_ids and remove_shop_ids.', self::ids($both)), 'Nothing was changed.');
         }
+        if ([] !== $remove && !$this->gateway->canLeaveSomeShops()) {
+            throw new ConflictException(
+                'On this PrestaShop version (before 8.1), taking a combination out of some shops also deletes its supplier references and cart lines on every shop, and the stock of the wrong shop.',
+                'Only add_shop_ids is offered here. To take a combination out of a shop, delete it with combinations_delete and generate it again where it belongs, or update PrestaShop. Nothing was changed.'
+            );
+        }
         if (in_array($ctx->idShop, $add, true)) {
             throw new InvalidArgumentsException('add_shop_ids holds this shop: the combinations given are already on it.', 'Nothing was changed.');
         }
@@ -778,7 +791,8 @@ final class CombinationTools implements ToolProviderInterface
         if ([] !== array_filter($changing, static fn (array $step): bool => [] !== $step['add'])) {
             $notes[] = 'On the shops added, the combinations start with a stock of 0 unless the shop shares its stock with a shop that has it: set it with stock_set_quantity, called with the token of that shop.';
         }
-        $specificPrices = [] === $removedIds ? [] : $this->combinations->specificPricesOf($idProduct, $removedIds);
+        $specificPrices = [] === $removedIds ? [] : $this->combinations->specificPricesOf($idProduct, $removedIds, self::SAMPLE_PRICES);
+        $specificPriceCount = [] === $specificPrices ? 0 : $this->combinations->countSpecificPricesOf($idProduct, $removedIds);
         if ([] !== $specificPrices) {
             $notes[] = 'PrestaShop deletes every specific price of a combination taken out of a shop, on every shop (as the back office): re-create the ones of the other shops after, with specific_price_create.';
         }
@@ -795,6 +809,7 @@ final class CombinationTools implements ToolProviderInterface
             ], $rows),
             'to_change_count' => count($changing),
             'shops' => $this->scope->describe(self::sortedIds(array_merge($add, $remove))),
+            'specific_prices_deleted_count' => $specificPriceCount,
             'specific_prices_deleted' => $specificPrices,
             'undoable' => false,
             'dry_run' => $dryRun,
@@ -817,7 +832,8 @@ final class CombinationTools implements ToolProviderInterface
         }
         foreach ($changing as $id => $step) {
             if ([] !== $step['remove']) {
-                $this->gateway->delete($id, $step['remove'], $step['on'], $ctx->idShop);
+                // Its shops now: the ones it was on and the ones it was just added to.
+                $this->gateway->delete($id, $step['remove'], self::sortedIds(array_merge($step['on'], $step['add'])), $ctx->idShop);
             }
         }
         foreach ($add as $idShop) {

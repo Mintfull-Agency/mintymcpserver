@@ -398,7 +398,7 @@ class CombinationRepository
     }
 
     /**
-     * Id of an active currency of the shop from its ISO code, 0 when there is none.
+     * Id of a currency of the shop (not deleted, enabled or not) from its ISO code, 0 when there is none.
      */
     public function currencyId(string $isoCode, int $idShop): int
     {
@@ -406,14 +406,30 @@ class CombinationRepository
     }
 
     /**
-     * Specific prices of these combinations, in any shop: PrestaShop deletes every one of them when
-     * a combination leaves a shop, not only the ones of that shop (Combination::delete()).
+     * How many specific prices these combinations have, in any shop (see specificPricesOf()).
+     *
+     * @param list<int> $idCombinations
+     */
+    public function countSpecificPricesOf(int $idProduct, array $idCombinations): int
+    {
+        $ids = self::positiveIds($idCombinations);
+
+        return [] === $ids ? 0 : (int) $this->db->getValue(
+            'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'specific_price`'
+            . ' WHERE `id_product` = ' . (int) $idProduct . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ')',
+            false
+        );
+    }
+
+    /**
+     * Specific prices of these combinations, in any shop, the first $limit of them: PrestaShop deletes
+     * every one of them when a combination leaves a shop, not only the ones of that shop (Combination::delete()).
      *
      * @param list<int> $idCombinations
      *
      * @return list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}>
      */
-    public function specificPricesOf(int $idProduct, array $idCombinations): array
+    public function specificPricesOf(int $idProduct, array $idCombinations, int $limit = 100): array
     {
         $ids = self::positiveIds($idCombinations);
         if ([] === $ids) {
@@ -422,7 +438,7 @@ class CombinationRepository
         $rows = $this->db->executeS(
             'SELECT `id_specific_price`, `id_product_attribute`, `id_shop` FROM `' . _DB_PREFIX_ . 'specific_price`'
             . ' WHERE `id_product` = ' . (int) $idProduct . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ')'
-            . ' ORDER BY `id_specific_price` LIMIT 500'
+            . ' ORDER BY `id_specific_price` LIMIT ' . max(1, $limit)
         );
 
         return array_values(array_map(static fn (array $row): array => [
