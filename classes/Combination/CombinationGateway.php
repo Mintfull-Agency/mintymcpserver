@@ -254,6 +254,8 @@ class CombinationGateway
         // - default_on is a shop-only field ('shop' => true): it is not written to product_attribute;
         // - ObjectModel::update() inserts the missing _shop row of a shop of id_shop_list, with every
         //   shop value of the object (here those read from the source shop), not only the fields to update.
+        //   Before 8.1 (1.7.8 build) it does so in shop context only, not for a forced id_shop_list: it
+        //   works because McpServerFactory runs every call in the shop context of the token.
         // id_product is a value of the main table that does not change, so its UPDATE is never empty.
         $combination->setFieldsToUpdate(['id_product' => true, 'default_on' => true]);
         $combination->id_shop_list = [$toShop];
