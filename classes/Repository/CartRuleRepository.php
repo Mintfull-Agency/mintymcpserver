@@ -77,6 +77,22 @@ class CartRuleRepository
     }
 
     /**
+     * Average products total tax excluded, in the default currency, of the valid orders of the shop
+     * over the last $days days; null without any. One aggregated query: what an amount on a whole
+     * order is compared with when the rule has no minimum amount.
+     */
+    public function averageOrderValue(int $idShop, int $days): ?float
+    {
+        $value = $this->db->getValue(
+            'SELECT AVG(o.`total_products` / IF(o.`conversion_rate` > 0, o.`conversion_rate`, 1)) FROM `' . _DB_PREFIX_ . 'orders` o'
+            . ' WHERE o.`valid` = 1 AND o.`id_shop` = ' . (int) $idShop . ' AND o.`date_add` >= DATE_SUB(NOW(), INTERVAL ' . max(1, $days) . ' DAY)'
+        );
+        $average = (float) $value;
+
+        return null === $value || false === $value || $average <= 0 ? null : $average;
+    }
+
+    /**
      * @return list<int>
      */
     public function restrictedShopIds(int $idCartRule): array

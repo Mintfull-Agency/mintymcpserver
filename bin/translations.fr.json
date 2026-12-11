@@ -1,5 +1,6 @@
 {
 "\"%name%\" is revoked: it stops working at once.": "« %name% » est révoquée : elle ne fonctionne plus, dès maintenant.",
+"\"Maximum discount (%)\" must be a whole number from 0 to %discount% and \"Maximum price change (%)\" from 0 to %change% (0 = no limit). Nothing was saved.": "« Remise maximale (%) » doit être un nombre entier de 0 à %discount%, et « Variation de prix maximale (%) » de 0 à %change% (0 = aucune limite). Rien n'a été enregistré.",
 "%checked% of %total% rights ticked": "%checked% droits cochés sur %total%",
 "%count% objects of this change are no longer in the history (newer versions replaced them).": "%count% objets de cette modification ne sont plus dans l'historique (des versions plus récentes les ont remplacés).",
 "%count% photos are already waiting: have them attached, or delete some, before dropping more.": "%count% photos attendent déjà : faites-les rattacher, ou supprimez-en, avant d'en déposer d'autres.",

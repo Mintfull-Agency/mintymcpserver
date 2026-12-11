@@ -295,17 +295,15 @@ class ProductService
         $fields = ProductFieldsToUpdate::of($changes, $ecotaxBefore !== (float) $product->ecotax);
         $this->validate($product, $fields);
 
-        // "Maximum price change (%)": checked before anything is written (stock included).
+        // "Maximum price change (%)": refused before anything is written (stock included); the price is
+        // written for this shop only, so its limit is the one read.
         $breaches = [];
         if (abs((float) $product->price - $priceBefore) >= 0.000001) {
             $breach = $this->priceGuard->priceChange($idShop, sprintf('product #%d', $idProduct), $priceBefore, (float) $product->price);
             $breaches = null === $breach ? [] : [$breach];
         }
-        if ([] !== $breaches) {
-            if (null === $call) {
-                throw PriceGuard::refusal($breaches);
-            }
-            $this->priceGuard->enforce($breaches, $call);
+        if ([] !== $breaches && (null === $call || !$call->confirmed)) {
+            throw PriceGuard::refusal($breaches);
         }
 
         if (null !== $changes->quantity) {
@@ -325,6 +323,10 @@ class ProductService
         if (null !== $changes->outOfStock) {
             // The behaviour lives on the stock line: shared by the shops of a group that shares its stock.
             $this->assertSharedStockAllowed($idShop, $allShops, $employee);
+        }
+        if ([] !== $breaches && null !== $call) {
+            // The override is recorded once every check has passed: a call refused later leaves no trace of it.
+            $this->priceGuard->enforce($breaches, $call);
         }
 
         // A partial update on this shop only, as the core's product repository does: a full update

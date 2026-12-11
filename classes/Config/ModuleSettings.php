@@ -304,6 +304,24 @@ class ModuleSettings
         ) && $result;
     }
 
+    /**
+     * A limit typed in the Settings form: a whole number from 0 to $bound, spaces around allowed.
+     * null for anything else (empty, decimal, text, out of range): the form refuses it rather than
+     * saving 0, which would switch the limit off.
+     */
+    public static function parsePercentLimit(mixed $raw, int $bound): ?int
+    {
+        if (is_int($raw)) {
+            $raw = (string) $raw;
+        }
+        if (!is_string($raw) || 1 !== preg_match('/^\d{1,4}$/', trim($raw))) {
+            return null;
+        }
+        $value = (int) trim($raw);
+
+        return $value <= $bound ? $value : null;
+    }
+
     private static function percentSetting(string $key, int $idShop, int $default, int $bound): int
     {
         $value = \Configuration::get($key, null, null, $idShop);

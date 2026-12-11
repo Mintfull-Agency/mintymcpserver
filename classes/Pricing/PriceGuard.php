@@ -15,18 +15,21 @@ use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
  * Business limits of the shop on prices, shared by every tool that writes a discount or a price:
  * "Maximum discount (%)" (cart rules, specific prices, catalog price rules) and "Maximum price
  * change (%)" (price of a product, impact of a combination). Both are read for the shop of the
- * call; 0 switches a limit off.
+ * call; 0 switches a limit off. A write for every shop (id_shop 0), or for several shops, gets the
+ * lowest limit among them (no limit only when every shop has none).
  *
  * A write above a limit is refused unless the call passes confirm_over_limit true, once the user
  * has confirmed; such a write is then recorded in the audit log (event pricing.over_limit) before
- * anything is saved. A discount or a price change that cannot be measured (an amount without a
- * price to compare it with, a former price of 0) is never refused.
+ * anything is saved. A discount that cannot be measured but may be large (see unmeasured()) needs
+ * the same confirmation. A price change from a former price of 0 has no ratio: it is not refused.
  */
 final class PriceGuard
 {
     public const CONFIRM_ARGUMENT = 'confirm_over_limit';
     /** The "tool" column of the audit log row written when a limit is overridden. */
     public const AUDIT_EVENT = 'pricing.over_limit';
+    /** id_shop of a write for every shop. */
+    public const ALL_SHOPS = 0;
     public const SETTINGS_PATH = 'Advanced Parameters > MCP server > Settings';
     public const SCHEMA_DESCRIPTION = 'true: write even above the business limits of the shop ("Maximum discount (%)" and "Maximum price '
         . 'change (%)" in the module Settings), only after the user has confirmed the value; the override is recorded in the audit log. '
@@ -37,11 +40,19 @@ final class PriceGuard
     private const AUDITED = 20;
     private const EPSILON = 0.000001;
 
+    /** @var \Closure(): list<int> */
+    private readonly \Closure $allShopIds;
+
+    /**
+     * @param (\Closure(): list<int>)|null $allShopIds the ids of every shop; default: \Shop::getShops()
+     */
     public function __construct(
         private readonly ModuleSettings $settings,
         private readonly AuditLogRepository $auditLog,
         private readonly ModuleLogger $logger,
+        ?\Closure $allShopIds = null,
     ) {
+        $this->allShopIds = $allShopIds ?? static fn (): array => array_values(array_map('intval', \Shop::getShops(false, null, true)));
     }
 
     public static function create(\Db $db, ModuleLogger $logger): self
@@ -58,12 +69,15 @@ final class PriceGuard
     }
 
     /**
-     * A discount of $percent % of the price, measured against "Maximum discount (%)" of the shop.
-     * null: the discount cannot be compared with a price, it is never refused.
+     * A discount of $percent % of the price, measured against "Maximum discount (%)" of the shop
+     * (self::ALL_SHOPS or a list of shops: the lowest limit among them). null: no discount to
+     * measure (use unmeasured() when one exists but cannot be measured).
+     *
+     * @param int|list<int> $shops
      */
-    public function discount(int $idShop, string $subject, ?float $percent): ?LimitBreach
+    public function discount(int|array $shops, string $subject, ?float $percent): ?LimitBreach
     {
-        $limit = $this->settings->maxDiscountPercent($idShop);
+        $limit = $this->discountLimit($shops);
         if (null === $percent || !self::exceeds($percent, $limit)) {
             return null;
         }
@@ -72,17 +86,66 @@ final class PriceGuard
     }
 
     /**
-     * A price going from $before to $after (tax excluded), measured against "Maximum price change (%)".
+     * A discount that exists but cannot be measured against a price (no price to compare it with):
+     * it needs confirm_over_limit whenever "Maximum discount (%)" is set, as it may be large.
+     *
+     * @param int|list<int> $shops
      */
-    public function priceChange(int $idShop, string $subject, float $before, float $after): ?LimitBreach
+    public function unmeasured(int|array $shops, string $subject, string $reason): ?LimitBreach
+    {
+        $limit = $this->discountLimit($shops);
+
+        return $limit > 0 ? new LimitBreach(LimitBreach::DISCOUNT, $subject, null, $limit, null, null, $reason) : null;
+    }
+
+    /**
+     * @param int|list<int> $shops
+     */
+    public function discountLimit(int|array $shops): int
+    {
+        return $this->lowest(fn (int $idShop): int => $this->settings->maxDiscountPercent($idShop), $shops);
+    }
+
+    /**
+     * @param int|list<int> $shops
+     */
+    public function priceChangeLimit(int|array $shops): int
+    {
+        return $this->lowest(fn (int $idShop): int => $this->settings->maxPriceChangePercent($idShop), $shops);
+    }
+
+    /**
+     * A price going from $before to $after (tax excluded), measured against "Maximum price change (%)".
+     *
+     * @param int|list<int> $shops
+     */
+    public function priceChange(int|array $shops, string $subject, float $before, float $after): ?LimitBreach
     {
         $change = self::changePercent($before, $after);
-        $limit = $this->settings->maxPriceChangePercent($idShop);
+        $limit = $this->priceChangeLimit($shops);
         if (null === $change || !self::exceeds($change, $limit)) {
             return null;
         }
 
         return new LimitBreach(LimitBreach::PRICE_CHANGE, $subject, $change, $limit, $before, $after);
+    }
+
+    /**
+     * The lowest limit set among the shops; 0 (no limit) only when none of them has one.
+     *
+     * @param \Closure(int): int $read
+     * @param int|list<int> $shops
+     */
+    private function lowest(\Closure $read, int|array $shops): int
+    {
+        $ids = self::ALL_SHOPS === $shops ? ($this->allShopIds)() : (is_int($shops) ? [$shops] : $shops);
+        if ([] === $ids) {
+            // No shop listed: the value of every shop (global), never "no limit" by default.
+            $ids = [self::ALL_SHOPS];
+        }
+        $limits = array_filter(array_map($read, array_values(array_unique($ids))), static fn (int $limit): bool => $limit > 0);
+
+        return [] === $limits ? 0 : min($limits);
     }
 
     /**

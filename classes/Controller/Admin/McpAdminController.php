@@ -433,6 +433,18 @@ class McpAdminController extends AbstractAdminController
 
                 return $this->redirectToRoute('mintymcpserver_settings');
             }
+            // An empty or non-integer limit is refused: saved as 0, it would switch the limit off.
+            $maxDiscountPercent = ModuleSettings::parsePercentLimit($request->request->get('max_discount_percent'), ModuleSettings::MAX_DISCOUNT_PERCENT_BOUND);
+            $maxPriceChangePercent = ModuleSettings::parsePercentLimit($request->request->get('max_price_change_percent'), ModuleSettings::MAX_PRICE_CHANGE_PERCENT_BOUND);
+            if (null === $maxDiscountPercent || null === $maxPriceChangePercent) {
+                $this->addFlash('error', $this->trans(
+                    '"Maximum discount (%)" must be a whole number from 0 to %discount% and "Maximum price change (%)" from 0 to %change% (0 = no limit). Nothing was saved.',
+                    ['%discount%' => ModuleSettings::MAX_DISCOUNT_PERCENT_BOUND, '%change%' => ModuleSettings::MAX_PRICE_CHANGE_PERCENT_BOUND],
+                    self::DOMAIN
+                ));
+
+                return $this->redirectToRoute('mintymcpserver_settings');
+            }
             // Claude and ChatGPT have their own box: as another application they would have no effect.
             $namedHosts = array_values(array_filter($extraHosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
             if ([] !== $namedHosts) {
@@ -473,8 +485,8 @@ class McpAdminController extends AbstractAdminController
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
             $saved = $this->settings->savePriceLimits(
-                $request->request->getInt('max_discount_percent', ModuleSettings::DEFAULT_MAX_DISCOUNT_PERCENT),
-                $request->request->getInt('max_price_change_percent', ModuleSettings::DEFAULT_MAX_PRICE_CHANGE_PERCENT),
+                $maxDiscountPercent,
+                $maxPriceChangePercent,
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
