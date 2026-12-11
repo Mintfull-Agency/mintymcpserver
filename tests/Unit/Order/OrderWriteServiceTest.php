@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 
 use Mintfull\MintyMcpServer\Exception\ConflictException;
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
+use Mintfull\MintyMcpServer\Order\OrderIdempotencyRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
 use Mintfull\MintyMcpServer\Service\OrderWriteService;
@@ -19,7 +21,7 @@ final class OrderWriteServiceTest extends OrderTestCase
     {
         $orders = $this->createMock(OrderRepository::class);
         $orders->expects(self::never())->method('isVisibleInShop');
-        $writer = new OrderWriteService($orders, $this->createMock(CustomerRepository::class), $this->createMock(OrderEditRepository::class));
+        $writer = new OrderWriteService($orders, $this->createMock(CustomerRepository::class), $this->createMock(OrderEditRepository::class), $this->createMock(OrderIdempotencyRepository::class));
 
         try {
             $writer->update(7, 6, 'TRACK123', 'note', null, 1, new \Employee());
@@ -125,5 +127,109 @@ final class OrderWriteServiceTest extends OrderTestCase
     public function testCancelNote_UnpaidOrder_MentionsNoRefund(): void
     {
         self::assertStringNotContainsString('refund', OrderWriteService::cancelNote(false, self::NOTHING_LEFT));
+    }
+
+    public function testCancelPreviewNote_PaidOrderLeftToRefund_SaysNothingIsWrittenNorRefunded(): void
+    {
+        $note = OrderWriteService::cancelPreviewNote(true, ['products' => 2, 'shipping' => 0.0], true);
+
+        self::assertStringStartsWith('Nothing was written.', $note);
+        self::assertStringContainsString('the customer the email of that status', $note);
+        self::assertStringContainsString('No refund would be made (2 product unit(s) left to refund)', $note);
+        self::assertStringContainsString('dry_run=false', $note);
+    }
+
+    public function testCancelPreviewNote_UnpaidOrderWithoutEmail_MentionsNeitherRefundNorEmail(): void
+    {
+        $note = OrderWriteService::cancelPreviewNote(false, self::NOTHING_LEFT, false);
+
+        self::assertStringNotContainsString('refund', $note);
+        self::assertStringNotContainsString('email', $note);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidIdempotencyKeys(): array
+    {
+        return [
+            'too short' => ['abc'],
+            'too long' => [str_repeat('a', 65)],
+            'space' => ['order 0001'],
+            'quote' => ["order'0001"],
+        ];
+    }
+
+    #[DataProvider('invalidIdempotencyKeys')]
+    public function testAssertIdempotencyKey_InvalidKey_IsRefused(string $key): void
+    {
+        $this->expectException(InvalidArgumentsException::class);
+
+        OrderWriteService::assertIdempotencyKey($key);
+    }
+
+    public function testAssertIdempotencyKey_Uuid_IsAccepted(): void
+    {
+        OrderWriteService::assertIdempotencyKey('3f2b8c1e-9a4d-4c6b-8e7f-1a2b3c4d5e6f');
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testRequestHash_OtherQuantity_GivesAnotherHash(): void
+    {
+        $hash = static fn (int $quantity): string => OrderWriteService::requestHash(3, [['id_product' => 1, 'id_product_attribute' => 0, 'quantity' => $quantity]], null, null, null, 'ps_wirepayment', 1, [], null);
+
+        self::assertSame($hash(1), $hash(1));
+        self::assertNotSame($hash(1), $hash(2));
+    }
+
+    public function testCreate_KeyUsedWithOtherArguments_IsRefusedBeforeAnythingIsChecked(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(['request_hash' => str_repeat('0', 64), 'id_cart' => 0, 'id_order' => 12, 'age_seconds' => 5]);
+        $idempotency->expects(self::never())->method('reserve');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('already used');
+
+        $this->writer($customers, $idempotency)->create(3, [['id_product' => 1, 'id_product_attribute' => 0, 'quantity' => 1]], null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+    }
+
+    public function testCreate_KeyHeldByARunningCall_AsksToWait(): void
+    {
+        $lines = [['id_product' => 1, 'id_product_attribute' => 0, 'quantity' => 1]];
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn([
+            'request_hash' => OrderWriteService::requestHash(3, $lines, null, null, null, 'ps_wirepayment', 1, [], null),
+            'id_cart' => 0,
+            'id_order' => 0,
+            'age_seconds' => 5,
+        ]);
+        $idempotency->expects(self::never())->method('release');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('Another call is creating an order');
+
+        $this->writer($customers, $idempotency)->create(3, $lines, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+    }
+
+    public function testCreate_InvalidKey_IsRefusedBeforeTheLookup(): void
+    {
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->expects(self::never())->method('find');
+
+        $this->expectException(InvalidArgumentsException::class);
+
+        $this->writer($this->createMock(CustomerRepository::class), $idempotency)
+            ->create(3, [], null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'bad key');
+    }
+
+    private function writer(CustomerRepository $customers, OrderIdempotencyRepository $idempotency): OrderWriteService
+    {
+        return new OrderWriteService($this->createMock(OrderRepository::class), $customers, $this->createMock(OrderEditRepository::class), $idempotency);
     }
 }

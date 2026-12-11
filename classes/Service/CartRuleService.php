@@ -13,6 +13,7 @@ use Mintfull\MintyMcpServer\Repository\CartRuleRepository;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\Money;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
@@ -150,12 +151,24 @@ class CartRuleService
     /**
      * @return array<string, mixed>
      */
-    public function delete(int $idCartRule, int $idShop, int $idLang, \Employee $employee): array
+    public function delete(int $idCartRule, int $idShop, int $idLang, \Employee $employee, bool $dryRun = false): array
     {
         $rule = $this->load($idCartRule, $idShop);
         $this->assertManageable($rule, $employee);
         $name = (string) ($rule->name[$idLang] ?? '');
         $code = (string) $rule->code;
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_cart_rule' => $idCartRule,
+                'name' => $name,
+                'code' => $code,
+                'active' => (bool) $rule->active,
+                'note' => 'Orders that already used this cart rule would keep their discount. Prefer cart_rule_update with active=false to stop it. '
+                    . 'Nothing was deleted. ' . DryRun::USUALLY_REVERTIBLE,
+            ];
+        }
 
         if (!$rule->delete()) {
             throw new ToolException('PrestaShop refused to delete the cart rule.', 'Disable it instead (cart_rule_update with active=false).');

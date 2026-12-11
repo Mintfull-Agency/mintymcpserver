@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\OrderService;
 use Mintfull\MintyMcpServer\Service\OrderWriteService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 
 final class OrderTools implements ToolProviderInterface
 {
@@ -105,7 +106,9 @@ final class OrderTools implements ToolProviderInterface
                 'Creates an order for an existing customer, like "Orders > Add new order" in the back office: PrestaShop builds a cart, '
                 . 'checks stock and vouchers, computes prices, taxes and shipping, then validates it with the chosen payment method '
                 . '(the customer receives the usual confirmation email). Get payment_module, id_order_state and carriers from order_create_options, '
-                . 'and the addresses from address_list. Always confirm the products, quantities and customer with the user first.',
+                . 'and the addresses from address_list. Give dry_run=true first to show the user the lines, prices, shipping and total '
+                . 'PrestaShop computes, then call again with dry_run=false once they confirm. Not replayable: pass an idempotency_key '
+                . '(a new UUID per order) and send the same key when retrying after a lost answer, so the order is not created twice.',
                 [
                     'id_customer' => Schema::id('Customer id.'),
                     'products' => [
@@ -128,6 +131,11 @@ final class OrderTools implements ToolProviderInterface
                     'id_carrier' => Schema::id('Carrier. Defaults to the one PrestaShop selects for the cart.'),
                     'cart_rule_codes' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Voucher codes to apply.'],
                     'message' => Schema::string('Message from the customer attached to the order.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
+                    'idempotency_key' => Schema::string(
+                        'Unique key of this order (8 to 64 letters, digits or . _ : -, e.g. a UUID). Sent again with the same arguments, '
+                        . 'it returns the order already created instead of creating another one. Kept 30 days.'
+                    ),
                 ],
                 ['id_customer', 'products', 'payment_module', 'id_order_state'],
                 Capability::ORDERS_CREATE,
@@ -142,7 +150,9 @@ final class OrderTools implements ToolProviderInterface
                     $this->codes($args),
                     $args->string('message', null, 1600),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', false),
+                    $args->string('idempotency_key', null, 64)
                 ),
                 readOnly: false,
                 idempotent: false,
@@ -154,13 +164,15 @@ final class OrderTools implements ToolProviderInterface
                 'Changes the status of an order (the customer receives the email of the new status, if it has one), sets the tracking number '
                 . '(with the "in transit" email when the carrier has a tracking URL), writes the internal note (back office only) '
                 . 'or sends a message to the customer (email + customer account). Products and prices are changed in the back office. '
-                . 'The status Canceled is refused: cancel an order with order_cancel.',
+                . 'The status Canceled is refused: cancel an order with order_cancel. Give dry_run=true to show the user what would '
+                . 'change and which emails would be sent first.',
                 [
                     'id_order' => Schema::id('Order id.'),
                     'id_order_state' => Schema::id('New status (see order_states_list), except Canceled (use order_cancel).'),
                     'tracking_number' => Schema::string('Carrier tracking number.'),
                     'internal_note' => Schema::string('Internal note, visible only in the back office (replaces the current one).'),
                     'message_to_customer' => Schema::string('Message sent to the customer by email and shown in their account.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
                 ],
                 ['id_order'],
                 Capability::ORDERS_UPDATE,
@@ -171,7 +183,8 @@ final class OrderTools implements ToolProviderInterface
                     $args->string('internal_note', null, 65000),
                     $args->string('message_to_customer', null, 1600),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', false)
                 ),
                 readOnly: false,
                 destructive: true,
@@ -185,10 +198,12 @@ final class OrderTools implements ToolProviderInterface
                 . 'invoices and their numbering must stay complete. Cancelling refunds nothing: a paid order that is not fully refunded '
                 . 'is refused unless confirm_paid=true. To refund it, use the refund tool that available_actions of order_edit_options '
                 . 'allows (order_refund_partial, or order_refund_standard while not delivered with merchandise returns enabled); '
-                . 'to remove products from an unpaid order use order_cancel_products. Always confirm with the user first.',
+                . 'to remove products from an unpaid order use order_cancel_products. Runs as a dry run by default: show the user what '
+                . 'it would do, then call again with dry_run=false once they confirm.',
                 [
                     'id_order' => Schema::id('Order id.'),
                     'confirm_paid' => Schema::boolean('Cancel a paid order that is not fully refunded, without any refund (default false).'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
                 ],
                 ['id_order'],
                 Capability::ORDERS_DELETE,
@@ -196,7 +211,8 @@ final class OrderTools implements ToolProviderInterface
                     $args->requireInt('id_order', 1),
                     $ctx->idShop,
                     $ctx->employee,
-                    (bool) $args->bool('confirm_paid', false)
+                    (bool) $args->bool('confirm_paid', false),
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

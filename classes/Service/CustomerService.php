@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\Money;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
 use Mintfull\MintyMcpServer\Support\PersonalDataMasker;
@@ -110,9 +111,21 @@ class CustomerService
      *
      * @return array<string, mixed>
      */
-    public function delete(int $idCustomer, string $mode, int $idShop, \Employee $employee): array
+    public function delete(int $idCustomer, string $mode, int $idShop, \Employee $employee, bool $dryRun = false): array
     {
         $customer = $this->loadForWrite($idCustomer, $idShop, $employee);
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_customer' => $idCustomer,
+                'mode' => $mode,
+                'note' => ('block' === $mode
+                    ? 'The account would be closed and its email could not register again. Orders are kept.'
+                    : 'The account would be deleted; the email could register again. Orders are kept.')
+                    . ' Nothing was deleted. ' . ('block' === $mode ? DryRun::CONFIRM : DryRun::IRREVERSIBLE),
+            ];
+        }
 
         if ('block' === $mode) {
             $customer->deleted = true;

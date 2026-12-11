@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\CategoryService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\ScriptUrl;
 
@@ -74,11 +75,21 @@ final class CategoryTools implements ToolProviderInterface
                 'category_delete',
                 'Delete a category',
                 'Deletes a category and its subcategories, as in the back office. Products are kept and moved to the parent category '
-                . 'when they lose their main category or all their categories. Prefer active=false to hide it. Always confirm with the user first.',
-                ['id_category' => Schema::id('Category id.')],
+                . 'when they lose their main category or all their categories. This cannot be undone: prefer active=false to hide it. '
+                . 'Runs as a dry run by default: show the user how many subcategories and products it touches, then call again with '
+                . 'dry_run=false once they confirm.',
+                [
+                    'id_category' => Schema::id('Category id.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                ],
                 ['id_category'],
                 Capability::CATEGORIES_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->categories->delete($args->requireInt('id_category', 1), $ctx->idShop, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->categories->delete(
+                    $args->requireInt('id_category', 1),
+                    $ctx->idShop,
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false

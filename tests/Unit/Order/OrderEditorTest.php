@@ -246,6 +246,42 @@ final class OrderEditorTest extends OrderTestCase
         self::assertSame(4, $result['discount']['id_order_cart_rule']);
     }
 
+    public function testAddPayment_DryRun_ChecksAndRecordsNothing(): void
+    {
+        $this->givenOrder(['has_invoice' => true, 'total_paid_real' => 50.0]);
+        $this->repository->method('invoices')->willReturn([self::invoice(3, 1)]);
+        $this->core->expects(self::never())->method('addPayment');
+
+        $result = $this->editor()->addPayment(7, 10.0, 'Bank transfer', null, null, null, null, 1, self::employee(), true);
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame(3, $result['id_order_invoice']);
+        self::assertSame(10.0, $result['amount']);
+        self::assertSame(10.0, $result['remaining']);
+        self::assertStringContainsString('dry_run=false', $result['note']);
+    }
+
+    public function testAddDiscount_DryRun_ChecksAndAddsNothing(): void
+    {
+        $this->givenOrder();
+        $this->core->expects(self::never())->method('addDiscount');
+
+        $result = $this->editor()->addDiscount(7, 'Gesture', 'percent', 10.0, null, 1, self::employee(), true);
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame('percent', $result['type']);
+        self::assertSame(10.0, $result['value']);
+    }
+
+    public function testAddDiscount_DryRunWithInvalidValue_IsStillRefused(): void
+    {
+        $this->core->expects(self::never())->method('addDiscount');
+
+        $this->expectException(InvalidArgumentsException::class);
+
+        $this->editor()->addDiscount(7, 'Gesture', 'percent', 120.0, null, 1, self::employee(), true);
+    }
+
     public function testDeleteDiscount_UnknownDiscount_IsNotFound(): void
     {
         $this->givenOrder();

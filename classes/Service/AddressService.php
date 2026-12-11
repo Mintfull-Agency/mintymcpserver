@@ -10,6 +10,7 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
 
 /**
@@ -116,10 +117,22 @@ class AddressService
     /**
      * @return array<string, mixed>
      */
-    public function delete(int $idAddress, int $idShop, int $idLang, \Employee $employee): array
+    public function delete(int $idAddress, int $idShop, int $idLang, \Employee $employee, bool $dryRun = false): array
     {
         $address = $this->loadForWrite($idAddress, $idShop, $idLang, $employee);
         $usedByOrders = (bool) $address->isUsed();
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_address' => $idAddress,
+                'used_by_orders' => $usedByOrders,
+                'note' => ($usedByOrders
+                    ? 'The address is used by past orders: it would be archived (hidden from the customer) and stay on those orders.'
+                    : 'The address would be deleted.')
+                    . ' Nothing was deleted. ' . DryRun::USUALLY_REVERTIBLE,
+            ];
+        }
 
         // Address::delete() archives (deleted flag) an address used by orders instead of removing it.
         if (!$address->delete()) {
