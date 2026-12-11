@@ -23,7 +23,8 @@ final class TableColumnsRepositoryTest extends TestCase
         self::assertSame(['linksmenutop' => ['id_linksmenutop', 'new_window']], $columns);
         self::assertCount(1, $db->queries);
         self::assertStringContainsString('information_schema.COLUMNS', $db->queries[0]);
-        self::assertStringContainsString("IN ('ps_linksmenutop','ps_linksmenutop_lang')", $db->queries[0]);
+        self::assertStringContainsString("AND TABLE_NAME IN ('ps_linksmenutop','ps_linksmenutop_lang')", $db->queries[0]);
+        self::assertStringNotContainsString('LOWER(', $db->queries[0]);
     }
 
     public function testColumns_NoTable_NoQuery(): void

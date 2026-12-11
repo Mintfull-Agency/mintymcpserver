@@ -541,7 +541,7 @@
 "Its tables have what the tools use, so they keep working; their answers carry a warning. Check the result on the shop after a change.": "Ses tables ont ce qu'utilisent les outils, ils restent donc utilisables ; leurs réponses portent un avertissement. Vérifiez le résultat sur la boutique après une modification.",
 "%module% %version%: the %tools% tools are refused": "%module% %version% : les outils %tools% sont refusés",
 "Missing: %missing%. Upgrade or reset the module in Modules > Module Manager so that its tables are complete.": "Manquant : %missing%. Mettez à jour ou réinitialisez le module dans Modules > Gestionnaire de modules pour que ses tables soient complètes.",
-"%module% %version%: its tables could not be checked, the %tools% tools do not write": "%module% %version% : ses tables n'ont pas pu être vérifiées, les outils %tools% n'écrivent pas",
+"%module%: could not be checked, the %tools% tools do not write into it": "%module% : vérification impossible, les outils %tools% n'y écrivent pas",
 "See the module log (var/logs/mintymcpserver-*.log) for the database error.": "L'erreur de base de données est dans le journal du module (var/logs/mintymcpserver-*.log).",
 "%module% %version% is not enabled on this shop: the %tools% tools do not write into it": "%module% %version% n'est pas activé sur cette boutique : les outils %tools% n'y écrivent pas",
 "%module% is not installed: the %tools% tools do not write into it": "%module% n'est pas installé : les outils %tools% n'y écrivent pas"

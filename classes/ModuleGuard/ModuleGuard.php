@@ -68,7 +68,13 @@ class ModuleGuard
 
     private function inspect(ModuleRequirement $requirement, int $idShop): GuardResult
     {
-        $module = $this->modules->find($requirement->module, $idShop);
+        try {
+            $module = $this->modules->find($requirement->module, $idShop);
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('The module %s could not be read: %s', $requirement->module, $e->getMessage()), ['id_shop' => $idShop]);
+
+            return new GuardResult($requirement, GuardResult::UNCHECKED);
+        }
         if (null === $module) {
             return new GuardResult($requirement, GuardResult::NOT_INSTALLED);
         }

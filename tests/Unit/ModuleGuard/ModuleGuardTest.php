@@ -184,6 +184,26 @@ final class ModuleGuardTest extends TestCase
         $guard->beforeWrite(self::requirement(), 1, 'demo_write');
     }
 
+    public function testCheck_ModuleTableUnreadable_UncheckedLoggedWithTheModuleNameAndWritesRefused(): void
+    {
+        $modules = $this->createMock(ModuleRepository::class);
+        $modules->method('find')->willThrowException(new \RuntimeException('table ps_module is locked'));
+        $columns = $this->createMock(TableColumnsRepository::class);
+        $columns->expects(self::never())->method('columns');
+        $logger = $this->createMock(ModuleLogger::class);
+        $logger->expects(self::once())->method('error')->with(self::logicalAnd(self::stringContains('demomodule'), self::stringContains('table ps_module is locked')));
+        $guard = new ModuleGuard($modules, $columns, $logger);
+
+        $result = $guard->check(self::requirement(), 1);
+
+        self::assertSame(GuardResult::UNCHECKED, $result->status);
+        self::assertNull($result->installedVersion);
+        self::assertFalse($result->allowsWrite());
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('demo_write refused: the tables of the module demomodule could not be checked');
+        $guard->beforeWrite(self::requirement(), 1, 'demo_write');
+    }
+
     public function testCheck_SameRequest_ReadsTheDatabaseOncePerModuleAndShop(): void
     {
         $modules = $this->createMock(ModuleRepository::class);

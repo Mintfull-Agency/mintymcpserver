@@ -28,13 +28,17 @@ class TableColumnsRepository
             return [];
         }
         $byFullName = [];
+        $names = [];
         foreach ($tables as $table) {
+            // Lower case only to map the rows back: the query compares the exact names.
             $byFullName[strtolower(_DB_PREFIX_ . $table)] = $table;
+            $names[] = "'" . pSQL(_DB_PREFIX_ . $table) . "'";
         }
-        $in = implode(',', array_map(static fn (string $name): string => "'" . pSQL($name) . "'", array_keys($byFullName)));
+        // A plain TABLE_NAME comparison lets MySQL and MariaDB open only these tables, not every
+        // table definition of the schema (as a function on TABLE_NAME would).
         $rows = $this->db->executeS(
             'SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.COLUMNS'
-            . ' WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) IN (' . $in . ')',
+            . ' WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . implode(',', $names) . ')',
             true,
             false
         );
