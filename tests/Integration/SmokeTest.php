@@ -134,7 +134,7 @@ final class SmokeTest extends IntegrationTestCase
     private static function write(array &$failures, string $name, array $args): array
     {
         try {
-            $data = self::client()->post('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
+            $data = self::call($name, $args);
         } catch (\RuntimeException $e) {
             $failures[] = sprintf('%s: %s', $name, $e->getMessage());
 

@@ -31,6 +31,9 @@ abstract class IntegrationTestCase extends TestCase
     private static ?McpClient $client = null;
     private static ?ShopDatabase $database = null;
 
+    /** @var array<string, bool>|null the tools that take a confirmation_token: their dry_run default, by name */
+    private static ?array $confirmedTools = null;
+
     protected static function env(string $name): string
     {
         $value = getenv($name);
@@ -71,16 +74,36 @@ abstract class IntegrationTestCase extends TestCase
      */
     protected static function rpc(string $method, array $params): array
     {
-        try {
-            $data = self::client()->post($method, $params);
-        } catch (\RuntimeException $e) {
-            self::fail(sprintf('%s %s: %s', $method, substr(self::json($params), 0, 120), $e->getMessage()));
-        }
-        if (isset($data['error'])) {
-            self::fail(sprintf('%s %s: JSON-RPC error %s', $method, substr(self::json($params), 0, 120), self::json($data['error'])));
+        return self::resultOf($method, $params, static fn (): array => self::client()->post($method, $params));
+    }
+
+    /**
+     * Calls a tool as an AI client does and returns the decoded JSON-RPC answer. "Confirm risky writes
+     * with their simulation" is on after a fresh install: a write that takes a confirmation_token goes
+     * through its dry run first, whose token confirms it. A refusal of that dry run is the answer.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array<string, mixed>
+     *
+     * @throws \RuntimeException when the shop does not answer JSON, or a dry run returns no token
+     */
+    protected static function call(string $name, array $args): array
+    {
+        $dryRunByDefault = self::confirmedTools()[$name] ?? null;
+        if (null !== $dryRunByDefault && !($args['dry_run'] ?? $dryRunByDefault)) {
+            $preview = self::client()->post('tools/call', ['name' => $name, 'arguments' => ['dry_run' => true] + $args]);
+            if (isset($preview['error']) || !empty($preview['result']['isError'])) {
+                return $preview;
+            }
+            $token = $preview['result']['structuredContent']['confirmation_token'] ?? null;
+            if (!is_string($token) || '' === $token) {
+                throw new \RuntimeException(sprintf('%s: the dry run returned no confirmation_token', $name));
+            }
+            $args = ['dry_run' => false, 'confirmation_token' => $token] + $args;
         }
 
-        return (array) ($data['result'] ?? []);
+        return self::client()->post('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
     }
 
     /**
@@ -92,7 +115,7 @@ abstract class IntegrationTestCase extends TestCase
      */
     protected static function tool(string $name, array $args): array
     {
-        $result = self::rpc('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
+        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args));
         if (!empty($result['isError'])) {
             self::fail(sprintf('%s %s: error: %s', $name, self::json($args), substr(McpClient::text($result), 0, 400)));
         }
@@ -108,7 +131,7 @@ abstract class IntegrationTestCase extends TestCase
      */
     protected static function toolRefusal(string $name, array $args): string
     {
-        $result = self::rpc('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
+        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args));
         $text = McpClient::text($result);
         if (empty($result['isError'])) {
             self::fail(sprintf('%s %s: no error: %s', $name, self::json($args), substr($text, 0, 400)));
@@ -126,6 +149,52 @@ abstract class IntegrationTestCase extends TestCase
     protected static function toolNames(): array
     {
         return array_map(static fn (array $tool): string => (string) $tool['name'], (array) self::rpc('tools/list', [])['tools']);
+    }
+
+    /**
+     * @return array<string, bool>
+     *
+     * @throws \RuntimeException when the shop does not list its tools
+     */
+    private static function confirmedTools(): array
+    {
+        if (null === self::$confirmedTools) {
+            $tools = self::client()->post('tools/list', [])['result']['tools'] ?? null;
+            if (!is_array($tools)) {
+                throw new \RuntimeException('tools/list: no list of tools');
+            }
+            self::$confirmedTools = [];
+            foreach ($tools as $tool) {
+                $properties = $tool['inputSchema']['properties'] ?? [];
+                if (isset($properties['confirmation_token'])) {
+                    self::$confirmedTools[(string) $tool['name']] = (bool) ($properties['dry_run']['default'] ?? false);
+                }
+            }
+        }
+
+        return self::$confirmedTools;
+    }
+
+    /**
+     * The result of a call; fails on a JSON-RPC error or when the shop does not answer JSON.
+     *
+     * @param array<string, mixed> $params
+     * @param \Closure(): array<string, mixed> $post
+     *
+     * @return array<string, mixed>
+     */
+    private static function resultOf(string $what, array $params, \Closure $post): array
+    {
+        try {
+            $data = $post();
+        } catch (\RuntimeException $e) {
+            self::fail(sprintf('%s %s: %s', $what, substr(self::json($params), 0, 120), $e->getMessage()));
+        }
+        if (isset($data['error'])) {
+            self::fail(sprintf('%s %s: JSON-RPC error %s', $what, substr(self::json($params), 0, 120), self::json($data['error'])));
+        }
+
+        return (array) ($data['result'] ?? []);
     }
 
     /**
