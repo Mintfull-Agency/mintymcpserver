@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "216 MCP tools, plus 3 compact mode tools",
+    "219 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -463,6 +463,7 @@ codex mcp login my-shop</code></pre>
   <li><strong>Merchandise returns</strong>: status changes (the customer may have been e-mailed) and product lines removed from a return.</li>
   <li><strong>Order and return statuses</strong> (tools in the same rights group as orders).</li>
   <li><strong>Customer service</strong>: replies (a sent e-mail cannot be taken back), private notes and thread statuses. <code>customer_thread_update</code> returns the previous status, to set it back by hand.</li>
+  <li><strong>Product reviews</strong> (<code>product_comment_moderate</code>): the productcomments module writes through Doctrine or SQL, which the history does not see, and a deleted review cannot come back. The answer gives the state before the change.</li>
   <li><strong>Cache clearing</strong> (<code>cache_clear</code>).</li>
   <li><strong>Sent e-mails</strong> and any tool declared <code>undoable: false</code> by an extension module.</li>
   <li><strong>Settings that look like secrets</strong> (API keys, tokens, passwords), passwords and update dates, and the module's internal settings (except the translation guidelines).</li>
@@ -569,7 +570,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <ul>
   <li><strong>Shop settings</strong>: the maximum set by a super administrator in Settings, for everybody.</li>
   <li><strong>Connection rights</strong>: those the employee chose on the OAuth login page or when creating the key. An employee can only create a connection for themselves, with rights they have and that the administrator allows.</li>
-  <li><strong>PrestaShop profile</strong>: each right maps to a back-office tab and a permission (view, add, edit, delete) in Advanced Parameters &gt; Team &gt; Permissions.</li>
+  <li><strong>PrestaShop profile</strong>: each right maps to a back-office tab and a permission (view, add, edit, delete) in Advanced Parameters &gt; Team &gt; Permissions. The product review rights, whose module has no tab, map to the view and configure permissions of the productcomments module on the same page.</li>
 </ul>
 <p>Tools a connection cannot use are not even listed to it. The <code>shop_get_context</code> tool returns the effective rights and, for each refused right, the layer that blocks it.</p>
 
@@ -604,8 +605,8 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <p>A right is also an OAuth scope. Presets column: L = Look only, M = Manage the catalog, content and promotions, E = Everything I am allowed to do.</p>
 <!-- rights-reference:start -->
 <div class="table-wrap"><table class="rights">
-<caption>The 82 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
-<thead><tr><th scope="col">Right</th><th scope="col">Back-office label</th><th scope="col">Group</th><th scope="col">Required PrestaShop tab</th><th scope="col">Permission</th><th scope="col">Sensitive</th><th scope="col">Presets</th></tr></thead><tbody>
+<caption>The 84 built-in rights, in the order of the code (classes/Security/Capability.php)</caption>
+<thead><tr><th scope="col">Right</th><th scope="col">Back-office label</th><th scope="col">Group</th><th scope="col">Required PrestaShop tab or module</th><th scope="col">Permission</th><th scope="col">Sensitive</th><th scope="col">Presets</th></tr></thead><tbody>
 <tr id="right-products-read"><th scope="row"><code>products.read</code></th><td>Read products and catalog</td><td>Products</td><td><code>AdminProducts</code></td><td>read</td><td>no</td><td>L M E</td></tr>
 <tr id="right-products-create"><th scope="row"><code>products.create</code></th><td>Create products</td><td>Products</td><td><code>AdminProducts</code></td><td>create</td><td>no</td><td>M E</td></tr>
 <tr id="right-products-update"><th scope="row"><code>products.update</code></th><td>Update products</td><td>Products</td><td><code>AdminProducts</code></td><td>update</td><td>no</td><td>M E</td></tr>
@@ -688,6 +689,8 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr id="right-merchandise_returns-delete"><th scope="row"><code>merchandise_returns.delete</code></th><td>Remove products from merchandise returns</td><td>Orders</td><td><code>AdminReturn</code></td><td>delete</td><td>yes</td><td>E</td></tr>
 <tr id="right-carriers-update"><th scope="row"><code>carriers.update</code></th><td>Update carriers and shipping costs</td><td>Orders</td><td><code>AdminCarriers</code></td><td>update</td><td>no</td><td>E</td></tr>
 <tr id="right-shipping-update"><th scope="row"><code>shipping.update</code></th><td>Update shipping preferences (free shipping, handling, default carrier)</td><td>Orders</td><td><code>AdminShipping</code></td><td>update</td><td>no</td><td>E</td></tr>
+<tr id="right-product_comments-read"><th scope="row"><code>product_comments.read</code></th><td>Read product reviews (reviewer names need personal data)</td><td>Products</td><td>module <code>productcomments</code></td><td>view</td><td>no</td><td>E</td></tr>
+<tr id="right-product_comments-moderate"><th scope="row"><code>product_comments.moderate</code></th><td>Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)</td><td>Products</td><td>module <code>productcomments</code></td><td>configure</td><td>yes</td><td>E</td></tr>
 </tbody></table></div>
 <!-- rights-reference:end -->
 <p>An extension module can add its own rights, in the form <code>&lt;module&gt;.&lt;right&gt;</code> (see <a href="#extension">Extension contract</a>).</p>
@@ -787,7 +790,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row">The e-mail code does not arrive</th><td>Test with "Send me a test code"; check Advanced Parameters &gt; E-mail (SMTP) and the PrestaShop logs.</td></tr>
 <tr><th scope="row">An access key returns 401 although it is valid</th><td>The <code>Authorization</code> header is filtered by Apache and PHP-FPM: add the <code>SetEnvIf</code> line above.</td></tr>
 <tr><th scope="row">The IP restriction refuses the allowed computer</th><td>The proxy or ingress is not declared in "Trusted reverse proxies".</td></tr>
-<tr><th scope="row">An expected tool does not appear</th><td>Call <code>shop_get_context</code>: it says which layer blocks the right. A PrettyBlocks tool only exists if PrettyBlocks is active; the order line tools only exist on PrestaShop 9.0 and 9.1.</td></tr>
+<tr><th scope="row">An expected tool does not appear</th><td>Call <code>shop_get_context</code>: it says which layer blocks the right. A PrettyBlocks tool only exists if PrettyBlocks is active, a product review tool if productcomments is active; the order line tools only exist on PrestaShop 9.0 and 9.1.</td></tr>
 <tr><th scope="row">The tools of an extension module are missing</th><td>Search for the module name in Advanced Parameters &gt; Logs: an exception in its hooks is logged and the module is skipped. Also check that its rights are ticked in Settings.</td></tr>
 <tr><th scope="row">After switching compact mode, the AI assistant sees the old list</th><td>Refresh the list of tools in the client's settings.</td></tr>
 </tbody></table></div>
@@ -812,7 +815,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>History/</code></th><td>History and undo: capture of writes, storage, rules (<code>UndoPolicy</code>, <code>DeletionPolicy</code>, <code>ObjectRights</code>), undo (<code>ChangeReverter</code>).</td></tr>
 <tr><th scope="row"><code>Extension/</code></th><td>Calls the extension hooks module by module (<code>ExtensionLoader</code>).</td></tr>
 <tr><th scope="row"><code>Service/</code>, <code>Repository/</code></th><td>Business logic and SQL reads of the base domains (products, customers, orders, cart rules, statistics, tokens, log).</td></tr>
-<tr><th scope="row"><code>Catalog/</code>, <code>CatalogStructure/</code>, <code>Cms/</code>, <code>PrettyBlocks/</code>, <code>Order/</code>, <code>Stock/</code>, <code>Sales/</code>, <code>Seo/</code>, <code>ShopAdmin/</code>, <code>Translation/</code></th><td>Services and writes of the matching domains (bulk catalog and photos, attributes, brands, taxes, CMS, PrettyBlocks blocks, order editing and refunds, stock, sales, SEO, modules, menu, theme, cache, translation guidelines).</td></tr>
+<tr><th scope="row"><code>Catalog/</code>, <code>CatalogStructure/</code>, <code>Cms/</code>, <code>PrettyBlocks/</code>, <code>ProductComment/</code>, <code>Order/</code>, <code>Stock/</code>, <code>Sales/</code>, <code>Seo/</code>, <code>ShopAdmin/</code>, <code>Translation/</code></th><td>Services and writes of the matching domains (bulk catalog and photos, attributes, brands, taxes, CMS, PrettyBlocks blocks, product reviews, order editing and refunds, stock, sales, SEO, modules, menu, theme, cache, translation guidelines).</td></tr>
 <tr><th scope="row"><code>Controller/</code></th><td>Back-office controllers (Symfony) and common base of the OAuth front controllers.</td></tr>
 <tr><th scope="row"><code>Admin/</code>, <code>Config/</code>, <code>Dto/</code>, <code>Entity/</code>, <code>Exception/</code>, <code>Log/</code>, <code>Support/</code></th><td>Back-office presentation, settings, transfer objects, the module's ObjectModels (tokens, log, OAuth clients and codes), exceptions returned to the MCP client, logger, utilities (validated arguments, personal data masking, public address guard, languages).</td></tr>
 </tbody></table></div>
@@ -917,7 +920,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 60 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>219 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only if the productcomments module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 99 tools read, 120 write; 61 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -1075,6 +1078,17 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-stock_list_low"><th scope="row"><code>stock_list_low</code></th><td>Products and combinations below a threshold, or below their own alert threshold, from the lowest to the highest.</td><td><code>stock.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-stock_list_movements"><th scope="row"><code>stock_list_movements</code></th><td>Stock movements (who, when, how many, why), filterable by product, combination, type, employee or period.</td><td><code>stock.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-stock_set_quantity"><th scope="row"><code>stock_set_quantity</code></th><td>Sets or adjusts the available quantity of a product or combination, recorded as a stock movement in the name of the employee.</td><td><code>stock.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+</tbody></table></div>
+</section>
+<section id="tools-reviews" aria-labelledby="tools-reviews-title">
+<h3 id="tools-reviews-title">Product reviews (3)</h3>
+<p>The reviews of the native productcomments module (Product Comments). Offered only if that module is active on the shop; their names stay reserved without it. The module has no back-office page of its own: <code>product_comments.read</code> needs the view permission of the productcomments module in the employee profile, <code>product_comments.moderate</code> its configure permission (Advanced Parameters &gt; Team &gt; Permissions, Modules) and, as the configuration page sits behind the Modules page, <code>modules.read</code> too (view on the AdminModulesSf tab). Names are reduced to their initials without <code>personal_data.read</code>. Only the reviews of products associated with the shop are seen. Moderation is not recorded in the history: the module writes through Doctrine or SQL, and a deleted review cannot come back.</p>
+<div class="table-wrap"><table class="tools">
+<caption>Tools of the "Product reviews" domain</caption>
+<thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
+<tr id="tool-product_comments_list"><th scope="row"><code>product_comments_list</code></th><td>Product reviews of the shop, newest first (by id), with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names reduced to initials without <code>personal_data.read</code>.</td><td><code>product_comments.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-product_comment_get"><th scope="row"><code>product_comment_get</code></th><td>One review in full: product, grade per criterion, text, the customers who reported it and the usefulness votes.</td><td><code>product_comments.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-product_comment_moderate"><th scope="row"><code>product_comment_moderate</code></th><td>Approves a review, deletes it (with its grades, reports and votes) or clears its abuse reports, as the buttons of the productcomments configuration page. Preview first; cannot be undone.</td><td><code>product_comments.moderate</code>, <code>product_comments.read</code>, <code>modules.read</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-customers" aria-labelledby="tools-customers-title">
@@ -1434,14 +1448,15 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "2.0.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 216,
+  "total_regular": 219,
   "always": 195,
   "prettyblocks": 18,
+  "productcomments": 3,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
-  "read_only": 97,
-  "write": 119,
-  "dry_run": 60,
+  "read_only": 99,
+  "write": 120,
+  "dry_run": 61,
   "recorded_in_history": 89
  },
  "fields": {
@@ -1450,7 +1465,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   "destructive": "true: the tool deletes or overwrites data (MCP destructiveHint).",
   "dry_run": "true: the tool takes a dry_run argument; run it with dry_run true first.",
   "recorded_in_history": "true: its writes are recorded and can be undone with change_revert; null: decided by the tool it runs.",
-  "availability": "always, prettyblocks (PrettyBlocks module active), prestashop_9.0_9.1, compact_mode."
+  "availability": "always, prettyblocks (PrettyBlocks module active), productcomments (productcomments module active), prestashop_9.0_9.1, compact_mode."
  },
  "tools": [
   {
@@ -2879,6 +2894,56 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
+  },
+  {
+   "name": "product_comments_list",
+   "title": "List product reviews",
+   "description": "Product reviews of the shop, newest first (by id), with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names reduced to initials without personal_data.read.",
+   "group": "reviews",
+   "group_label": "Product reviews",
+   "rights": [
+    "product_comments.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "productcomments"
+  },
+  {
+   "name": "product_comment_get",
+   "title": "Read a product review",
+   "description": "One review in full: product, grade per criterion, text, the customers who reported it and the usefulness votes.",
+   "group": "reviews",
+   "group_label": "Product reviews",
+   "rights": [
+    "product_comments.read"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
+   "availability": "productcomments"
+  },
+  {
+   "name": "product_comment_moderate",
+   "title": "Moderate a product review",
+   "description": "Approves a review, deletes it (with its grades, reports and votes) or clears its abuse reports, as the buttons of the productcomments configuration page. Preview first; cannot be undone.",
+   "group": "reviews",
+   "group_label": "Product reviews",
+   "rights": [
+    "product_comments.moderate",
+    "product_comments.read",
+    "modules.read"
+   ],
+   "read_only": false,
+   "destructive": true,
+   "idempotent": true,
+   "dry_run": true,
+   "recorded_in_history": false,
+   "availability": "productcomments"
   },
   {
    "name": "customers_search",

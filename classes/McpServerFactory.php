@@ -227,6 +227,12 @@ final class McpServerFactory
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\PriceRuleTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\SpecificPriceTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CustomerGroupTools::create($db, $logger));
+        // Product reviews only exist where the productcomments module runs on this shop.
+        \Mintfull\MintyMcpServer\Tool\ProductCommentTools::register(
+            $registry,
+            \Mintfull\MintyMcpServer\Tool\ProductCommentTools::create($db, $logger),
+            \Mintfull\MintyMcpServer\ProductComment\ProductCommentsModule::isAvailable()
+        );
 
         // [providers:stock-and-sales] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\StockTools::create($db, $logger));
