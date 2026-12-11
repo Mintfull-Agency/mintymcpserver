@@ -215,7 +215,7 @@ composer build-vendor  # before committing: rebuild the production-only vendor/
 composer build         # distributable zip of HEAD
 ```
 
-PHPStan needs a PrestaShop installation. Running it against the lowest supported versions catches use of newer core APIs (the CI runs 8.1.0, 8.2.9 and 9.0.0):
+PHPStan needs a PrestaShop installation. Running it against the lowest supported versions catches use of newer core APIs (the CI runs 8.1.0 and 8.2.9 on PHP 8.1, and 9.0.0, 9.1.0 and 9.2.0 on PHP 8.1 and 8.4):
 
 ```bash
 docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
@@ -229,7 +229,7 @@ docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/v
 The module runs on both from one code base. What differs is kept in a few places:
 
 - `classes/Controller/Admin/AbstractAdminController.php` and `Compat/`: the back-office controllers extend `PrestaShopAdminController` (9) or `FrameworkBundleAdminController` (8). Access checks are declared twice on every action: `#[AdminSecurity]` / `#[DemoRestricted]` attributes (read by PrestaShop 9) and `@LegacyAdminSecurity` / `@LegacyDemoRestricted` annotations (read by PrestaShop 8, no-op on 9). Use `$this->trans($id, $parameters, $domain)`, `adminShopContext()`, `contextEmployeeId()` and `arrayInput()` rather than the PrestaShop 9 context services or `ParameterBag::all($key)` (Symfony 4.4 on PrestaShop 8).
-- `classes/Support/CoreFeatures.php`: checks for core features that depend on the version (feature value positions).
+- `classes/Support/CoreFeatures.php`: checks for core features that depend on the version (feature value positions from 9.0; merchandise return status e-mail and cancellable return lines from 9.2).
 - Core services built by hand (`Catalog/Images/ThumbnailGenerator.php`, `Order/CoreOrderCommands.php`) follow the constructors of both versions; `Order/PsrLoggerBridge.php` fits `psr/log` 1 (8) and 3 (9).
 
 The `vendor/` autoloader is an optimized classmap: after adding, renaming or removing a class, run `composer build-vendor` again.

@@ -16,8 +16,11 @@ concurrency:
 # (tests/stubs.php covers the few core classes it touches).
 # phpstan needs the core: it runs in a PrestaShop Flashlight image and points
 # prestashop/php-dev-tools at it through _PS_ROOT_DIR_.
-# PrestaShop 8.1.0 + PHP 8.1 is the floor the module declares; 9.0.0 is the floor of the
-# PrestaShop 9 code paths. Each PrestaShop 8 run uses phpstan-ps8.neon.
+# PrestaShop 8.1.0 + PHP 8.1 is the floor the module declares. On PrestaShop 9, each minor
+# is analysed at its first release (9.0.0, 9.1.0, 9.2.0: code paths differ between them).
+# That catches core APIs added in a later patch, not the ones changed or removed in one.
+# Each minor runs on PHP 8.1 and on PHP 8.4 (the highest PHP every PrestaShop 9 minor supports),
+# and phpstan.neon analyses for PHP 8.1 to 8.4. Each PrestaShop 8 run uses phpstan-ps8.neon (PHP 8.1).
 # The "phpstan" job sums up the matrix in one check, the one the branch ruleset requires:
 # adding or removing a PrestaShop version does not touch the ruleset.
 
@@ -63,6 +66,16 @@ jobs:
       matrix:
         include:
           - image: 9.0.0-8.1-nginx
+            config: phpstan.neon
+          - image: 9.0.0-8.4-nginx
+            config: phpstan.neon
+          - image: 9.1.0-8.1-nginx
+            config: phpstan.neon
+          - image: 9.1.0-8.4-nginx
+            config: phpstan.neon
+          - image: 9.2.0-8.1-nginx
+            config: phpstan.neon
+          - image: 9.2.0-8.4-nginx
             config: phpstan.neon
           - image: 8.2.9-8.1-nginx
             config: phpstan-ps8.neon
