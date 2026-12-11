@@ -1,0 +1,63 @@
+name: PrestaShop 1.7.8 release asset
+
+# Builds the PrestaShop 1.7.8 / PHP 7.4 zip of a published release, smoke tests it, and attaches it
+# to the release as mintymcpserver-ps178-<version>.zip. Best effort (see build/prestashop-1.7.8/README.md):
+# when it fails, the release has no 1.7.8 zip and the main zip is not affected.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach (e.g. v1.5.0)
+        required: true
+
+# Read-only by default: the build job runs third-party code (Rector, PHPStan and their Packagist
+# dependencies, setup-php, Docker images). Only the attach job, which runs nothing but gh, can write.
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+      - name: Install Rector
+        run: |
+          mkdir -p "$RUNNER_TEMP/rector"
+          composer -d "$RUNNER_TEMP/rector" require --no-interaction --no-progress rector/rector:2.9.2 phpstan/phpstan:2.3.7
+      - name: Build
+        run: RECTOR="$RUNNER_TEMP/rector/vendor/bin/rector" build/prestashop-1.7.8/build.sh "$RUNNER_TEMP/mintymcpserver"
+      - name: Install and smoke test on PrestaShop 1.7.8.11
+        run: build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/mintymcpserver"
+      - name: Zip
+        run: cd "$RUNNER_TEMP" && zip -qr "mintymcpserver-ps178-${TAG#v}.zip" mintymcpserver
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mintymcpserver-ps178-release
+          path: ${{ runner.temp }}/mintymcpserver-ps178-*.zip
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: mintymcpserver-ps178-release
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "mintymcpserver-ps178-${TAG#v}.zip" --clobber --repo "$GITHUB_REPOSITORY"

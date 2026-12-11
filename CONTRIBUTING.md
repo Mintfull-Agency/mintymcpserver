@@ -39,7 +39,7 @@ python3 bin/check-release.py
 
 1. Pull request `(Chore) Release x.y.z`: `$this->version` in `mintymcpserver.php`, then `python3 bin/build-tool-catalog.py` (catalog version) and the other places `python3 bin/check-release.py` lists (JSON-LD, key facts and zip name of `docs/index.html`, bug report template). README Upgrade section if the upgrade does something visible.
 2. Minor for new tools, rights or hooks; patch for fixes only; major when a tool, a right or the extension contract changes in a way that breaks a client or an extension module.
-3. After merge: `bin/build-zip.sh` on the merged `main`, tag `vx.y.z`, and a GitHub Release `Minty MCP Server x.y.z` with the zip, the supported versions, what the upgrade does, the changes and the thanks.
+3. After merge: `bin/build-zip.sh` on the merged `main`, tag `vx.y.z`, and a GitHub Release `Minty MCP Server x.y.z` with the zip, the supported versions, what the upgrade does, the changes and the thanks. Publishing the release starts `.github/workflows/release-ps178.yml`, which attaches the PrestaShop 1.7.8 zip (`mintymcpserver-ps178-x.y.z.zip`) when its build passes; a failure there does not hold the release back (see `build/prestashop-1.7.8/README.md`).
 
 ## License
 
