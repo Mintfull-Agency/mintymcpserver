@@ -6,6 +6,9 @@ includes:
   - phpstan.neon
 
 parameters:
+  # PrestaShop 8 runs on PHP 8.1 at most (phpstan.neon analyses for 8.1 to 8.4).
+  phpVersion: 80100
+
   ignoreErrors:
     # PrestaShop 9 access attributes; PrestaShop 8 reads the @AdminSecurity / @DemoRestricted annotations next to them.
     - '#^Attribute class PrestaShopBundle\\Security\\Attribute\\(AdminSecurity|DemoRestricted) does not exist\.$#'
