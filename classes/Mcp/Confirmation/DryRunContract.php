@@ -27,16 +27,16 @@ final class DryRunContract
     }
 
     /**
-     * Whether a call without dry_run is a dry run: the JSON Schema "default" of the argument, which
-     * every built-in tool declares (Tool\Schema::boolean()). A tool that declares none (an extension
-     * tool) is taken as a dry run: the server then passes dry_run=true to the tool itself, so that it
-     * never writes without the confirmation.
+     * What a call without dry_run does: the JSON Schema boolean "default" of the argument, which every
+     * built-in tool declares (Tool\Schema::boolean()). null when the tool declares none (an extension
+     * tool written before 2.1.0): only its handler knows, so the server never guesses it (McpServer).
      */
-    public static function defaultsToDryRun(ToolDefinition $tool): bool
+    public static function declaredDefault(ToolDefinition $tool): ?bool
     {
         $schema = $tool->properties[self::ARGUMENT] ?? null;
+        $default = is_array($schema) ? ($schema['default'] ?? null) : null;
 
-        return !is_array($schema) || !is_bool($schema['default'] ?? null) || $schema['default'];
+        return is_bool($default) ? $default : null;
     }
 
     /**

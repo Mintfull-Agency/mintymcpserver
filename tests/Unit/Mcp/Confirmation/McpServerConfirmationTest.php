@@ -168,6 +168,62 @@ final class McpServerConfirmationTest extends TestCase
         self::assertSame([], $this->calls);
     }
 
+    public function testToolWithoutDefault_SettingOff_KeepsItsOwnDefault(): void
+    {
+        $result = $this->call($this->server(required: false), 'thing_purge', ['id' => 3]);
+
+        // As in 2.0.0: the arguments reach the handler as given, and its own default (write) applies.
+        self::assertSame(['purged' => 3], $result['structuredContent']);
+        self::assertSame(['id' => 3], $this->calls[0]);
+        self::assertSame([], $this->repository->rows);
+    }
+
+    public function testToolWithoutDefault_SettingOn_NeedsAnExplicitDryRun(): void
+    {
+        $server = $this->server();
+
+        $refused = $this->call($server, 'thing_purge', ['id' => 3]);
+        $dryRun = $this->call($server, 'thing_purge', ['id' => 3, 'dry_run' => true]);
+        $done = $this->call($server, 'thing_purge', ['id' => 3, 'dry_run' => false, 'confirmation_token' => $dryRun['structuredContent']['confirmation_token']]);
+
+        self::assertSame('invalid_argument', $refused['structuredContent']['error']['code']);
+        self::assertStringContainsString('pass dry_run explicitly', $refused['structuredContent']['error']['message']);
+        self::assertSame(['would_purge' => 3], array_diff_key($dryRun['structuredContent'], ['confirmation_token' => true, 'confirmation_expires_at' => true]));
+        self::assertSame(['purged' => 3], $done['structuredContent']);
+        self::assertCount(2, $this->calls);
+    }
+
+    public function testToolWithoutDefault_CalledWithoutDryRun_WarnsOncePerRequest(): void
+    {
+        foreach ([true, false] as $required) {
+            $logger = $this->createMock(ModuleLogger::class);
+            $logger->expects(self::once())->method('warning')
+                ->with(self::stringContains('"thing_purge"'), self::arrayHasKey('tool'));
+            $server = $this->server(required: $required, logger: $logger);
+
+            $this->call($server, 'thing_purge', ['id' => 3]);
+            $this->call($server, 'thing_purge', ['id' => 4]);
+            // Called with dry_run: nothing to report.
+            $this->call($server, 'thing_purge', ['id' => 3, 'dry_run' => true]);
+        }
+    }
+
+    public function testToolWithDefault_CalledWithoutDryRun_DoesNotWarn(): void
+    {
+        $logger = $this->createMock(ModuleLogger::class);
+        $logger->expects(self::never())->method('warning');
+
+        $this->call($this->server(logger: $logger), 'thing_delete', ['id' => 3]);
+    }
+
+    public function testConfirmationTokenOnAToolWithoutDryRun_IsRefusedAndNotAudited(): void
+    {
+        $result = $this->call($this->server(), 'thing_read', ['id' => 3, 'confirmation_token' => 'secret-token-value']);
+
+        self::assertSame('invalid_argument', $result['structuredContent']['error']['code']);
+        self::assertStringNotContainsString('secret-token-value', (string) $this->audited[0]->arguments);
+    }
+
     public function testToolsList_AdvertisesTheConfirmationArgument(): void
     {
         $response = $this->server()->handleMessage(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $this->context());
@@ -193,7 +249,7 @@ final class McpServerConfirmationTest extends TestCase
         return $response['result'];
     }
 
-    private function server(bool $required = true): McpServer
+    private function server(bool $required = true, ?ModuleLogger $logger = null): McpServer
     {
         $registry = new ToolRegistry();
         $handler = function (Args $args): array {
@@ -227,6 +283,22 @@ final class McpServerConfirmationTest extends TestCase
             readOnly: false
         ));
         $registry->add(new ToolDefinition('thing_read', 'Read', 'Reads a thing.', ['id' => ['type' => 'integer']], [], Capability::PRODUCTS_READ, static fn (): array => []));
+        // An extension tool written before 2.1.0: no default declared, its handler simulates unless told otherwise... or not.
+        $registry->add(new ToolDefinition(
+            'thing_purge',
+            'Purge',
+            'Purges things.',
+            ['id' => ['type' => 'integer'], 'dry_run' => ['type' => 'boolean', 'description' => 'true to simulate (default false).']],
+            ['id'],
+            Capability::PRODUCTS_DELETE,
+            function (Args $args): array {
+                $this->calls[] = $args->all();
+
+                return $args->bool('dry_run', false) ? ['would_purge' => $args->requireInt('id')] : ['purged' => $args->requireInt('id')];
+            },
+            readOnly: false,
+            destructive: true
+        ));
 
         $auditLog = $this->createMock(AuditLogRepository::class);
         $auditLog->method('add')->willReturnCallback(function (AuditEntry $entry): int {
@@ -243,7 +315,7 @@ final class McpServerConfirmationTest extends TestCase
             $rateLimiter,
             '1.0.0',
             'Test shop',
-            $this->createStub(ModuleLogger::class),
+            $logger ?? $this->createStub(ModuleLogger::class),
             false,
             null,
             new WriteConfirmation($this->repository),

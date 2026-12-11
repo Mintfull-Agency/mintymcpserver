@@ -159,6 +159,10 @@ When the setting below is on, every tool that offers `dry_run` (60 built-in tool
 
 Otherwise the call is refused with the error code `confirmation_required` and the reason in `error.fields.confirmation_token` (`missing`, `unknown`, `expired`, `used`, `other_tool`, `other_arguments`, `other_connection`): run the dry run again. In compact mode, `shop_run_write_tool` goes through the same check. Only the SHA-256 hash of each token is stored, with the hash of its arguments; the token is left out of the audit log. **Settings > Advanced options > Confirm risky writes with their simulation** (per shop) turns the requirement on or off: on for a new installation, off for a shop that upgraded from an older version until an administrator ticks it. When it is off, the token is still returned, but not asked for.
 
+The token proves that a simulation ran with the same arguments, not that a person approved the change: an AI agent can chain both calls on its own. The approval prompt of the AI client (and the instruction to confirm with the user) remains the human check.
+
+An extension tool whose `dry_run` declares no JSON Schema boolean `default` is left to its own handler while the setting is off (arguments passed as given, as in 2.0.0); when the setting is on, a call to it that leaves `dry_run` out is refused (`invalid_argument`): pass `dry_run` explicitly.
+
 ## Change history and undo
 
 Each call of a writing tool is recorded with the values it replaced:

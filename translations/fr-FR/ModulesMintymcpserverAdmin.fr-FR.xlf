@@ -86,9 +86,9 @@
         <source>A test e-mail was sent less than a minute ago. Wait a minute, then try again.</source>
         <target state="final">Un e-mail de test est parti il y a moins d'une minute. Attendez une minute, puis réessayez.</target>
       </trans-unit>
-      <trans-unit id="c95efa1a4227dfb83b58ee3458e30d7a" approved="yes">
-        <source>A tool that offers a simulation (dry_run) only writes with the code its simulation returned, for the same changes, within 10 minutes and once. Untick only if an AI client cannot follow this two-step process.</source>
-        <target state="final">Un outil qui propose une simulation (dry_run) n'écrit qu'avec le code renvoyé par sa simulation, pour les mêmes changements, dans les 10 minutes et une seule fois. Ne décochez que si un client IA ne sait pas suivre ces deux étapes.</target>
+      <trans-unit id="575ee2d31f818b9ccdd11ea846625aff" approved="yes">
+        <source>A tool that offers a simulation (dry_run) only writes with the code its simulation returned, for the same changes, within 10 minutes and once. The code proves that the simulation ran with the same changes, not that a person approved them: the AI assistant can chain both calls, and the approval prompt of the AI client remains the human check.</source>
+        <target state="final">Un outil qui propose une simulation (dry_run) n'écrit qu'avec le code renvoyé par sa simulation, pour les mêmes changements, dans les 10 minutes et une seule fois. Ce code prouve que la simulation a eu lieu avec les mêmes changements, pas qu'une personne les a approuvés : l'assistant IA peut enchaîner les deux appels, et la demande d'approbation du client IA reste le contrôle humain.</target>
       </trans-unit>
       <trans-unit id="fb69f7eaecbed169c405231ef3405be4" approved="yes">
         <source>A value, or the whole change, is too large to be kept</source>

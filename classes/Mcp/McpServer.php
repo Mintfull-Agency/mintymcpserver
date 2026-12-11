@@ -30,6 +30,9 @@ final class McpServer
 
     private readonly CompactToolList $compact;
 
+    /** @var array<string, true> tools already reported in this request for a dry_run left out without a default */
+    private array $reportedDryRunDefaults = [];
+
     public function __construct(
         private readonly ToolRegistry $registry,
         private readonly AuditLogRepository $auditLog,
@@ -245,8 +248,7 @@ final class McpServer
             $message = $tool->readOnly
                 ? sprintf('"%s" only reads: run it with %s.', $tool->name, $expected)
                 : sprintf('"%s" changes the shop: run it with %s, after confirming the change with the user.', $tool->name, $expected);
-            // A confirmation token is a one-time secret: never in the audit log.
-            $this->audit($context, $tool->name, $tool->logArguments, array_diff_key($inner, [WriteConfirmation::ARGUMENT => true]), AuditEntry::STATUS_INVALID, $message, $startedAt);
+            $this->audit($context, $tool->name, $tool->logArguments, $inner, AuditEntry::STATUS_INVALID, $message, $startedAt);
 
             return self::toolError($message, 'wrong_runner', sprintf('Call %s with the same name and arguments. Nothing was changed.', $expected));
         }
@@ -265,7 +267,7 @@ final class McpServer
      */
     private function runTool(ToolDefinition $tool, array $arguments, AuthContext $context, int|float $startedAt, bool $checkRateLimit = true, ?string $runner = null): array
     {
-        // The confirmation token is a one-time secret: taken out of the arguments before anything logs them.
+        // The confirmation token is checked here, never passed to the tool (audit() leaves it out of the log too).
         $confirms = null !== $this->confirmations && DryRunContract::applies($tool);
         $confirmationToken = null;
         if ($confirms && array_key_exists(WriteConfirmation::ARGUMENT, $arguments)) {
@@ -303,7 +305,8 @@ final class McpServer
             return self::toolError($message, 'permission_denied', $reason?->hint($required));
         }
 
-        $dryRun = false;
+        // true or false once the server knows it; null: the tool decides alone (no default declared, check off).
+        $dryRun = null;
         if ($confirms) {
             if (null !== $confirmationToken && !is_string($confirmationToken)) {
                 $message = sprintf('Argument "%s" must be a string.', WriteConfirmation::ARGUMENT);
@@ -311,17 +314,29 @@ final class McpServer
 
                 return self::toolError($message, 'invalid_argument', 'Pass the confirmation_token exactly as the dry run returned it. Nothing was changed.');
             }
-            try {
-                $dryRun = (bool) (new Args($arguments))->bool(DryRunContract::ARGUMENT, DryRunContract::defaultsToDryRun($tool));
-            } catch (ToolException $e) {
-                $this->audit($context, $tool->name, $tool->logArguments, $arguments, $e->auditStatus(), $e->getMessage(), $startedAt);
+            $declared = DryRunContract::declaredDefault($tool);
+            if (null === $declared && !(new Args($arguments))->has(DryRunContract::ARGUMENT)) {
+                // Only the handler knows what this tool does without dry_run: never guess it.
+                $this->reportMissingDryRunDefault($tool, $context);
+                if ($this->confirmationRequired) {
+                    $message = sprintf('"%s" declares no default for dry_run: pass dry_run explicitly, true to simulate, false with the confirmation_token of the simulation to apply.', $tool->name);
+                    $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_INVALID, $message, $startedAt);
 
-                return self::toolError($e->getMessage(), $e->errorCode(), 'Pass dry_run as true or false. Nothing was changed.');
+                    return self::toolError($message, 'invalid_argument', sprintf('Call "%s" with dry_run=true first. Nothing was changed.', $tool->name));
+                }
+            } else {
+                try {
+                    $dryRun = (bool) (new Args($arguments))->bool(DryRunContract::ARGUMENT, $declared);
+                } catch (ToolException $e) {
+                    $this->audit($context, $tool->name, $tool->logArguments, $arguments, $e->auditStatus(), $e->getMessage(), $startedAt);
+
+                    return self::toolError($e->getMessage(), $e->errorCode(), 'Pass dry_run as true or false. Nothing was changed.');
+                }
+                // The tool runs with the decision checked here, whatever its own default is.
+                $arguments[DryRunContract::ARGUMENT] = $dryRun;
             }
-            // The tool runs with the decision checked here, whatever its own default is.
-            $arguments[DryRunContract::ARGUMENT] = $dryRun;
 
-            $refusal = !$dryRun && $this->confirmationRequired
+            $refusal = false === $dryRun && $this->confirmationRequired
                 ? $this->confirmations?->redeem($tool->name, $arguments, $confirmationToken, $context)
                 : null;
             if (null !== $refusal) {
@@ -378,7 +393,7 @@ final class McpServer
 
         $output = $data instanceof ToolOutput ? $data : ToolOutput::data($data);
         $confirmationNote = null;
-        if ($confirms && $dryRun) {
+        if ($confirms && true === $dryRun) {
             $issued = $this->issueConfirmation($tool, $arguments, $context);
             $output = new ToolOutput($output->data + (null === $issued ? [] : [
                 WriteConfirmation::ARGUMENT => $issued->token,
@@ -406,6 +421,25 @@ final class McpServer
             'structuredContent' => [] === $output->data ? new \stdClass() : $output->data,
             'isError' => false,
         ];
+    }
+
+    /**
+     * A tool (an extension one) declares dry_run without a boolean default and was called without it:
+     * worth a warning, once per tool and request, so that its module declares the default.
+     */
+    private function reportMissingDryRunDefault(ToolDefinition $tool, AuthContext $context): void
+    {
+        if (isset($this->reportedDryRunDefaults[$tool->name])) {
+            return;
+        }
+        $this->reportedDryRunDefaults[$tool->name] = true;
+        $this->logger->warning(sprintf(
+            'Tool "%s" was called without dry_run, and declares no boolean JSON Schema "default" for it: %s. Its module should declare the default (docs/EXTENDING.md).',
+            $tool->name,
+            $this->confirmationRequired
+                ? 'the call was refused ("Confirm risky writes with their simulation" is on)'
+                : 'its handler decided alone whether to write'
+        ), ['tool' => $tool->name, 'id_shop' => $context->idShop]);
     }
 
     /**
@@ -621,6 +655,8 @@ final class McpServer
         ?string $message,
         int|float $startedAt,
     ): ?int {
+        // A confirmation token is a one-time secret: never in the audit log, whatever the tool.
+        unset($arguments[WriteConfirmation::ARGUMENT]);
         if ($logArguments) {
             $encoded = json_encode($arguments, Json::FLAGS | JSON_PARTIAL_OUTPUT_ON_ERROR);
             $logged = false === $encoded ? '(arguments could not be encoded)' : $encoded;

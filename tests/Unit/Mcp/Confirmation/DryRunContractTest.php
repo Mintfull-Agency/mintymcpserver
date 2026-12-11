@@ -18,24 +18,24 @@ use PHPUnit\Framework\TestCase;
 final class DryRunContractTest extends TestCase
 {
     /**
-     * @return iterable<string, array{array<string, mixed>, bool}>
+     * @return iterable<string, array{array<string, mixed>, bool|null}>
      */
     public static function schemas(): iterable
     {
         yield 'default true' => [['type' => 'boolean', 'default' => true], true];
         yield 'default false' => [['type' => 'boolean', 'default' => false], false];
-        yield 'the description is not read' => [['type' => 'boolean', 'description' => DryRun::SCHEMA_DEFAULT_FALSE], true];
-        yield 'no default (extension tool): a dry run' => [['type' => 'boolean'], true];
-        yield 'default that is not a boolean: a dry run' => [['type' => 'boolean', 'default' => 'false'], true];
+        yield 'the description is not read' => [['type' => 'boolean', 'description' => DryRun::SCHEMA_DEFAULT_FALSE], null];
+        yield 'no default (extension tool): unknown' => [['type' => 'boolean'], null];
+        yield 'default that is not a boolean: unknown' => [['type' => 'boolean', 'default' => 'false'], null];
     }
 
     /**
      * @param array<string, mixed> $schema
      */
     #[DataProvider('schemas')]
-    public function testDefaultsToDryRun_ReadsTheSchema(array $schema, bool $expected): void
+    public function testDeclaredDefault_ReadsOnlyTheBooleanDefault(array $schema, ?bool $expected): void
     {
-        self::assertSame($expected, DryRunContract::defaultsToDryRun(self::tool(['dry_run' => $schema])));
+        self::assertSame($expected, DryRunContract::declaredDefault(self::tool(['dry_run' => $schema])));
     }
 
     public function testRegistry_WriteWithDryRun_GetsTheConfirmationArgument(): void

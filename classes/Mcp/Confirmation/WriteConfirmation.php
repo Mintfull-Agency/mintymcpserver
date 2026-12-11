@@ -37,7 +37,7 @@ class WriteConfirmation
         private readonly WriteConfirmationRepository $repository,
         ?\Closure $clock = null,
     ) {
-        $this->clock = $clock ?? static fn (): \DateTimeImmutable => new \DateTimeImmutable();
+        $this->clock = $clock ?? static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     /**
@@ -49,7 +49,8 @@ class WriteConfirmation
      */
     public function issue(string $scope, array $arguments, AuthContext $context): IssuedConfirmation
     {
-        $now = ($this->clock)();
+        $now = $this->now();
+        // In UTC: adding seconds to a local time would be off by an hour across a change of daylight saving time.
         $expiresAt = $now->modify('+' . self::TTL_SECONDS . ' seconds');
         $token = bin2hex(random_bytes(16));
 
@@ -97,7 +98,7 @@ class WriteConfirmation
         if ($row['used']) {
             return ConfirmationRefusal::USED;
         }
-        if ($row['expires_at'] <= ($this->clock)()) {
+        if ($row['expires_at'] <= $this->now()) {
             return ConfirmationRefusal::EXPIRED;
         }
         if ($row['tool'] !== $scope) {
@@ -117,7 +118,7 @@ class WriteConfirmation
      */
     public function consume(string $token, AuthContext $context): ?ConfirmationRefusal
     {
-        $now = ($this->clock)();
+        $now = $this->now();
         if ($this->repository->markUsed(self::hashToken(trim($token)), $now)) {
             return null;
         }
@@ -165,6 +166,11 @@ class WriteConfirmation
         return hash('sha256', $scope . "\n" . self::canonicalArguments($arguments));
     }
 
+    private function now(): \DateTimeImmutable
+    {
+        return ($this->clock)()->setTimezone(new \DateTimeZone('UTC'));
+    }
+
     private static function hashToken(string $token): string
     {
         return hash('sha256', $token);
@@ -176,10 +182,12 @@ class WriteConfirmation
             return $value;
         }
         $value = array_map([self::class, 'sortKeys'], $value);
-        if (!array_is_list($value)) {
-            ksort($value, SORT_STRING);
+        if (array_is_list($value)) {
+            return $value;
         }
+        ksort($value, SORT_STRING);
 
-        return $value;
+        // A JSON object, even when its sorted keys are 0, 1...: {"1": A, "0": B} must never read as [B, A].
+        return (object) $value;
     }
 }

@@ -8,8 +8,9 @@ namespace Mintfull\MintyMcpServer\Mcp\Confirmation;
  * The confirmation tokens issued by dry runs (WriteConfirmation): only their SHA-256 hash, with the
  * hash of the arguments they confirm and the connection they belong to.
  *
- * Dates are written and compared as PHP times (never NOW()), so that the database clock and the
- * PHP clock cannot disagree on whether a token has expired.
+ * Dates are written, read and compared in UTC, computed in PHP (never NOW(), whose time zone is the
+ * session's): a local time would make a token expire at once, or last 70 minutes, across a change
+ * of daylight saving time.
  */
 class WriteConfirmationRepository
 {
@@ -60,7 +61,7 @@ class WriteConfirmationRepository
         if (!is_array($row) || [] === $row) {
             return null;
         }
-        $expiresAt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', (string) $row['expires_at']);
+        $expiresAt = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string) $row['expires_at'], new \DateTimeZone('UTC'));
 
         return [
             'tool' => (string) $row['tool'],
@@ -95,6 +96,6 @@ class WriteConfirmationRepository
 
     private static function date(\DateTimeImmutable $date): string
     {
-        return $date->format('Y-m-d H:i:s');
+        return $date->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 }
