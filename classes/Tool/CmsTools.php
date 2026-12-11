@@ -180,7 +180,7 @@ final class CmsTools implements ToolProviderInterface
                 [
                     'kind' => Schema::enum(self::KINDS, 'page or category.'),
                     'id' => Schema::id('Page or category id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                 ],
                 ['kind', 'id'],
                 Capability::CMS_DELETE,

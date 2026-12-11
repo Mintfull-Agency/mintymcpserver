@@ -692,7 +692,7 @@ final class WriteBatchTest extends TestCase
             }
         };
 
-        return new McpServer($registry, $auditLog, $rateLimiter, '1.0.0', 'Test shop', $logger, true, $journal, $timeBudget, $clock, $requestStartedAt);
+        return new McpServer($registry, $auditLog, $rateLimiter, '1.0.0', 'Test shop', $logger, true, $journal, batchTimeBudget: $timeBudget, clock: $clock, requestStartedAt: $requestStartedAt);
     }
 
     private function context(): AuthContext

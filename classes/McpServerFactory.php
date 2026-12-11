@@ -13,6 +13,8 @@ use Mintfull\MintyMcpServer\History\PrestaShopObjects;
 use Mintfull\MintyMcpServer\Http\McpHttpHandler;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\Compact\WriteBatch;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmation;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmationRepository;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\ModuleGuard\GuardedToolProvider;
@@ -141,6 +143,8 @@ final class McpServerFactory
                 $logger,
                 $settings->isCompactToolList($context->idShop),
                 new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger),
+                new WriteConfirmation(new WriteConfirmationRepository($db)),
+                $settings->requiresWriteConfirmation($context->idShop),
                 WriteBatch::timeBudget((int) ini_get('max_execution_time')),
                 requestStartedAt: isset($_SERVER['REQUEST_TIME_FLOAT']) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : null
             );

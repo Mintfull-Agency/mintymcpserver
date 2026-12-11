@@ -97,7 +97,7 @@ final class HistoryTools implements ToolProviderInterface
                 . 'removed objects the change had created.',
                 [
                     'change_id' => Schema::id('Change id, from changes_list.'),
-                    'dry_run' => Schema::boolean('true (default) to show what would be put back without changing anything.'),
+                    'dry_run' => Schema::boolean('true (default) to show what would be put back without changing anything.', true),
                 ],
                 ['change_id'],
                 null,
@@ -116,7 +116,7 @@ final class HistoryTools implements ToolProviderInterface
                 . 'be undone too), the others are listed as not undone. Same rights as change_revert, ' . BatchRevert::MAX_CHANGES . ' changes at most.',
                 [
                     'change_ids' => Schema::idList('Ids of the changes to undo, from changes_list (any order).'),
-                    'dry_run' => Schema::boolean('true (default) to show the plan without changing anything.'),
+                    'dry_run' => Schema::boolean('true (default) to show the plan without changing anything.', true),
                 ],
                 ['change_ids'],
                 null,

@@ -121,7 +121,7 @@ final class CompanyTools implements ToolProviderInterface
                 . 'A brand other shops also have, or that vouchers of other shops are restricted to, is deleted there too: refused unless all_shops is true.',
                 [
                     'manufacturer_id' => Schema::id('Brand id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => Schema::boolean('Allow the deletion of a brand other shops also have (ask the user first).'),
                 ],
                 ['manufacturer_id'],
@@ -181,7 +181,7 @@ final class CompanyTools implements ToolProviderInterface
                 'Delete a brand address. Run it first with dry_run true, show the user the address, and wait for their go.',
                 [
                     'address_id' => Schema::id('Address id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => $allShops,
                 ],
                 ['address_id'],
@@ -258,7 +258,7 @@ final class CompanyTools implements ToolProviderInterface
                 . 'A supplier other shops also have, or that vouchers of other shops are restricted to, is deleted there too: refused unless all_shops is true.',
                 [
                     'supplier_id' => Schema::id('Supplier id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => Schema::boolean('Allow the deletion of a supplier other shops also have (ask the user first).'),
                 ],
                 ['supplier_id'],

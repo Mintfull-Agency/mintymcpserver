@@ -132,7 +132,7 @@ final class OrderTools implements ToolProviderInterface
                     'id_carrier' => Schema::id('Carrier. Defaults to the one PrestaShop selects for the cart.'),
                     'cart_rule_codes' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Voucher codes to apply.'],
                     'message' => Schema::string('Message from the customer attached to the order.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE, false),
                     'idempotency_key' => Schema::string(
                         'Unique key of this order (8 to 64 letters, digits or . _ : -, e.g. a UUID). Sent again with the same arguments, '
                         . 'it returns the order already created instead of creating another one. Kept 30 days.'
@@ -173,7 +173,7 @@ final class OrderTools implements ToolProviderInterface
                     'tracking_number' => Schema::string('Carrier tracking number.'),
                     'internal_note' => Schema::string('Internal note, visible only in the back office (replaces the current one).'),
                     'message_to_customer' => Schema::string('Message sent to the customer by email and shown in their account.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE, false),
                 ],
                 ['id_order'],
                 Capability::ORDERS_UPDATE,
@@ -204,7 +204,7 @@ final class OrderTools implements ToolProviderInterface
                 [
                     'id_order' => Schema::id('Order id.'),
                     'confirm_paid' => Schema::boolean('Cancel a paid order that is not fully refunded, without any refund (default false).'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_order'],
                 Capability::ORDERS_DELETE,
