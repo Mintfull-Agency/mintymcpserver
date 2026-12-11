@@ -145,7 +145,7 @@
   "order_get": {"group": "orders", "description": "An order: lines, totals, discounts, carrier and tracking, invoice, status history."},
   "order_states_list": {"group": "orders", "description": "Order statuses with their flags (paid, shipped, delivered, counted as valid)."},
   "order_create_options": {"group": "orders", "description": "What order_create needs: active payment methods, statuses and carriers."},
-  "order_create": {"group": "orders", "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail. dry_run previews the computed order; an idempotency_key makes a retry return the same order."},
+  "order_create": {"group": "orders", "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail. dry_run previews the computed order through a temporary cart (modules following carts may see it); an idempotency_key makes a retry return the same order."},
   "order_update": {"group": "orders", "description": "Changes the status of an order (except Canceled: use order_cancel), the tracking number, the internal note, or sends a message to the customer."},
   "order_cancel": {"group": "orders", "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs confirm_paid=true. Runs as a dry run unless dry_run=false."},
   "order_edit_options": {"group": "orders", "description": "What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund)."},

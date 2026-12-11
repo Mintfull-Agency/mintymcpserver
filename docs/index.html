@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.6.0",
+   "softwareVersion": "2.0.0",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 8.1 to 9.2, PHP 8.1+",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.6.0"
+   "version": "2.0.0"
   }
  ]
 }
@@ -238,7 +238,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <h1>Minty MCP Server</h1>
   <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets an AI assistant (Claude, Claude Code, ChatGPT, Codex, or any other MCP client) read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.6.0</li>
+    <li>Version 2.0.0</li>
     <li>PrestaShop 8.1 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -513,7 +513,7 @@ codex mcp login my-shop</code></pre>
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.6.0.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-2.0.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
 <p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the three extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
@@ -533,7 +533,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.2.4.php</code></th><td>Repairs a shop that ran an early 1.2.1 build (without <code>owner_ref</code>) and whose upgrade to 1.2.2 failed: replays the idempotent steps of 1.2.1 and 1.2.2 (<code>owner_ref</code>, <code>former_owner_ref</code>, hooks including <code>actionDeleteGDPRCustomer</code>, each added only when missing). On every shop, the history rows without an owner are given the current customer of their object: at worst, the GDPR purge of that customer removes a few more rows. If the repair fails, the upgrade stops with an error: the module stays on at its previous version, and running the upgrade again repeats the script. ChatGPT now has its own box, off by default: if <code>chatgpt.com</code> was typed in "Another application", the script ticks the ChatGPT box so these connections keep working, and removes from that list every domain that has its own box (<code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>), which the Settings now refuse. A failure of this ChatGPT step is logged in Advanced Parameters &gt; Logs and never blocks the upgrade.</td></tr>
 <tr><th scope="row"><code>upgrade-1.4.0.php</code></th><td>Renames the module tab "MCP for Claude" to "MCP server" ("MCP pour Claude" to "Serveur MCP"), only in the languages where it still has its old default name: a name changed in Advanced Parameters &gt; Menus is kept. Idempotent; a failure is logged and does not block the upgrade.</td></tr>
 <tr><th scope="row"><code>upgrade-1.5.0.php</code></th><td>Declares the extension hook <code>actionMintyMcpServerOrderDocuments</code>, through which other modules add their files to an order export (<code>orders_export_documents</code>). Hooks already declared are left alone. A failure is logged and does not block the upgrade: PrestaShop creates the hook anyway when a module registers on it.</td></tr>
-<tr><th scope="row"><code>upgrade-1.6.0.php</code></th><td>Creates the table of the <code>order_create</code> idempotency keys (the queries of <code>sql/install.php</code> are idempotent). Connections and rights stay as they are.</td></tr>
+<tr><th scope="row"><code>upgrade-2.0.0.php</code></th><td>Creates the table of the <code>order_create</code> idempotency keys (the queries of <code>sql/install.php</code> are idempotent). Connections and rights stay as they are.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -1120,7 +1120,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_get"><th scope="row"><code>order_get</code></th><td>An order: lines, totals, discounts, carrier and tracking, invoice, status history.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_states_list"><th scope="row"><code>order_states_list</code></th><td>Order statuses with their flags (paid, shipped, delivered, counted as valid).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_create_options"><th scope="row"><code>order_create_options</code></th><td>What <code>order_create</code> needs: active payment methods, statuses and carriers.</td><td><code>orders.create</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-order_create"><th scope="row"><code>order_create</code></th><td>Creates an order for an existing customer like "Add new order" in the back office; the customer receives the usual confirmation e-mail. <code>dry_run</code> previews the computed order; an <code>idempotency_key</code> makes a retry return the same order.</td><td><code>orders.create</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-order_create"><th scope="row"><code>order_create</code></th><td>Creates an order for an existing customer like "Add new order" in the back office; the customer receives the usual confirmation e-mail. <code>dry_run</code> previews the computed order through a temporary cart (modules following carts may see it); an <code>idempotency_key</code> makes a retry return the same order.</td><td><code>orders.create</code></td><td>write</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_update"><th scope="row"><code>order_update</code></th><td>Changes the status of an order (except Canceled: use <code>order_cancel</code>), the tracking number, the internal note, or sends a message to the customer.</td><td><code>orders.update</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs <code>confirm_paid</code>=true. Runs as a dry run unless <code>dry_run</code>=false.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_edit_options"><th scope="row"><code>order_edit_options</code></th><td>What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
@@ -1431,7 +1431,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.6.0",
+ "module_version": "2.0.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 216,
@@ -3230,7 +3230,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_create",
    "title": "Create an order",
-   "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail. dry_run previews the computed order; an idempotency_key makes a retry return the same order.",
+   "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail. dry_run previews the computed order through a temporary cart (modules following carts may see it); an idempotency_key makes a retry return the same order.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [

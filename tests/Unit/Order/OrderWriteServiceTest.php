@@ -6,6 +6,8 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\OrderIdempotencyRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
@@ -16,12 +18,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class OrderWriteServiceTest extends OrderTestCase
 {
     private const NOTHING_LEFT = ['products' => 0, 'shipping' => 0.0];
+    private const LINES = [['id_product' => 1, 'id_product_attribute' => 0, 'quantity' => 1]];
 
     public function testUpdate_CanceledStatus_IsRefusedBeforeAnythingIsWritten(): void
     {
         $orders = $this->createMock(OrderRepository::class);
         $orders->expects(self::never())->method('isVisibleInShop');
-        $writer = new OrderWriteService($orders, $this->createMock(CustomerRepository::class), $this->createMock(OrderEditRepository::class), $this->createMock(OrderIdempotencyRepository::class));
+        $writer = new OrderWriteService($orders, $this->createMock(CustomerRepository::class), $this->createMock(OrderEditRepository::class), $this->createMock(OrderIdempotencyRepository::class), new ModuleLogger());
 
         try {
             $writer->update(7, 6, 'TRACK123', 'note', null, 1, new \Employee());
@@ -211,10 +214,98 @@ final class OrderWriteServiceTest extends OrderTestCase
         ]);
         $idempotency->expects(self::never())->method('release');
 
-        $this->expectException(ConflictException::class);
-        $this->expectExceptionMessage('Another call is creating an order');
+        try {
+            $this->writer($customers, $idempotency)->create(3, $lines, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+            self::fail('A key held by a running call must not start a second order.');
+        } catch (ConflictException $e) {
+            self::assertStringContainsString('Another call is creating an order', $e->getMessage());
+            self::assertStringContainsString('freed 295 seconds from now', (string) $e->hint());
+        }
+    }
 
-        $this->writer($customers, $idempotency)->create(3, $lines, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+    public function testCreate_KeyThatCreatedAnOrder_ReturnsItWithoutCheckingAnything(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idOrder: 34));
+        $idempotency->expects(self::never())->method('reserve');
+
+        $result = $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+
+        self::assertSame(34, $result['id_order']);
+        self::assertTrue($result['replayed']);
+    }
+
+    public function testCreate_OrderCreatedButNotRecorded_IsFoundBackThroughItsCart(): void
+    {
+        \Order::$byCart = [12 => 34];
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idCart: 12));
+        $idempotency->expects(self::once())->method('complete')->with(1, 5, self::anything(), 34);
+
+        $result = $this->writer($this->createMock(CustomerRepository::class), $idempotency)
+            ->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+
+        self::assertSame(34, $result['id_order']);
+        self::assertTrue($result['replayed']);
+    }
+
+    public function testCreate_StaleReservationWithoutOrder_IsFreedAndTheCallGoesOn(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::once())->method('isVisibleInShop')->willReturn(false);
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idCart: 12, age: 400));
+        $idempotency->expects(self::once())->method('release');
+
+        $this->expectException(NotFoundException::class);
+
+        $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
+    }
+
+    public function testCreate_DryRunWithAKey_NeitherReplaysNorWritesTheKey(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::once())->method('isVisibleInShop')->willReturn(false);
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idOrder: 34));
+        $idempotency->expects(self::never())->method('reserve');
+        $idempotency->expects(self::never())->method('release');
+        $idempotency->expects(self::never())->method('complete');
+
+        // The checks run as for the real call: here the customer is unknown.
+        $this->expectException(NotFoundException::class);
+
+        $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), true, 'order-2026-0001');
+    }
+
+    public function testStateEffects_StatusThatInvoicesAndPays_SaysSo(): void
+    {
+        self::assertSame(
+            ['the customer receives the email of the new status', 'the invoice is generated (its number is final)', 'the order counts as paid'],
+            OrderWriteService::stateEffects(true, true, true, false, false)
+        );
+        self::assertSame(['no email to the customer'], OrderWriteService::stateEffects(false, false, false, false, false));
+    }
+
+    /**
+     * @return array{request_hash: string, id_cart: int, id_order: int, age_seconds: int}
+     */
+    private static function entry(int $idOrder = 0, int $idCart = 0, int $age = 5): array
+    {
+        return [
+            'request_hash' => OrderWriteService::requestHash(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null),
+            'id_cart' => $idCart,
+            'id_order' => $idOrder,
+            'age_seconds' => $age,
+        ];
+    }
+
+    protected function tearDown(): void
+    {
+        \Order::$byCart = [];
+        parent::tearDown();
     }
 
     public function testCreate_InvalidKey_IsRefusedBeforeTheLookup(): void
@@ -230,6 +321,6 @@ final class OrderWriteServiceTest extends OrderTestCase
 
     private function writer(CustomerRepository $customers, OrderIdempotencyRepository $idempotency): OrderWriteService
     {
-        return new OrderWriteService($this->createMock(OrderRepository::class), $customers, $this->createMock(OrderEditRepository::class), $idempotency);
+        return new OrderWriteService($this->createMock(OrderRepository::class), $customers, $this->createMock(OrderEditRepository::class), $idempotency, new ModuleLogger());
     }
 }

@@ -171,8 +171,8 @@ class OrderEditor
                 'total_paid_tax_incl' => $facts['totals']['paid_tax_incl'],
                 'remaining' => max(0.0, Money::round($facts['totals']['paid_tax_incl'] - $facts['total_paid_real'])),
                 'order_currency' => $facts['currency'],
-                'note' => 'Nothing was recorded; remaining is what the order still owes before this payment. A payment recorded twice is '
-                    . 'counted twice. ' . DryRun::CONFIRM,
+                'note' => 'Nothing was recorded; remaining is what the order still owes before this payment, in order_currency. '
+                    . 'A payment recorded twice is counted twice. ' . DryRun::CONFIRM,
             ];
         }
         $this->core->addPayment(

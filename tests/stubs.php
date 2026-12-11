@@ -97,6 +97,28 @@ if (!class_exists('Currency')) {
     }
 }
 
+if (!class_exists('Order')) {
+    class Order
+    {
+        /** id_cart => id_order, what getIdByCartId() finds. */
+        public static array $byCart = [];
+        public int $id;
+        public string $reference = 'XKBKNABJK';
+        public float $total_paid_tax_incl = 28.56;
+        public int $id_currency = 1;
+
+        public function __construct(int $id = 0)
+        {
+            $this->id = $id;
+        }
+
+        public static function getIdByCartId(int $idCart): int|false
+        {
+            return self::$byCart[$idCart] ?? false;
+        }
+    }
+}
+
 if (!class_exists('Shop')) {
     class Shop
     {
@@ -372,6 +394,10 @@ if (!class_exists('Db')) {
      */
     class Db
     {
+        public const INSERT = 1;
+        public const INSERT_IGNORE = 2;
+        public const REPLACE = 3;
+
         /** @var list<string> */
         public array $queries = [];
         public mixed $value = 0;
@@ -433,6 +459,14 @@ if (!class_exists('Db')) {
         public function Insert_ID(): int
         {
             return 1;
+        }
+
+        /** What Affected_Rows() returns: rows touched by the last write. */
+        public int $affectedRows = 1;
+
+        public function Affected_Rows(): int
+        {
+            return $this->affectedRows;
         }
 
         public function insert(string $table, array $data, bool $nullValues = false, bool $useCache = true, int $type = 1, bool $addPrefix = true): bool

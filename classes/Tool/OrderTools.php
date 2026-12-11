@@ -107,7 +107,8 @@ final class OrderTools implements ToolProviderInterface
                 . 'checks stock and vouchers, computes prices, taxes and shipping, then validates it with the chosen payment method '
                 . '(the customer receives the usual confirmation email). Get payment_module, id_order_state and carriers from order_create_options, '
                 . 'and the addresses from address_list. Give dry_run=true first to show the user the lines, prices, shipping and total '
-                . 'PrestaShop computes, then call again with dry_run=false once they confirm. Not replayable: pass an idempotency_key '
+                . 'PrestaShop computes (it builds then deletes a temporary cart, which modules following carts may see), then call again '
+                . 'with dry_run=false once they confirm. Not replayable: pass an idempotency_key '
                 . '(a new UUID per order) and send the same key when retrying after a lost answer, so the order is not created twice.',
                 [
                     'id_customer' => Schema::id('Customer id.'),

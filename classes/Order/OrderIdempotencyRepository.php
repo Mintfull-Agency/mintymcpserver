@@ -46,7 +46,10 @@ class OrderIdempotencyRepository
     }
 
     /**
-     * Reserves the key for a new order. False when another call holds it already.
+     * Reserves the key for a new order. False when another call holds it already. Impure: a
+     * second call can succeed once replay() freed a stale reservation.
+     *
+     * @phpstan-impure
      */
     public function reserve(int $idShop, int $idEmployee, string $keyHash, string $requestHash): bool
     {
