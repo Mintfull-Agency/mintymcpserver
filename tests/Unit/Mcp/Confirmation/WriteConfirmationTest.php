@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Mcp\Confirmation;
 use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\ConfirmationRefusal;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmation;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmationRepository;
 use Mintfull\MintyMcpServer\Security\AccessReport;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -159,6 +160,54 @@ final class WriteConfirmationTest extends TestCase
         self::assertNotSame(WriteConfirmation::canonicalArguments(['ids' => [1, 3]]), WriteConfirmation::canonicalArguments(['ids' => [3, 1]]));
         self::assertNotSame(WriteConfirmation::canonicalArguments(['price' => 1]), WriteConfirmation::canonicalArguments(['price' => 1.0]));
         self::assertNotSame(WriteConfirmation::canonicalArguments(['id' => 1]), WriteConfirmation::canonicalArguments(['id' => '1']));
+    }
+
+    public function testCanonicalArguments_ObjectWithNumericKeys_NeverEqualsAList(): void
+    {
+        // json_decode(..., true) of {"1": "A", "0": "B"} and of ["B", "A"].
+        self::assertSame('{"lines":{"0":"B","1":"A"}}', WriteConfirmation::canonicalArguments(['lines' => [1 => 'A', 0 => 'B']]));
+        self::assertSame('{"lines":["B","A"]}', WriteConfirmation::canonicalArguments(['lines' => ['B', 'A']]));
+    }
+
+    public function testIssueAndRedeem_AcrossADaylightSavingChange_LastTenMinutes(): void
+    {
+        // Paris goes back from 03:00 CEST to 02:00 CET on 2026-10-25: stored in UTC, the token still lasts 10 minutes.
+        $paris = new \DateTimeZone('Europe/Paris');
+        $utc = new \DateTimeZone('UTC');
+        $db = new \Db();
+        $service = new WriteConfirmation(new WriteConfirmationRepository($db), fn (): \DateTimeImmutable => $this->now);
+        // 02:55 CEST, before the change (written from UTC: 02:55 local happens twice that night).
+        $this->now = (new \DateTimeImmutable('2026-10-25 00:55:00', $utc))->setTimezone($paris);
+        $issued = $service->issue(self::TOOL, ['id_product' => 3], self::context());
+        $stored = $db->inserted[0]['data'];
+        self::assertSame('2026-10-25 01:05:00', $stored['expires_at'], 'UTC, not the local time');
+        $db->row = [
+            'tool' => $stored['tool'],
+            'arguments_hash' => $stored['arguments_hash'],
+            'id_shop' => $stored['id_shop'],
+            'id_employee' => $stored['id_employee'],
+            'id_mintymcpserver_token' => $stored['id_mintymcpserver_token'],
+            'used' => 0,
+            'expires_at' => $stored['expires_at'],
+        ];
+
+        // 9 minutes later: 02:04 CET (01:04 UTC), still valid; 10 minutes later: expired.
+        $this->now = (new \DateTimeImmutable('2026-10-25 01:04:00', $utc))->setTimezone($paris);
+        self::assertNull($service->verify(self::TOOL, ['id_product' => 3], $issued->token, self::context()));
+        $this->now = (new \DateTimeImmutable('2026-10-25 01:05:00', $utc))->setTimezone($paris);
+        self::assertSame(ConfirmationRefusal::EXPIRED, $service->verify(self::TOOL, ['id_product' => 3], $issued->token, self::context()));
+    }
+
+    public function testIssueAndRedeem_SpringForward_DoesNotExpireAtOnce(): void
+    {
+        // Paris jumps from 02:00 CET to 03:00 CEST on 2026-03-29.
+        $paris = new \DateTimeZone('Europe/Paris');
+        $this->now = new \DateTimeImmutable('2026-03-29 01:55:00', $paris);
+        $issued = $this->service()->issue(self::TOOL, ['id_product' => 3], self::context());
+
+        $this->now = new \DateTimeImmutable('2026-03-29 03:01:00', $paris);
+        self::assertNull($this->service()->verify(self::TOOL, ['id_product' => 3], $issued->token, self::context()));
+        self::assertSame('2026-03-29T01:05:00+00:00', $issued->expiresAt->format(\DateTimeInterface::ATOM));
     }
 
     public function testCanonicalArguments_IgnoresDryRunConfirmationAndTopLevelNulls(): void
