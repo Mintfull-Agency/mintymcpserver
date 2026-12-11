@@ -21,6 +21,9 @@ services:
     Mintfull\MintyMcpServer\Catalog\Images\ImagePreparer: ~
     Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore: ~
     Mintfull\MintyMcpServer\History\ChangeStore: ~
+    Mintfull\MintyMcpServer\ShopAdmin\ModuleRepository: ~
+    Mintfull\MintyMcpServer\ModuleGuard\TableColumnsRepository: ~
+    Mintfull\MintyMcpServer\ModuleGuard\ModuleGuard: ~
 
     Mintfull\MintyMcpServer\Controller\Admin\McpAdminController:
         public: true

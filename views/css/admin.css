@@ -88,6 +88,8 @@
 
 .mintymcpserver-check-ok .material-icons { color: var(--mintymcpserver-color-success); }
 .mintymcpserver-check-ko .material-icons { color: var(--mintymcpserver-color-danger); }
+.mintymcpserver-check-warning .material-icons { color: var(--mintymcpserver-color-warning); }
+.mintymcpserver-check-info .material-icons { color: var(--mintymcpserver-color-muted); }
 
 .mintymcpserver-code {
   display: block;
