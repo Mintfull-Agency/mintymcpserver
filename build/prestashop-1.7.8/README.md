@@ -69,7 +69,9 @@ pull request, and the build may lag behind `main` until someone repairs this dir
 to `main` do not have to keep it green.
 
 When a GitHub release is published, `.github/workflows/release-ps178.yml` builds the zip of its tag,
-smoke tests it and attaches it to the release as `mintymcpserver-ps178-<version>.zip`. If it fails,
+smoke tests it and attaches it to the release as `mintymcpserver-ps178-<version>.zip`. The build
+job, which runs third-party code (Rector, PHPStan, Docker images), has a read-only token that is not
+kept in the checkout; a second job, which only runs `gh release upload`, has the write permission. If it fails,
 that release has no 1.7.8 zip (the main zip is not affected); it can be rerun by hand
 (`workflow_dispatch` with the tag) once the build is repaired. Every CI run also keeps the zip as
 the `mintymcpserver-ps178` artifact, for testing.
@@ -110,7 +112,8 @@ against the 1.7.8 core.
   Rector can express (renames) is in `renames.php` instead, which does not depend on the form of
   the code; `convert.py` keeps what Rector has no rule for (enums, constructor arguments,
   services.yml, the version fields).
-- `ci/core-api.php` checks static calls and imported classes, not instance methods: a method added
+- `ci/core-api.php` checks static calls and imported classes (in `classes/`, `controllers/`,
+  `upgrade/` and the main file), not instance methods: a method added
   to a core object in PrestaShop 8 (as `Order::getShippingNumber()` was) is only caught when the
   smoke test reaches it.
 - Tools of modules written for `ps_mcp_server` (`#[PsMcpTool]` / `#[McpTool]` attributes) are not

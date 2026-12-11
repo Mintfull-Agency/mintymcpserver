@@ -24,7 +24,13 @@ const GUARDED = [
 
 $dir = rtrim($argv[1] ?? '', '/');
 $missing = [];
-$files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir . '/classes', FilesystemIterator::SKIP_DOTS));
+$files = new AppendIterator();
+foreach (['classes', 'controllers', 'upgrade'] as $sub) {
+    if (is_dir($dir . '/' . $sub)) {
+        $files->append(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir . '/' . $sub, FilesystemIterator::SKIP_DOTS)));
+    }
+}
+$files->append(new ArrayIterator([new SplFileInfo($dir . '/mintymcpserver.php')]));
 foreach ($files as $file) {
     if ('php' !== $file->getExtension()) {
         continue;

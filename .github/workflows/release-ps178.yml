@@ -12,18 +12,22 @@ on:
         description: Release tag to build and attach (e.g. v1.5.0)
         required: true
 
+# Read-only by default: the build job runs third-party code (Rector, PHPStan and their Packagist
+# dependencies, setup-php, Docker images). Only the attach job, which runs nothing but gh, can write.
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
-  attach:
+  build:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.1'
@@ -36,10 +40,24 @@ jobs:
         run: RECTOR="$RUNNER_TEMP/rector/vendor/bin/rector" build/prestashop-1.7.8/build.sh "$RUNNER_TEMP/mintymcpserver"
       - name: Install and smoke test on PrestaShop 1.7.8.11
         run: build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/mintymcpserver"
+      - name: Zip
+        run: cd "$RUNNER_TEMP" && zip -qr "mintymcpserver-ps178-${TAG#v}.zip" mintymcpserver
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mintymcpserver-ps178-release
+          path: ${{ runner.temp }}/mintymcpserver-ps178-*.zip
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: mintymcpserver-ps178-release
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          ZIP="mintymcpserver-ps178-${TAG#v}.zip"
-          (cd "$RUNNER_TEMP" && zip -qr "$ZIP" mintymcpserver)
-          gh release upload "$TAG" "$RUNNER_TEMP/$ZIP" --clobber
+        run: gh release upload "$TAG" "mintymcpserver-ps178-${TAG#v}.zip" --clobber --repo "$GITHUB_REPOSITORY"
