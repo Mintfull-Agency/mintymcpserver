@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\CustomerService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 
 final class CustomerTools implements ToolProviderInterface
@@ -117,10 +118,12 @@ final class CustomerTools implements ToolProviderInterface
                 'customer_delete',
                 'Delete a customer',
                 'Deletes a customer account; orders are kept. mode "allow" (default) lets the email register again, '
-                . 'mode "block" closes the account and keeps the email from registering again. Always confirm with the user first.',
+                . 'mode "block" closes the account and keeps the email from registering again. A deleted account cannot be undone. '
+                . 'Runs as a dry run by default: confirm with the user, then call again with dry_run=false.',
                 [
                     'id_customer' => Schema::id('Customer id.'),
                     'mode' => Schema::enum(['allow', 'block'], 'allow: the email can register again (default). block: it cannot.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
                 ],
                 ['id_customer'],
                 Capability::CUSTOMERS_DELETE,
@@ -128,7 +131,8 @@ final class CustomerTools implements ToolProviderInterface
                     $args->requireInt('id_customer', 1),
                     (string) $args->enum('mode', ['allow', 'block'], 'allow'),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

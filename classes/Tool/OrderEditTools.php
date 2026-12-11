@@ -19,6 +19,7 @@ use Mintfull\MintyMcpServer\Repository\OrderRepository;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 
 /**
  * Editing an order as the back-office order page does (carrier, addresses, payments, discounts,
@@ -131,7 +132,7 @@ final class OrderEditTools implements ToolProviderInterface
                 'Order: record a payment',
                 'Records a payment received for an order (bank transfer or cheque that arrived, part payment), as the Payment block of the order page. '
                 . 'It does not change the order status. Not replayable: a payment recorded twice is counted twice, so check order_documents_list '
-                . 'after a lost answer. Confirm the amount with the user first.',
+                . 'after a lost answer. Confirm the amount with the user first (dry_run=true checks the call and shows what is still owed).',
                 [
                     'id_order' => $order,
                     'amount' => Schema::number('Amount received, above 0, in currency.', 0.01),
@@ -140,6 +141,7 @@ final class OrderEditTools implements ToolProviderInterface
                     'payment_date' => Schema::dateTime('Date of the payment (default: now).'),
                     'transaction_id' => Schema::string('Bank or payment processor reference.'),
                     'id_order_invoice' => Schema::id('Invoice the payment settles, needed when the order has several (see order_documents_list).'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
                 ],
                 ['id_order', 'amount', 'payment_method'],
                 Capability::ORDERS_UPDATE,
@@ -152,7 +154,8 @@ final class OrderEditTools implements ToolProviderInterface
                     $args->string('transaction_id', null, 254),
                     $args->int('id_order_invoice', null, 1),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', false)
                 ),
                 readOnly: false,
                 idempotent: false,
@@ -164,13 +167,14 @@ final class OrderEditTools implements ToolProviderInterface
                 'Order: add a discount',
                 'Adds a discount to an order (percentage, amount tax included or free shipping), as "Add a discount" of the order page: '
                 . 'it lowers what the customer owes and the totals are recomputed. Not replayable: two identical calls apply two discounts. '
-                . 'Confirm with the user first.',
+                . 'Confirm with the user first (dry_run=true checks the call without adding anything).',
                 [
                     'id_order' => $order,
                     'name' => Schema::string('Name the customer reads on the invoice.'),
                     'type' => Schema::enum(OrderEditor::DISCOUNT_TYPES, 'percent, amount_tax_incl or free_shipping.'),
                     'value' => Schema::number('Percentage (up to 100) or amount tax included; not for free_shipping.', 0.01),
                     'id_order_invoice' => Schema::id('Invoice the discount applies to, when the order has invoices.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
                 ],
                 ['id_order', 'name', 'type'],
                 Capability::ORDERS_UPDATE,
@@ -181,7 +185,8 @@ final class OrderEditTools implements ToolProviderInterface
                     $args->float('value', null, 0.0),
                     $args->int('id_order_invoice', null, 1),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', false)
                 ),
                 readOnly: false,
                 idempotent: false

@@ -7,7 +7,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-216 MCP tools declared (195 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 213 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 97 read, 119 write, 50 accept `dry_run`, 89 record their writes in the history.
+216 MCP tools declared (195 always offered, 18 with PrettyBlocks, 3 on PrestaShop 8.1 to 9.1 only, so 213 on a PrestaShop 9.2 shop with PrettyBlocks), plus 3 compact mode tools and 7 prompts. 97 read, 119 write, 60 accept `dry_run`, 89 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -65,7 +65,7 @@ PrestaShop 1.7.8 (PHP 7.4) uses a separate zip built from the same sources, atta
 
 ### Upgrade
 
-Upload the new zip (or pull the new code) and let PrestaShop run the scripts in `upgrade/`. Existing connections and rights are kept. A shop that upgrades keeps the full tool list (compact mode stays off until an administrator turns it on), and a shop upgraded from a version older than 1.1.0 keeps its login page always open; new installations start with the login page closed. Upgrading to 1.4.0 renames the tab "MCP for Claude" to "MCP server" in the languages where it still has its default name. Upgrading to 1.5.0 declares the extension hook `actionMintyMcpServerOrderDocuments`; the new rights of 1.5.0 (customer service, merchandise returns, carriers and shipping preferences) stay off until they are ticked in Settings.
+Upload the new zip (or pull the new code) and let PrestaShop run the scripts in `upgrade/`. Existing connections and rights are kept. A shop that upgrades keeps the full tool list (compact mode stays off until an administrator turns it on), and a shop upgraded from a version older than 1.1.0 keeps its login page always open; new installations start with the login page closed. Upgrading to 1.4.0 renames the tab "MCP for Claude" to "MCP server" in the languages where it still has its default name. Upgrading to 1.5.0 declares the extension hook `actionMintyMcpServerOrderDocuments`; the new rights of 1.5.0 (customer service, merchandise returns, carriers and shipping preferences) stay off until they are ticked in Settings. Upgrading to 2.0.0 creates the table of the `order_create` idempotency keys. From 2.0.0 (a major version for this reason), `product_delete`, `category_delete`, `customer_delete`, `cart_rule_delete`, `address_delete` and `order_cancel` run as a dry run unless they are called with `dry_run=false`: a client that called them without it now gets a preview and must call again.
 
 ## Getting started in the back office
 

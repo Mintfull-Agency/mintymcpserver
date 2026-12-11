@@ -12,6 +12,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\CartRuleService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 
 final class CartRuleTools implements ToolProviderInterface
@@ -116,15 +117,20 @@ final class CartRuleTools implements ToolProviderInterface
                 'Delete a cart rule',
                 'Deletes a cart rule. change_revert can usually recreate it with the same id and its conditions (its preview says when it cannot), but '
                 . 'customers lose it meanwhile: prefer '
-                . 'cart_rule_update with active=false to keep it. Always confirm with the user first.',
-                ['id_cart_rule' => Schema::id('Cart rule id.')],
+                . 'cart_rule_update with active=false to keep it. Runs as a dry run by default: show the user the cart rule it names, '
+                . 'then call again with dry_run=false once they confirm.',
+                [
+                    'id_cart_rule' => Schema::id('Cart rule id.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                ],
                 ['id_cart_rule'],
                 Capability::CART_RULES_DELETE,
                 fn (Args $args, AuthContext $ctx): array => $this->cartRules->delete(
                     $args->requireInt('id_cart_rule', 1),
                     $ctx->idShop,
                     $ctx->idLang,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

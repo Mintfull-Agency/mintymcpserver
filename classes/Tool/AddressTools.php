@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\AddressService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 
 /**
  * Customer addresses. An address is personal data: every tool also requires personal_data.read (alsoRequires).
@@ -99,11 +100,21 @@ final class AddressTools implements ToolProviderInterface
             new ToolDefinition(
                 'address_delete',
                 'Delete an address',
-                'Deletes a customer address. An address used by past orders is archived instead (hidden from the customer, kept on the orders).',
-                ['id_address' => Schema::id('Address id.')],
+                'Deletes a customer address. An address used by past orders is archived instead (hidden from the customer, kept on the orders). '
+                . 'Runs as a dry run by default: confirm with the user, then call again with dry_run=false.',
+                [
+                    'id_address' => Schema::id('Address id.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                ],
                 ['id_address'],
                 Capability::ADDRESSES_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->addresses->delete($args->requireInt('id_address', 1), $ctx->idShop, $ctx->idLang, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->addresses->delete(
+                    $args->requireInt('id_address', 1),
+                    $ctx->idShop,
+                    $ctx->idLang,
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false,

@@ -17,6 +17,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\ProductService;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\ScriptUrl;
 
@@ -246,14 +247,19 @@ final class ProductTools implements ToolProviderInterface
                 'product_delete',
                 'Delete a product',
                 'Permanently deletes a product with its images and combinations. This cannot be undone: '
-                . 'prefer product_update with active=false to hide a product. Always confirm with the user first.',
-                ['id_product' => Schema::id('Product id.')],
+                . 'prefer product_update with active=false to hide a product. Runs as a dry run by default: show the user the product it '
+                . 'names, then call again with dry_run=false once they confirm.',
+                [
+                    'id_product' => Schema::id('Product id.'),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                ],
                 ['id_product'],
                 Capability::PRODUCTS_DELETE,
                 fn (Args $args, AuthContext $ctx): array => $this->products->delete(
                     $args->requireInt('id_product', 1),
                     $ctx->idShop,
-                    $ctx->idLang
+                    $ctx->idLang,
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

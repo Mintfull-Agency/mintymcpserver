@@ -189,4 +189,19 @@ return [
         KEY `former_owner` (`former_owner_ref`),
         KEY `date_add` (`date_add`)
     ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // Idempotency keys of order_create (Order\OrderIdempotencyRepository): the order a key created,
+    // so that a retried call does not create a duplicate. Kept 30 days.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_order_idempotency` (
+        `id_shop` INT UNSIGNED NOT NULL,
+        `id_employee` INT UNSIGNED NOT NULL,
+        `key_hash` CHAR(64) NOT NULL,
+        `request_hash` CHAR(64) NOT NULL,
+        `token` CHAR(32) NOT NULL,
+        `id_cart` INT UNSIGNED NOT NULL DEFAULT 0,
+        `id_order` INT UNSIGNED NOT NULL DEFAULT 0,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_shop`, `id_employee`, `key_hash`),
+        KEY `date_add` (`date_add`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
 ];

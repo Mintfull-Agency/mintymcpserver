@@ -23,6 +23,7 @@ use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Stock\StockService;
 use Mintfull\MintyMcpServer\Stock\StockWriter;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\Money;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
@@ -347,11 +348,25 @@ class ProductService
     /**
      * @return array<string, mixed>
      */
-    public function delete(int $idProduct, int $idShop, int $idLang): array
+    public function delete(int $idProduct, int $idShop, int $idLang, bool $dryRun = false): array
     {
         $product = $this->load($idProduct, $idShop);
         $name = (string) ($product->name[$idLang] ?? '');
         $reference = (string) $product->reference;
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_product' => $idProduct,
+                'name' => $name,
+                'reference' => $reference,
+                'active' => (bool) $product->active,
+                'note' => (\Shop::isFeatureActive()
+                    ? 'The product would be removed from this shop, and fully deleted once no shop uses it anymore.'
+                    : 'The product would be deleted with its images and combinations.')
+                    . ' Nothing was deleted. ' . DryRun::IRREVERSIBLE,
+            ];
+        }
 
         if (!$product->delete()) {
             throw new ToolException('PrestaShop refused to delete the product.', 'A module may prevent the deletion. Disable the product instead (product_update with active=false) or delete it from the back office to see the reason.');

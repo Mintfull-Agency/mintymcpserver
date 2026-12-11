@@ -17,7 +17,7 @@
    "@id": "#module",
    "name": "Minty MCP Server",
    "alternateName": "mintymcpserver",
-   "softwareVersion": "1.5.0",
+   "softwareVersion": "2.0.0",
    "applicationCategory": "BusinessApplication",
    "applicationSubCategory": "PrestaShop module",
    "operatingSystem": "PrestaShop 8.1 to 9.2, PHP 8.1+",
@@ -48,7 +48,7 @@
     "@type": "Organization",
     "name": "Mintfull Agency"
    },
-   "version": "1.5.0"
+   "version": "2.0.0"
   }
  ]
 }
@@ -238,7 +238,7 @@ footer.site { margin: var(--spacing-xxl) 0 var(--spacing-xl); padding-top: var(-
   <h1>Minty MCP Server</h1>
   <p class="lead">Minty MCP Server (technical name <code>mintymcpserver</code>) is a PrestaShop 8.1+ and 9 module published by Mintfull Agency. It runs an MCP (Model Context Protocol) server inside the shop that lets an AI assistant (Claude, Claude Code, ChatGPT, Codex, or any other MCP client) read and change the shop on behalf of a back-office employee, never beyond the rights of their PrestaShop profile.</p>
   <ul class="facts" aria-label="Key facts">
-    <li>Version 1.5.0</li>
+    <li>Version 2.0.0</li>
     <li>PrestaShop 8.1 to 9.2</li>
     <li>PHP 8.1 or later</li>
     <li>OAuth 2.1 login or access key</li>
@@ -513,7 +513,7 @@ codex mcp login my-shop</code></pre>
 <p>From the module repository:</p>
 <pre><code>composer build-vendor   # production vendor/, committed
 bin/build-zip.sh        # zip of the committed HEAD, in dist/
-# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-1.5.0.zip</code></pre>
+# Then back office &gt; Modules &gt; Module Manager &gt; Upload a module &gt; dist/mintymcpserver-2.0.0.zip</code></pre>
 <p>On a versioned project: copy the folder to <code>modules/mintymcpserver</code>, then run <code>php bin/console prestashop:module install mintymcpserver</code>.</p>
 <p>The installation creates the module tables, registers the hooks <code>actionObjectEmployeeDeleteAfter</code>, <code>moduleRoutes</code> and the history hooks, declares the three extension hooks and creates the Advanced Parameters &gt; MCP server tab. Initial settings: server on, read rights without personal data, OAuth login on, compact list of tools on, login page closed, e-mail code required.</p>
 <p>Uninstalling deletes the tables (connections, log, history, codes, waiting photos), the settings and the translation guidelines.</p>
@@ -533,6 +533,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.2.4.php</code></th><td>Repairs a shop that ran an early 1.2.1 build (without <code>owner_ref</code>) and whose upgrade to 1.2.2 failed: replays the idempotent steps of 1.2.1 and 1.2.2 (<code>owner_ref</code>, <code>former_owner_ref</code>, hooks including <code>actionDeleteGDPRCustomer</code>, each added only when missing). On every shop, the history rows without an owner are given the current customer of their object: at worst, the GDPR purge of that customer removes a few more rows. If the repair fails, the upgrade stops with an error: the module stays on at its previous version, and running the upgrade again repeats the script. ChatGPT now has its own box, off by default: if <code>chatgpt.com</code> was typed in "Another application", the script ticks the ChatGPT box so these connections keep working, and removes from that list every domain that has its own box (<code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>), which the Settings now refuse. A failure of this ChatGPT step is logged in Advanced Parameters &gt; Logs and never blocks the upgrade.</td></tr>
 <tr><th scope="row"><code>upgrade-1.4.0.php</code></th><td>Renames the module tab "MCP for Claude" to "MCP server" ("MCP pour Claude" to "Serveur MCP"), only in the languages where it still has its old default name: a name changed in Advanced Parameters &gt; Menus is kept. Idempotent; a failure is logged and does not block the upgrade.</td></tr>
 <tr><th scope="row"><code>upgrade-1.5.0.php</code></th><td>Declares the extension hook <code>actionMintyMcpServerOrderDocuments</code>, through which other modules add their files to an order export (<code>orders_export_documents</code>). Hooks already declared are left alone. A failure is logged and does not block the upgrade: PrestaShop creates the hook anyway when a module registers on it.</td></tr>
+<tr><th scope="row"><code>upgrade-2.0.0.php</code></th><td>Creates the table of the <code>order_create</code> idempotency keys (the queries of <code>sql/install.php</code> are idempotent). Connections and rights stay as they are.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -916,7 +917,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 50 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 60 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -961,7 +962,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-manufacturers_list"><th scope="row"><code>manufacturers_list</code></th><td>Lists the brands of the shop.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding or including tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
-<tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>.</td><td><code>products.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>; runs as a dry run unless <code>dry_run</code>=false.</td><td><code>products.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combinations_list"><th scope="row"><code>combinations_list</code></th><td>Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, cost price, minimal quantity, low stock, availability date, default, stock and images.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-combinations_generate"><th scope="row"><code>combinations_generate</code></th><td>Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combination_update"><th scope="row"><code>combination_update</code></th><td>Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, cost price, minimal quantity, low stock, availability date, default combination, images.</td><td><code>products.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
@@ -970,7 +971,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-category_get"><th scope="row"><code>category_get</code></th><td>A category with its texts in every language and its public URL.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-category_create"><th scope="row"><code>category_create</code></th><td>Creates a category, active by default, under the chosen parent category (Home by default).</td><td><code>categories.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-category_update"><th scope="row"><code>category_update</code></th><td>Changes the given fields of a category; <code>id_parent</code> moves it with its subcategories.</td><td><code>categories.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
-<tr id="tool-category_delete"><th scope="row"><code>category_delete</code></th><td>Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone.</td><td><code>categories.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-category_delete"><th scope="row"><code>category_delete</code></th><td>Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone; runs as a dry run unless <code>dry_run</code>=false.</td><td><code>categories.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-catalog" aria-labelledby="tools-catalog-title">
@@ -1052,7 +1053,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-cart_rule_get"><th scope="row"><code>cart_rule_get</code></th><td>A cart rule with its conditions, its actions, its translations and its number of uses.</td><td><code>cart_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-cart_rule_create"><th scope="row"><code>cart_rule_create</code></th><td>Creates a cart rule (free shipping, percentage, amount or free product), with or without a code.</td><td><code>cart_rules.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-cart_rule_update"><th scope="row"><code>cart_rule_update</code></th><td>Changes the given fields of a cart rule, for example to end it earlier.</td><td><code>cart_rules.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
-<tr id="tool-cart_rule_delete"><th scope="row"><code>cart_rule_delete</code></th><td>Deletes a cart rule; disabling the rule keeps its history.</td><td><code>cart_rules.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-cart_rule_delete"><th scope="row"><code>cart_rule_delete</code></th><td>Deletes a cart rule; disabling the rule keeps its history. Runs as a dry run unless <code>dry_run</code>=false.</td><td><code>cart_rules.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-price_rules_list"><th scope="row"><code>price_rules_list</code></th><td>Catalog price rules of the shop and of all shops.</td><td><code>price_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-price_rule_get"><th scope="row"><code>price_rule_get</code></th><td>A catalog price rule with its conditions and the number of products it affects.</td><td><code>price_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-price_rule_create"><th scope="row"><code>price_rule_create</code></th><td>Creates a catalog price rule and applies it to the products its conditions select, with an estimate in simulation.</td><td><code>price_rules.create</code></td><td>write</td><td>yes</td><td>yes</td></tr>
@@ -1086,12 +1087,12 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-customer_get"><th scope="row"><code>customer_get</code></th><td>A customer account with its groups, its statistics and its latest orders; addresses and phone numbers only with <code>personal_data.read</code>.</td><td><code>customers.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-customer_create"><th scope="row"><code>customer_create</code></th><td>Creates a customer account without a known password (the customer uses "Forgot your password?") and without sending an e-mail.</td><td><code>customers.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-customer_update"><th scope="row"><code>customer_update</code></th><td>Changes the given fields of a customer; <code>group_ids</code> replaces their groups.</td><td><code>customers.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
-<tr id="tool-customer_delete"><th scope="row"><code>customer_delete</code></th><td>Deletes a customer account while keeping their orders, allowing or blocking a new registration with the e-mail. Cannot be undone.</td><td><code>customers.delete</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-customer_delete"><th scope="row"><code>customer_delete</code></th><td>Deletes a customer account while keeping their orders, allowing or blocking a new registration with the e-mail. Cannot be undone; runs as a dry run unless <code>dry_run</code>=false.</td><td><code>customers.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-address_list"><th scope="row"><code>address_list</code></th><td>Active addresses of a customer.</td><td><code>addresses.read</code>, <code>personal_data.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-address_get"><th scope="row"><code>address_get</code></th><td>A customer address.</td><td><code>addresses.read</code>, <code>personal_data.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-address_create"><th scope="row"><code>address_create</code></th><td>Adds an address to a customer, with the rules of the country (postcode, state, required fields).</td><td><code>addresses.create</code>, <code>personal_data.read</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-address_update"><th scope="row"><code>address_update</code></th><td>Changes an address; an address already used by an order is archived and replaced by a corrected copy.</td><td><code>addresses.update</code>, <code>personal_data.read</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
-<tr id="tool-address_delete"><th scope="row"><code>address_delete</code></th><td>Deletes a customer address; an address used by an order is archived instead.</td><td><code>addresses.delete</code>, <code>personal_data.read</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-address_delete"><th scope="row"><code>address_delete</code></th><td>Deletes a customer address; an address used by an order is archived instead. Runs as a dry run unless <code>dry_run</code>=false.</td><td><code>addresses.delete</code>, <code>personal_data.read</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-customer_groups_list"><th scope="row"><code>customer_groups_list</code></th><td>Customer groups with their discount, their price display and their number of members.</td><td><code>customer_groups.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 </tbody></table></div>
 </section>
@@ -1119,16 +1120,16 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_get"><th scope="row"><code>order_get</code></th><td>An order: lines, totals, discounts, carrier and tracking, invoice, status history.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_states_list"><th scope="row"><code>order_states_list</code></th><td>Order statuses with their flags (paid, shipped, delivered, counted as valid).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_create_options"><th scope="row"><code>order_create_options</code></th><td>What <code>order_create</code> needs: active payment methods, statuses and carriers.</td><td><code>orders.create</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-order_create"><th scope="row"><code>order_create</code></th><td>Creates an order for an existing customer like "Add new order" in the back office; the customer receives the usual confirmation e-mail.</td><td><code>orders.create</code></td><td>write</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_update"><th scope="row"><code>order_update</code></th><td>Changes the status of an order (except Canceled: use <code>order_cancel</code>), the tracking number, the internal note, or sends a message to the customer.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs <code>confirm_paid</code>=true.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_create"><th scope="row"><code>order_create</code></th><td>Creates an order for an existing customer like "Add new order" in the back office; the customer receives the usual confirmation e-mail. <code>dry_run</code> previews the computed order through a temporary cart (modules following carts may see it); an <code>idempotency_key</code> makes a retry return the same order.</td><td><code>orders.create</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-order_update"><th scope="row"><code>order_update</code></th><td>Changes the status of an order (except Canceled: use <code>order_cancel</code>), the tracking number, the internal note, or sends a message to the customer.</td><td><code>orders.update</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
+<tr id="tool-order_cancel"><th scope="row"><code>order_cancel</code></th><td>Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs <code>confirm_paid</code>=true. Runs as a dry run unless <code>dry_run</code>=false.</td><td><code>orders.delete</code>, <code>orders.update</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_edit_options"><th scope="row"><code>order_edit_options</code></th><td>What is possible on an order right now and the useful identifiers (lines, discounts, shipments, invoices, amount left to refund).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_documents_list"><th scope="row"><code>order_documents_list</code></th><td>Invoices, delivery slips, credit slips and payments of an order, without the PDFs.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-orders_export_documents"><th scope="row"><code>orders_export_documents</code></th><td>Zip archive of the PDF invoices, delivery slips and credit slips of up to 50 orders, with the files other modules add, behind a download link valid one hour; <code>next_cursor</code> walks hundreds of orders.</td><td><code>orders.read</code>, <code>personal_data.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_set_carrier"><th scope="row"><code>order_set_carrier</code></th><td>Changes the carrier of a shipment; PrestaShop recalculates the shipping costs and the totals.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_set_address"><th scope="row"><code>order_set_address</code></th><td>Replaces the delivery or invoice address with another address of the customer; taxes and totals recalculated.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_add_payment"><th scope="row"><code>order_add_payment</code></th><td>Records a payment received for an order, without changing its status.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_add_discount"><th scope="row"><code>order_add_discount</code></th><td>Adds a discount to an order (percentage, amount including tax or free shipping).</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_add_payment"><th scope="row"><code>order_add_payment</code></th><td>Records a payment received for an order, without changing its status.</td><td><code>orders.update</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-order_add_discount"><th scope="row"><code>order_add_discount</code></th><td>Adds a discount to an order (percentage, amount including tax or free shipping).</td><td><code>orders.update</code></td><td>write</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_delete_discount"><th scope="row"><code>order_delete_discount</code></th><td>Removes a discount from an order.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_generate_invoice"><th scope="row"><code>order_generate_invoice</code></th><td>Generates the invoice of an order that has none; the invoice number is final.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_set_invoice_note"><th scope="row"><code>order_set_invoice_note</code></th><td>Writes or clears the note printed on the PDF invoice.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
@@ -1430,7 +1431,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <script type="application/json" id="mcp-tool-catalog">
 {
  "module": "mintymcpserver",
- "module_version": "1.5.0",
+ "module_version": "2.0.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
   "total_regular": 216,
@@ -1440,7 +1441,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   "compact_mode": 3,
   "read_only": 97,
   "write": 119,
-  "dry_run": 50,
+  "dry_run": 60,
   "recorded_in_history": 89
  },
  "fields": {
@@ -1665,7 +1666,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_delete",
    "title": "Delete a product",
-   "description": "Permanently deletes a product with its images and combinations. Cannot be undone with change_revert.",
+   "description": "Permanently deletes a product with its images and combinations. Cannot be undone with change_revert; runs as a dry run unless dry_run=false.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1674,7 +1675,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },
@@ -1809,7 +1810,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "category_delete",
    "title": "Delete a category",
-   "description": "Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone.",
+   "description": "Deletes a category and its subcategories like the back office does; the products move to the parent category. Cannot be undone; runs as a dry run unless dry_run=false.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1818,7 +1819,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },
@@ -2642,7 +2643,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "cart_rule_delete",
    "title": "Delete a cart rule",
-   "description": "Deletes a cart rule; disabling the rule keeps its history.",
+   "description": "Deletes a cart rule; disabling the rule keeps its history. Runs as a dry run unless dry_run=false.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2651,7 +2652,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },
@@ -2946,7 +2947,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "customer_delete",
    "title": "Delete a customer",
-   "description": "Deletes a customer account while keeping their orders, allowing or blocking a new registration with the e-mail. Cannot be undone.",
+   "description": "Deletes a customer account while keeping their orders, allowing or blocking a new registration with the e-mail. Cannot be undone; runs as a dry run unless dry_run=false.",
    "group": "customers",
    "group_label": "Customers, addresses and groups",
    "rights": [
@@ -2955,7 +2956,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },
@@ -3030,7 +3031,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "address_delete",
    "title": "Delete an address",
-   "description": "Deletes a customer address; an address used by an order is archived instead.",
+   "description": "Deletes a customer address; an address used by an order is archived instead. Runs as a dry run unless dry_run=false.",
    "group": "customers",
    "group_label": "Customers, addresses and groups",
    "rights": [
@@ -3040,7 +3041,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": true,
    "availability": "always"
   },
@@ -3229,7 +3230,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_create",
    "title": "Create an order",
-   "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail.",
+   "description": "Creates an order for an existing customer like \"Add new order\" in the back office; the customer receives the usual confirmation e-mail. dry_run previews the computed order through a temporary cart (modules following carts may see it); an idempotency_key makes a retry return the same order.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
@@ -3238,7 +3239,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": false,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"
   },
@@ -3254,14 +3255,14 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"
   },
   {
    "name": "order_cancel",
    "title": "Cancel an order",
-   "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs confirm_paid=true.",
+   "description": "Cancels an order (Canceled status, customer notified as from the back office); refunds nothing, so a paid order not fully refunded needs confirm_paid=true. Runs as a dry run unless dry_run=false.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
@@ -3271,7 +3272,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": true,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"
   },
@@ -3368,7 +3369,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": false,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"
   },
@@ -3384,7 +3385,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "read_only": false,
    "destructive": false,
    "idempotent": false,
-   "dry_run": false,
+   "dry_run": true,
    "recorded_in_history": false,
    "availability": "always"
   },
