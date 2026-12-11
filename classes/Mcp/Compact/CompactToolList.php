@@ -128,7 +128,7 @@ final class CompactToolList
     {
         return sprintf(
             'The tools are listed in compact form: call %s directly; find the other tools with %s, then run them with %s (tools that only read) or %s (tools that change the shop). '
-            . 'To apply the same write tool to several objects (up to %d), use %s: one dry run of every item, one confirmation, one run, one entry in the history. A tool the search does not return is not available on this connection.',
+            . 'To apply the same write tool to several objects (up to %d), use %s: one dry run of every item, one confirmation, one run; each item is recorded in the history like a direct call. A tool the search does not return is not available on this connection.',
             implode(', ', self::PINNED),
             self::SEARCH_TOOL,
             self::READ_TOOL,
@@ -200,9 +200,9 @@ final class CompactToolList
             self::BATCH_TOOL,
             'Run one write tool on several items',
             'Run the same shop tool that changes data on 1 to ' . WriteBatch::MAX_ITEMS . ' items in one call, e.g. the same price change on 20 products, so that the user confirms once. '
-            . 'dry_run is true by default: when the tool offers dry_run, every item runs as a dry run and its preview is returned; otherwise only the arguments and the rights are checked, nothing runs. '
-            . 'Show the previews, get the user\'s confirmation, then call again with dry_run false: every item runs, a failing item does not stop the others, and the whole batch is one change of the history (change_revert undoes it). '
-            . 'Each item counts as one call for the rate limit. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
+            . 'dry_run is true by default: when the tool offers dry_run, every item runs as a dry run and its preview is returned; otherwise nothing runs and only the declared rights and the argument schema are checked (the checks on the objects and the shop run only for real). '
+            . 'Show the previews, get the user\'s confirmation, then call again with dry_run false: every item runs, a failing item does not stop the others, and each item is its own change of the history (the answer gives the change_ids to undo with changes_revert_batch, and says which items cannot be undone). '
+            . 'Each item counts as one call for the rate limit: the batch stops at the rate limit or when the request runs out of time, and returns the items not run, to send again. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
             [
                 'name' => ['type' => 'string', 'description' => 'Exact name of a write tool, as returned by ' . self::SEARCH_TOOL . '.', 'maxLength' => 64],
                 'items' => [

@@ -148,7 +148,7 @@ The complete list of rights, with their back-office tab, permission and presets,
 
 ## Compact mode
 
-A long tool list weighs on every request, and some clients cap it. With **Settings > Compact list of tools** (on by default for new installations), `tools/list` only returns `shop_get_context`, `shop_search_tools` (search among the tools allowed for this token, with their schema), `shop_run_read_tool` (refuses any writing tool), `shop_run_write_tool` (annotated as destructive so the client asks for confirmation) and `shop_run_write_batch` (the same write tool on 1 to 30 items with one confirmation: dry run of every item by default, then one run whose writes form a single change of the history). Rights, rate limiting and audit are the same as for a direct call, and the audit log records the tool actually run. After switching modes, refresh the tool list in the client's settings.
+A long tool list weighs on every request, and some clients cap it. With **Settings > Compact list of tools** (on by default for new installations), `tools/list` only returns `shop_get_context`, `shop_search_tools` (search among the tools allowed for this token, with their schema), `shop_run_read_tool` (refuses any writing tool), `shop_run_write_tool` (annotated as destructive so the client asks for confirmation) and `shop_run_write_batch` (the same write tool on 1 to 30 items with one confirmation: dry run of every item by default, then one run where each item is its own change of the history, undone together with `changes_revert_batch`). Rights, rate limiting and audit are the same as for a direct call, and the audit log records the tool actually run. After switching modes, refresh the tool list in the client's settings.
 
 ## Change history and undo
 
