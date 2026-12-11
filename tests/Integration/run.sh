@@ -5,8 +5,11 @@
 #   tests/Integration/run.sh [module dir]          # default: this repository
 #   PS_IMAGE=prestashop/prestashop-flashlight:9.0.0-8.1-nginx tests/Integration/run.sh
 #
-# The module is mounted as is: vendor/ is the committed production one. Steps: the module installs,
-# the back office boots, smoke.py calls every read tool, integration.py runs the write scenarios.
+# The module directory is mounted as is, working tree included. In CI, vendor/ is the committed
+# production one; after a local composer install it holds the dev dependencies and a dev autoloader,
+# which hides a forgotten composer build-vendor: the script warns about it.
+# Steps: the module installs, the back office boots, smoke.py calls every read tool, integration.py
+# runs the write scenarios.
 # Containers are removed at the end; their logs are printed on failure.
 # KEEP=1 keeps the shop running after a successful run, to look at it by hand.
 set -euo pipefail
@@ -36,27 +39,40 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if git -C "$MODULE" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$MODULE" diff --quiet HEAD -- vendor; then
+    echo "WARNING: vendor/ differs from the committed one (composer install?): this run does not test the"
+    echo "         autoloader that ships. Run composer build-vendor first to test it."
+fi
+
 echo "== Shop ($IMAGE)"
 docker network create "$NET" >/dev/null
 docker run -d --name "$DB" --network "$NET" -e MARIADB_ROOT_PASSWORD=prestashop -e MARIADB_DATABASE=prestashop "$DB_IMAGE" >/dev/null
-for i in $(seq 1 60); do docker exec "$DB" mariadb -uroot -pprestashop -e 'select 1' >/dev/null 2>&1 && break; sleep 2; done
+ready=
+for i in $(seq 1 60); do docker exec "$DB" mariadb -uroot -pprestashop -e 'select 1' >/dev/null 2>&1 && ready=1 && break; sleep 2; done
+[ -n "$ready" ] || { echo "MariaDB did not start within 120 s"; exit 1; }
 docker run -d --name "$SHOP" --network "$NET" -p "$PORT:80" \
     -e MYSQL_HOST="$DB" -e MYSQL_USER=root -e MYSQL_PASSWORD=prestashop -e MYSQL_DATABASE=prestashop \
     -e PS_DOMAIN="localhost:$PORT" -e DEBUG_MODE=true \
     -v "$MODULE":/var/www/html/modules/mintymcpserver "$IMAGE" >/dev/null
+ready=
 for i in $(seq 1 90); do
-    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && break; sleep 2
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && ready=1 && break; sleep 2
 done
-PS_VERSION=$(docker exec "$SHOP" sh -c "grep -o \"VERSION = '[0-9.]*'\" src/Core/Version.php" | grep -o '[0-9.]*[0-9]')
+[ -n "$ready" ] || { echo "The shop did not answer 200 within 180 s"; exit 1; }
+PS_VERSION=$(docker exec -w /var/www/html "$SHOP" php -r 'require "vendor/autoload.php"; echo PrestaShop\PrestaShop\Core\Version::VERSION;')
 docker exec "$SHOP" php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'; echo "PrestaShop $PS_VERSION"
+# The only place that knows from which version the order line tools are gone: from PrestaShop 9.2 the
+# core line handlers need the back-office container (OrderLineTools), so the module does not list them.
+# smoke.py counts the tools with it, integration.py checks the order lines with it.
+ORDER_LINES_EDITABLE=$(python3 -I -c 'import sys; print(int(tuple(map(int, sys.argv[1].split(".")[:2])) < (9, 2)))' "$PS_VERSION")
 # Tools the shop lists: those of docs/tool-catalog.json, except PrettyBlocks (not installed on the
-# test shop), the compact-mode ones (listed instead of the others only when compact mode is on) and,
-# from PrestaShop 9.2, the order line tools (OrderLineTools: the core needs the back-office container).
+# test shop), the compact-mode ones (listed instead of the others only when compact mode is on) and
+# the order line tools where they are gone.
 if [ -z "${EXPECTED_TOOLS:-}" ]; then
-    EXPECTED_TOOLS=$(python3 -I - "$MODULE/docs/tool-catalog.json" "$PS_VERSION" <<'PY'
+    EXPECTED_TOOLS=$(python3 -I - "$MODULE/docs/tool-catalog.json" "$ORDER_LINES_EDITABLE" <<'PY'
 import json, sys
 tools = json.load(open(sys.argv[1]))['tools']
-skip = {'order_add_product', 'order_update_product', 'order_delete_product'} if tuple(map(int, sys.argv[2].split('.')[:2])) >= (9, 2) else set()
+skip = set() if sys.argv[2] == '1' else {'order_add_product', 'order_update_product', 'order_delete_product'}
 print(sum(t['group'] not in ('prettyblocks', 'compact') and name not in skip for name, t in tools.items()))
 PY
 )
@@ -86,4 +102,4 @@ echo "== Smoke test: every read tool"
 python3 -I "$HERE/smoke.py" "http://localhost:$PORT" "$KEY" "$EXPECTED_TOOLS" --reads-only
 
 echo "== Write scenarios"
-DB_CONTAINER="$DB" python3 -I "$HERE/integration.py" "http://localhost:$PORT" "$KEY"
+DB_CONTAINER="$DB" ORDER_LINES_EDITABLE="$ORDER_LINES_EDITABLE" python3 -I "$HERE/integration.py" "http://localhost:$PORT" "$KEY"

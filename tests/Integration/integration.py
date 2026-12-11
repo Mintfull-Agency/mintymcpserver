@@ -1,6 +1,6 @@
 """Integration tests of the riskiest writes on a real PrestaShop shop (standard library only).
 
-  DB_CONTAINER=<MariaDB container> python3 -I integration.py <base url> <access key>
+  DB_CONTAINER=<MariaDB container> ORDER_LINES_EDITABLE=0|1 python3 -I integration.py <base url> <access key>
 
 Each scenario calls the MCP tools and then reads the database of the shop (docker exec on the
 MariaDB container) to check what the write really did: rows created, quantities, amounts, stock,
@@ -9,11 +9,18 @@ and that nothing else changed. Scenarios are independent: each creates the order
 The IDs are those of the demo data of the Flashlight image (customer 2 and its address 2, the mugs
 6, 7 and 8 without combinations nor tax, carrier 2, order states 2 "Payment accepted" and
 5 "Delivered"): another shop needs its own.
+
+ORDER_LINES_EDITABLE (set by run.sh from the PrestaShop version) says whether the order line tools
+must work on this core: the scenario does not take it from the module, which could hide them by mistake.
 """
-import json, os, subprocess, sys, traceback, urllib.error, urllib.request
+import json, os, subprocess, sys, traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mcp_client  # noqa: E402
 
 BASE, KEY = sys.argv[1].rstrip('/'), sys.argv[2]
 DB = os.environ['DB_CONTAINER']
+ORDER_LINES_EDITABLE = os.environ['ORDER_LINES_EDITABLE'] == '1'
 CUSTOMER, ADDRESS, CARRIER = 2, 2, 2
 PAID, DELIVERED = 2, 5
 
@@ -22,22 +29,16 @@ class Failure(Exception):
     pass
 
 
+def rpc(method, params):
+    try:
+        return mcp_client.post(BASE, KEY, method, params)
+    except ValueError as e:
+        raise Failure(f'{method} {json.dumps(params)[:120]}: {e}')
+
+
 def tool(name, args, expect_error=False):
     """Calls a tool; returns its structured answer. Fails on an error unless expect_error."""
-    req = urllib.request.Request(
-        BASE + '/module/mintymcpserver/mcp',
-        data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                         'params': {'name': name, 'arguments': args}}).encode(),
-        headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json',
-                 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18'})
-    try:
-        body = urllib.request.urlopen(req, timeout=120).read().decode()
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
-    try:
-        data = json.loads(body)
-    except ValueError:
-        raise Failure(f'{name}: not JSON: {body[:300]!r}')
+    data = rpc('tools/call', {'name': name, 'arguments': args})
     if 'error' in data:
         raise Failure(f'{name}: JSON-RPC error {data["error"]}')
     result = data['result']
@@ -49,12 +50,7 @@ def tool(name, args, expect_error=False):
 
 
 def tool_names():
-    req = urllib.request.Request(
-        BASE + '/module/mintymcpserver/mcp',
-        data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}}).encode(),
-        headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json',
-                 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18'})
-    return {t['name'] for t in json.loads(urllib.request.urlopen(req, timeout=120).read())['result']['tools']}
+    return {t['name'] for t in rpc('tools/list', {})['result']['tools']}
 
 
 def sql(query):
@@ -98,6 +94,18 @@ def new_order(lines, state=PAID):
     return order['id_order']
 
 
+def paid_total(order):
+    """What the order totals add up to, tax included."""
+    return num(float(order['total_products_wt']) + float(order['total_shipping_tax_incl'])
+               + float(order['total_wrapping_tax_incl']) - float(order['total_discounts_tax_incl']))
+
+
+def stock_level(id_product, quantity):
+    """Puts the available stock of a product back to a level, so that a kept shop can run the scenarios again."""
+    if stock(id_product) != quantity:
+        tool('stock_set_quantity', {'product_id': id_product, 'quantity': quantity, 'dry_run': False})
+
+
 def detail(id_order, id_product):
     return one(f'SELECT * FROM ps_order_detail WHERE id_order = {id_order} AND product_id = {id_product}')
 
@@ -116,9 +124,7 @@ def order_create():
     lines = {d['product_id']: int(d['product_quantity']) for d in sql(f'SELECT product_id, product_quantity FROM ps_order_detail WHERE id_order = {id_order}')}
     expect(lines, {'6': 2, '7': 1}, 'order lines')
     expect(num(order['total_paid_tax_incl']), num(answer['total_paid_tax_incl']), 'total paid stored vs answered')
-    expect(num(order['total_paid_tax_incl']),
-           num(float(order['total_products_wt']) + float(order['total_shipping_tax_incl']) - float(order['total_discounts_tax_incl'])),
-           'total paid = products + shipping - discounts')
+    expect(num(order['total_paid_tax_incl']), paid_total(order), 'total paid = products + shipping + wrapping - discounts')
     expect(num(order['total_products_wt']), num(sum(float(d['total_price_tax_incl']) for d in sql(f'SELECT total_price_tax_incl FROM ps_order_detail WHERE id_order = {id_order}'))),
            'products total = sum of the lines')
     expect(count(f'ps_order_history WHERE id_order = {id_order} AND id_order_state = {PAID}'), 1, 'status history')
@@ -138,8 +144,8 @@ def order_refund_partial():
     tool('order_refund_partial', {**args, 'dry_run': False})
     slip = one(f'SELECT * FROM ps_order_slip WHERE id_order = {id_order}')
     expect((num(slip['total_products_tax_incl']), num(slip['total_shipping_tax_incl'])), (5.0, 2.0), 'credit slip products and shipping')
-    expect(one(f'SELECT product_quantity, amount_tax_incl FROM ps_order_slip_detail WHERE id_order_slip = {slip["id_order_slip"]}'),
-           {'product_quantity': '1', 'amount_tax_incl': '5.000000'}, 'credit slip line')
+    slip_line = one(f'SELECT product_quantity, amount_tax_incl FROM ps_order_slip_detail WHERE id_order_slip = {slip["id_order_slip"]}')
+    expect((slip_line['product_quantity'], num(slip_line['amount_tax_incl'])), ('1', 5.0), 'credit slip line')
     line = detail(id_order, 6)
     expect((line['product_quantity_refunded'], num(line['total_refunded_tax_incl'])), ('1', 5.0), 'refunded quantity and amount of the line')
     # Not delivered: the refunded quantity goes back in stock.
@@ -183,20 +189,22 @@ def stock_set_quantity():
     tool('stock_set_quantity', {'product_id': 8, 'quantity': before + 40})  # dry_run by default
     expect(stock(8), before, 'stock after a dry run')
 
-    tool('stock_set_quantity', {'product_id': 8, 'quantity': 50, 'dry_run': False})
+    # A new quantity always different from the current one, so that it makes a movement on a kept shop too.
+    target = before + 7
+    tool('stock_set_quantity', {'product_id': 8, 'quantity': target, 'dry_run': False})
     tool('stock_set_quantity', {'product_id': 8, 'delta': -3, 'dry_run': False})
-    expect(stock(8), 47, 'available quantity')
+    expect(stock(8), target - 3, 'available quantity')
     got = tool('stock_get', {'product_id': 8})
     row = one('SELECT physical_quantity, reserved_quantity FROM ps_stock_available WHERE id_product = 8 AND id_product_attribute = 0')
     expect((got['quantity'], got['physical_quantity'], got['reserved_quantity']),
-           (47, int(row['physical_quantity']), int(row['reserved_quantity'])), 'stock_get against the database')
-    expect(got['physical_quantity'], 47 + got['reserved_quantity'], 'physical = available + reserved')
+           (target - 3, int(row['physical_quantity']), int(row['reserved_quantity'])), 'stock_get against the database')
+    expect(got['physical_quantity'], target - 3 + got['reserved_quantity'], 'physical = available + reserved')
     rows = sql('SELECT physical_quantity, sign, id_employee FROM ps_stock_mvt WHERE id_stock IN '
                '(SELECT id_stock_available FROM ps_stock_available WHERE id_product = 8) ORDER BY id_stock_mvt DESC LIMIT 2')
     expect(len(rows) == 2 and count('ps_stock_mvt WHERE id_stock IN (SELECT id_stock_available FROM ps_stock_available WHERE id_product = 8)') == movements + 2,
            True, 'two stock movements recorded')
     expect((rows[0]['physical_quantity'], rows[0]['sign'], rows[0]['id_employee']), ('3', '-1', '1'), 'movement of the delta')
-    expect((rows[1]['physical_quantity'], rows[1]['sign']), (str(abs(50 - before)), '1' if 50 >= before else '-1'), 'movement of the new quantity')
+    expect((rows[1]['physical_quantity'], rows[1]['sign']), ('7', '1'), 'movement of the new quantity')
 
 
 PRODUCT_IGNORED = {'date_upd'}
@@ -228,6 +236,7 @@ def order_lines():
     line_tools = {'order_add_product', 'order_update_product', 'order_delete_product'}
     # An order not shipped: its lines are editable wherever the core lets the module do it.
     can_edit = tool('order_edit_options', {'id_order': new_order([(6, 1)])})['available_actions']['order_add_product']
+    expect(can_edit, ORDER_LINES_EDITABLE, 'order lines editable on this PrestaShop (order_edit_options)')
     if not can_edit:
         expect(line_tools & names, set(), 'order line tools not listed on this PrestaShop')
         print('  (order lines not editable outside the back office on this PrestaShop: tools not listed, checked)')
@@ -246,13 +255,15 @@ def order_lines():
     expect(count(f'ps_order_detail WHERE id_order = {id_order}'), 1, 'lines after the deletion')
     order = one(f'SELECT * FROM ps_orders WHERE id_order = {id_order}')
     expect(num(order['total_products_wt']), 30.0, 'products total recomputed')
-    expect(num(order['total_paid_tax_incl']),
-           num(float(order['total_products_wt']) + float(order['total_shipping_tax_incl']) - float(order['total_discounts_tax_incl'])),
-           'total paid recomputed')
+    expect(num(order['total_paid_tax_incl']), paid_total(order), 'total paid recomputed')
 
 
 SCENARIOS = [order_create, order_refund_partial, order_refund_standard, order_return_products,
              stock_set_quantity, product_update, order_lines]
+
+# The orders of the scenarios use up the mugs: back to a known level first.
+for id_product in (6, 7):
+    stock_level(id_product, 300)
 
 failures = []
 for scenario in SCENARIOS:
