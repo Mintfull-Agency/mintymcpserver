@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit;
 
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Service\ProductService;
 use Mintfull\MintyMcpServer\Service\TaxRateResolver;
@@ -31,7 +35,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createStub(StockService::class);
         $reader->method('otherShops')->willReturn([['id' => 2, 'name' => 'Outlet']]);
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader);
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)));
 
         $this->expectException(ConflictException::class);
         $this->expectExceptionMessage('shared with Outlet (2)');
@@ -45,7 +49,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createMock(StockService::class);
         $reader->expects(self::never())->method('otherShops');
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader);
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)));
 
         // Stops on the missing name, before any write: enough to see the stock was not consulted.
         $this->expectException(InvalidArgumentsException::class);

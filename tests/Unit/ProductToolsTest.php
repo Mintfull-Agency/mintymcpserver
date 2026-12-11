@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
 use Mintfull\MintyMcpServer\Security\AccessReport;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
@@ -332,6 +333,38 @@ final class ProductToolsTest extends TestCase
 
         self::assertInstanceOf(ProductChanges::class, $captured);
         self::assertSame(['available_now' => [1 => 'Ships in 24 h'], 'available_later' => [1 => 'Ships in 3 weeks']], $captured->langFields);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function confirmOverLimitProvider(): iterable
+    {
+        yield 'not given' => [[], false];
+        yield 'confirmed' => [['confirm_over_limit' => true], true];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('confirmOverLimitProvider')]
+    public function testProductUpdate_ConfirmOverLimit_IsPassedToThePriceGuard(array $arguments, bool $confirmed): void
+    {
+        $captured = null;
+        $service = $this->createMock(ProductService::class);
+        $service->expects(self::once())->method('update')->willReturnCallback(
+            static function (int $id, ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops, ?GuardedCall $call) use (&$captured): array {
+                $captured = $call;
+
+                return ['id_product' => $id];
+            }
+        );
+
+        ($this->tool($service, 'product_update')->handler)(new Args(['id_product' => 47, 'price_tax_excl' => 90] + $arguments), $this->context(self::FULL));
+
+        self::assertInstanceOf(GuardedCall::class, $captured);
+        self::assertSame('product_update', $captured->tool);
+        self::assertSame($confirmed, $captured->confirmed);
     }
 
     /**

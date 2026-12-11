@@ -7,12 +7,14 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\CatalogStructure;
 use Mintfull\MintyMcpServer\CatalogStructure\PriceRuleParser;
 use Mintfull\MintyMcpServer\CatalogStructure\PriceRuleRepository;
 use Mintfull\MintyMcpServer\CatalogStructure\PriceRuleService;
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Tool\PriceRuleTools;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 final class PriceRuleToolsTest extends CatalogStructureTestCase
@@ -39,7 +41,8 @@ final class PriceRuleToolsTest extends CatalogStructureTestCase
             $this->service,
             $this->scope(),
             $this->languages(),
-            $this->createStub(ModuleLogger::class)
+            $this->createStub(ModuleLogger::class),
+            $this->priceGuard()
         );
     }
 
@@ -184,5 +187,77 @@ final class PriceRuleToolsTest extends CatalogStructureTestCase
         $result = $this->call($this->tools, 'price_rule_create', ['name' => 'Soldes', 'reduction' => 10]);
 
         self::assertArrayNotHasKey('warnings', $result);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int, bool}>
+     */
+    public static function ruleLimitProvider(): iterable
+    {
+        yield 'percentage below the limit' => [['reduction_type' => 'percentage', 'reduction' => 30], 50, false];
+        yield 'percentage at the limit' => [['reduction_type' => 'percentage', 'reduction' => 50], 50, false];
+        yield 'percentage above the limit' => [['reduction_type' => 'percentage', 'reduction' => 70], 50, true];
+        yield 'percentage above, limit 0' => [['reduction_type' => 'percentage', 'reduction' => 70], 0, false];
+        yield 'amount: no price to compare with' => [['reduction_type' => 'amount', 'reduction' => 500], 50, false];
+        yield 'percentage on a fixed price: not measured' => [['reduction_type' => 'percentage', 'reduction' => 70, 'price' => 10], 50, false];
+    }
+
+    /**
+     * @param array<string, mixed> $terms
+     */
+    #[DataProvider('ruleLimitProvider')]
+    public function testCreateRule_DryRun_ReportsAReductionAboveTheLimit(array $terms, int $limit, bool $over): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $limit;
+        $this->service->expects(self::never())->method('create');
+
+        $result = $this->call($this->tools, 'price_rule_create', ['name' => 'Soldes'] + $terms);
+
+        self::assertSame($over, isset($result['over_limit']));
+        self::assertSame($over, $result['would_be_refused'] ?? false);
+    }
+
+    public function testCreateRule_AboveTheLimitWithoutConfirmation_IsRefused(): void
+    {
+        $this->service->expects(self::never())->method('create');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('The discount of 70 % on the new catalog price rule is above the limit of 50 %');
+
+        $this->call($this->tools, 'price_rule_create', ['name' => 'Soldes', 'reduction_type' => 'percentage', 'reduction' => 70, 'dry_run' => false]);
+    }
+
+    public function testCreateRule_AboveTheLimitConfirmed_CreatesItAndAudits(): void
+    {
+        $this->auditLog->expects(self::once())->method('add')->willReturn(5);
+        $this->service->expects(self::once())->method('create')->willReturn(9);
+
+        $result = $this->call($this->tools, 'price_rule_create', [
+            'name' => 'Soldes', 'reduction_type' => 'percentage', 'reduction' => 70, 'dry_run' => false, 'confirm_over_limit' => true,
+        ]);
+
+        self::assertTrue($result['created']);
+    }
+
+    public function testUpdateRule_NewPercentageAboveTheLimit_IsRefused(): void
+    {
+        $this->rules->method('conditions')->willReturn([]);
+        $this->service->expects(self::never())->method('update');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('catalog price rule #5 is above the limit');
+
+        $this->call($this->tools, 'price_rule_update', ['price_rule_id' => 5, 'reduction_type' => 'percentage', 'reduction' => 80, 'dry_run' => false]);
+    }
+
+    public function testUpdateRule_DatesOnly_IsNotMeasuredAgain(): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 1;
+        $this->rules->method('conditions')->willReturn([]);
+        $this->service->expects(self::once())->method('update');
+
+        $result = $this->call($this->tools, 'price_rule_update', ['price_rule_id' => 5, 'date_to' => '2026-12-31', 'dry_run' => false]);
+
+        self::assertTrue($result['updated']);
     }
 }

@@ -309,6 +309,11 @@ if (!class_exists('CartRule')) {
             return true;
         }
 
+        public function update(): bool
+        {
+            return true;
+        }
+
         public function delete(): bool
         {
             self::$deleted[] = $this;

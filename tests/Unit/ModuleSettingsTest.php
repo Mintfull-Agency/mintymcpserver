@@ -100,4 +100,31 @@ final class ModuleSettingsTest extends TestCase
         // Idempotent: a second run finds nothing to move.
         self::assertSame([], $settings->moveNamedApplicationsOutOfExtraHosts());
     }
+
+    /**
+     * @return iterable<string, array{mixed, int, int}>
+     */
+    public static function priceLimitsProvider(): iterable
+    {
+        yield 'no value (shop upgraded from an older version): defaults' => [null, 50, 50];
+        yield 'switched off' => ['0', 0, 0];
+        yield 'set' => ['30', 30, 30];
+        yield 'beyond the bounds' => ['5000', 100, 1000];
+        yield 'negative' => ['-5', 0, 0];
+        yield 'not a number: default' => ['abc', 50, 50];
+    }
+
+    #[DataProvider('priceLimitsProvider')]
+    public function testPriceLimits_StoredValue_IsReadWithAFallback(mixed $stored, int $discount, int $priceChange): void
+    {
+        unset(\Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT], \Configuration::$values[ModuleSettings::KEY_MAX_PRICE_CHANGE_PERCENT]);
+        if (null !== $stored) {
+            \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $stored;
+            \Configuration::$values[ModuleSettings::KEY_MAX_PRICE_CHANGE_PERCENT] = $stored;
+        }
+        $settings = new ModuleSettings();
+
+        self::assertSame($discount, $settings->maxDiscountPercent(1));
+        self::assertSame($priceChange, $settings->maxPriceChangePercent(1));
+    }
 }

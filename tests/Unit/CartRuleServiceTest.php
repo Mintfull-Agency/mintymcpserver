@@ -4,11 +4,22 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit;
 
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\CartRuleChanges;
+use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
+use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\CartRuleRepository;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
+use Mintfull\MintyMcpServer\Security\AccessReport;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\CartRuleService;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,10 +27,21 @@ use PHPUnit\Framework\TestCase;
 
 final class CartRuleServiceTest extends TestCase
 {
+    private const DATES = ['date_from' => '2026-12-01 00:00:00', 'date_to' => '2026-12-31 23:59:59'];
+
+    /** @var array<string, mixed> */
+    private array $configuration = [];
+
+    protected function setUp(): void
+    {
+        $this->configuration = \Configuration::$values;
+    }
+
     protected function tearDown(): void
     {
         \Shop::$multistore = false;
         \CartRule::$deleted = [];
+        \Configuration::$values = $this->configuration;
     }
 
     /**
@@ -79,7 +101,78 @@ final class CartRuleServiceTest extends TestCase
         self::assertCount(1, \CartRule::$deleted);
     }
 
-    private function service(bool $restrictToShopSucceeds = true): CartRuleService
+    /**
+     * @return iterable<string, array{array<string, scalar>, int, bool}>
+     */
+    public static function discountLimitProvider(): iterable
+    {
+        yield 'percent below the limit' => [['reduction_percent' => 40.0], 50, false];
+        yield 'percent at the limit' => [['reduction_percent' => 50.0], 50, false];
+        yield 'percent above the limit' => [['reduction_percent' => 60.0], 50, true];
+        yield 'percent above, limit 0' => [['reduction_percent' => 90.0], 0, false];
+        yield 'amount below the order minimum limit' => [['reduction_amount' => 20.0, 'minimum_amount' => 50.0], 50, false];
+        yield 'amount above the order minimum limit' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0], 50, true];
+        yield 'amount without a minimum: not measured' => [['reduction_amount' => 300.0], 50, false];
+        yield 'amount and minimum on other tax bases: not measured' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'minimum_amount_tax' => true], 50, false];
+        yield 'amount in another currency than the minimum: not measured' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'reduction_currency' => 2], 50, false];
+        // Product 5 costs 40 before any reduction.
+        yield 'amount on a product, below' => [['reduction_amount' => 10.0, 'reduction_product' => 5], 50, false];
+        yield 'amount on a product, above' => [['reduction_amount' => 30.0, 'reduction_product' => 5], 50, true];
+    }
+
+    /**
+     * @param array<string, scalar> $fields
+     */
+    #[DataProvider('discountLimitProvider')]
+    public function testCreate_DiscountAgainstTheLimit_IsRefusedOnlyAboveIt(array $fields, int $limit, bool $refused): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $limit;
+        $audit = $this->createMock(AuditLogRepository::class);
+        $audit->expects(self::never())->method('add');
+
+        try {
+            $result = $this->service(auditLog: $audit)->create(new CartRuleChanges($fields, [1 => 'Promo'], false), 1, 1, $this->call(false));
+            self::assertFalse($refused, 'The cart rule should be refused.');
+            self::assertArrayNotHasKey('over_limit', $result);
+        } catch (ConflictException $e) {
+            self::assertTrue($refused, $e->getMessage());
+            self::assertStringContainsString('the new cart rule is above the limit of ' . $limit . ' %', $e->getMessage());
+        }
+    }
+
+    public function testCreate_AboveTheLimitConfirmed_CreatesItAndAudits(): void
+    {
+        $audit = $this->createMock(AuditLogRepository::class);
+        $audit->expects(self::once())->method('add')->willReturn(8);
+
+        $result = $this->service(auditLog: $audit)->create(new CartRuleChanges(['reduction_percent' => 70.0], [1 => 'Promo'], false), 1, 1, $this->call(true));
+
+        self::assertSame(70.0, $result['over_limit'][0]['value_percent']);
+    }
+
+    public function testUpdate_NewPercentAboveTheLimit_IsRefused(): void
+    {
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('cart rule #4 is above the limit of 50 %');
+
+        $this->service()->update(4, new CartRuleChanges(self::DATES + ['reduction_percent' => 80.0], [1 => 'Promo'], false), 1, 1, new \Employee(5), $this->call(false));
+    }
+
+    private function call(bool $confirmed): GuardedCall
+    {
+        $context = new AuthContext(
+            new Token(1, 5, 1, 'test', 'mcp_test', Capability::cases(), [], null, null, null, null, new \DateTimeImmutable()),
+            new \Employee(5),
+            1,
+            1,
+            new AccessReport(Capability::cases(), []),
+            '127.0.0.1'
+        );
+
+        return new GuardedCall('cart_rule_create', $context, $confirmed);
+    }
+
+    private function service(bool $restrictToShopSucceeds = true, ?AuditLogRepository $auditLog = null): CartRuleService
     {
         $repository = $this->createStub(CartRuleRepository::class);
         $repository->method('idByCode')->willReturnCallback(static fn (string $code): int => 'TAKEN' === $code ? 3 : 0);
@@ -107,6 +200,10 @@ final class CartRuleServiceTest extends TestCase
         $customers = $this->createStub(CustomerRepository::class);
         $customers->method('isVisibleInShop')->willReturnCallback(static fn (int $id): bool => 2 === $id);
 
-        return new CartRuleService($repository, $catalog, $languages, $customers);
+        $prices = $this->createStub(PriceReader::class);
+        $prices->method('regularPrice')->willReturnCallback(static fn (int $idProduct): ?float => 5 === $idProduct ? 40.0 : null);
+        $guard = new PriceGuard(new ModuleSettings(), $auditLog ?? $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class));
+
+        return new CartRuleService($repository, $catalog, $languages, $customers, $guard, $prices);
     }
 }

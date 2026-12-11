@@ -472,6 +472,12 @@ class McpAdminController extends AbstractAdminController
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
+            $saved = $this->settings->savePriceLimits(
+                $request->request->getInt('max_discount_percent', ModuleSettings::DEFAULT_MAX_DISCOUNT_PERCENT),
+                $request->request->getInt('max_price_change_percent', ModuleSettings::DEFAULT_MAX_PRICE_CHANGE_PERCENT),
+                \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
+                \Shop::isFeatureActive() ? $idShop : null
+            ) && $saved;
             $saved = $this->settings->save(
                 $request->request->getBoolean('enabled'),
                 $capabilities,
@@ -518,6 +524,10 @@ class McpAdminController extends AbstractAdminController
             'rateLimit' => $this->settings->rateLimitPerMinute($idShop),
             'logRetentionDays' => $this->settings->logRetentionDays(),
             'maxTokenDays' => $this->settings->maxTokenLifetimeDays($idShop),
+            'maxDiscountPercent' => $this->settings->maxDiscountPercent($idShop),
+            'maxPriceChangePercent' => $this->settings->maxPriceChangePercent($idShop),
+            'maxDiscountBound' => ModuleSettings::MAX_DISCOUNT_PERCENT_BOUND,
+            'maxPriceChangeBound' => ModuleSettings::MAX_PRICE_CHANGE_PERCENT_BOUND,
             'trustedProxies' => implode(', ', $this->settings->trustedProxies()),
             'suggestedProxy' => $this->suggestedProxy($request),
             'presetChoices' => $this->presetChoices(Capability::toValues(Capability::cases())),

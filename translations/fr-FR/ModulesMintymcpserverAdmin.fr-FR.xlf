@@ -94,6 +94,10 @@
         <source>AI assistant of %firstname%</source>
         <target state="final">Assistant IA de %firstname%</target>
       </trans-unit>
+      <trans-unit id="b46828efc739332c0ec19b076c7bcc29" approved="yes">
+        <source>Above these limits, the AI assistant must ask you to confirm the value, and the write is recorded in the audit log.</source>
+        <target state="final">Au-delà de ces limites, l'assistant IA doit vous faire confirmer la valeur, et l'écriture est consignée dans le journal d'audit.</target>
+      </trans-unit>
       <trans-unit id="d1d2b141462f1196a2074f5dc43df36e" approved="yes">
         <source>Access "%name%" created with %count% rights (show them)</source>
         <target state="final">Accès « %name% » créé avec %count% droits (les afficher)</target>
@@ -262,6 +266,10 @@
         <source>Brand, range and product names kept as they are, one per line.</source>
         <target state="final">Noms de marque, de gamme et de produit gardés tels quels, un par ligne.</target>
       </trans-unit>
+      <trans-unit id="9809298902b805b1e2ead59d54684d1b" approved="yes">
+        <source>Business limits on prices</source>
+        <target state="final">Limites commerciales sur les prix</target>
+      </trans-unit>
       <trans-unit id="ac37b115bc4e914c9ab63bd4a1c1746a" approved="yes">
         <source>CMS category</source>
         <target state="final">Catégorie CMS</target>
@@ -293,6 +301,10 @@
       <trans-unit id="39aa7fe259ce8fd17b55c6e5fcdfbba0" approved="yes">
         <source>Cart rule conditions on it were removed with it</source>
         <target state="final">Les conditions de bons de réduction qui le visaient ont été effacées avec lui</target>
+      </trans-unit>
+      <trans-unit id="3d55816e164b561d3983a87ad54ac73f" approved="yes">
+        <source>Cart rules, specific prices and catalog price rules. 0 = no limit.</source>
+        <target state="final">Règles panier, prix spécifiques et règles de prix catalogue. 0 = pas de limite.</target>
       </trans-unit>
       <trans-unit id="ddba569c6307c3020f3ed965c4e4bd16" approved="yes">
         <source>Carts not yet ordered that used this address do not get it back</source>
@@ -990,9 +1002,17 @@
         <source>Manage the catalog, content and promotions</source>
         <target state="final">Gérer le catalogue, le contenu et les promotions</target>
       </trans-unit>
+      <trans-unit id="b754cf034dae6e9f44d7f68e8e0724e9" approved="yes">
+        <source>Maximum discount (%)</source>
+        <target state="final">Remise maximale (%)</target>
+      </trans-unit>
       <trans-unit id="8416dd84414710ea9edf27f943d648e3" approved="yes">
         <source>Maximum lifetime of a connection or access key (days, 0 = unlimited)</source>
         <target state="final">Durée maximale d'une connexion ou d'une clé d'accès (jours, 0 = illimitée)</target>
+      </trans-unit>
+      <trans-unit id="9047afec0faebcd98b3099dc2a5f8281" approved="yes">
+        <source>Maximum price change (%)</source>
+        <target state="final">Variation de prix maximale (%)</target>
       </trans-unit>
       <trans-unit id="b78ce8330e64d1b23442b0725c8250bd" approved="yes">
         <source>Minty MCP Server</source>
@@ -1185,6 +1205,10 @@
       <trans-unit id="16ded2dc32322d80ce2362a47f4d7ef4" approved="yes">
         <source>Previous page</source>
         <target state="final">Page précédente</target>
+      </trans-unit>
+      <trans-unit id="9c7f601486b7c74df768c54700a02602" approved="yes">
+        <source>Price of a product or a combination, up or down, in one change. 0 = no limit.</source>
+        <target state="final">Prix d'un produit ou d'une déclinaison, à la hausse ou à la baisse, en une modification. 0 = pas de limite.</target>
       </trans-unit>
       <trans-unit id="deb10517653c255364175796ace3553f" approved="yes">
         <source>Product</source>
