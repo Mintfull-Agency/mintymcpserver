@@ -309,6 +309,11 @@ if (!class_exists('CartRule')) {
             return true;
         }
 
+        public function update(): bool
+        {
+            return true;
+        }
+
         public function delete(): bool
         {
             self::$deleted[] = $this;
@@ -319,10 +324,14 @@ if (!class_exists('CartRule')) {
 }
 
 if (!class_exists('Product')) {
-    class Product
+    class Product extends ObjectModel
     {
         /** @var array<string, mixed> */
         public static $definition = ['fields' => []];
+
+        /** @var array<int, float> id_product => price tax excluded the constructor loads */
+        public static array $prices = [];
+        public static bool $withCombinations = false;
 
         public ?int $id = null;
         public string $product_type = 'standard';
@@ -330,6 +339,17 @@ if (!class_exists('Product')) {
         public bool $cache_is_pack = false;
         public float $ecotax = 0.0;
         public float $price = 0.0;
+
+        public function __construct(?int $id = null, mixed ...$rest)
+        {
+            $this->id = $id;
+            $this->price = self::$prices[(int) $id] ?? 0.0;
+        }
+
+        public function hasCombinations(): bool
+        {
+            return self::$withCombinations;
+        }
 
         public function getProductType(): string
         {

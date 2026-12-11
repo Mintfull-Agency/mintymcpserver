@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Combination;
 use Mintfull\MintyMcpServer\Combination\CombinationGateway;
 use Mintfull\MintyMcpServer\Combination\CombinationRepository;
 use Mintfull\MintyMcpServer\Combination\GenerationFailed;
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
@@ -62,7 +63,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         parent::setUp();
         $this->repository = $this->createMock(CombinationRepository::class);
         $this->gateway = $this->createMock(CombinationGateway::class);
-        $this->tools = new CombinationTools($this->repository, $this->gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+        $this->tools = new CombinationTools($this->repository, $this->gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class), $this->priceGuard());
 
         $this->repository->method('product')->willReturnCallback(fn (int $id): ?array => 7 === $id ? $this->product : null);
         $this->repository->method('productOf')->willReturnCallback(fn (int $id): int => [] !== $this->rowsOf([$id]) ? 7 : 0);
@@ -198,7 +199,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $gateway->expects(self::exactly(2))->method('setProductType')->willReturnCallback(function (int $id, int $shop, string $type): void {
             $this->calls[] = $type;
         });
-        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class), $this->priceGuard());
 
         try {
             $this->call($tools, 'combinations_generate', ['product_id' => 7, 'attribute_value_ids' => [1, 2, 8], 'dry_run' => false]);
@@ -381,6 +382,75 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame(['assertValid(40, 1, {"price":2}, {"price":"price_impact_tax_excl"})'], $this->calls);
     }
 
+    /**
+     * @return iterable<string, array{float, float, int, bool}>
+     */
+    public static function impactLimitProvider(): iterable
+    {
+        // The product is 30 € tax excluded; the default limit is 50 %.
+        yield 'rise below the limit' => [0.0, 10.0, 50, false];
+        yield 'rise at the limit' => [0.0, 15.0, 50, false];
+        yield 'rise above the limit' => [0.0, 16.0, 50, true];
+        yield 'fall below the limit' => [10.0, -5.0, 50, false];
+        yield 'fall above the limit' => [10.0, -11.0, 50, true];
+        yield 'rise above, limit 0' => [0.0, 100.0, 0, false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('impactLimitProvider')]
+    public function testUpdate_NewImpact_IsRefusedAboveTheMaximumPriceChange(float $impact, float $newImpact, int $limit, bool $refused): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_PRICE_CHANGE_PERCENT] = $limit;
+        $this->rows = [self::row(46, [1, 8], ['price_impact' => $impact])];
+
+        try {
+            $result = $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'price_impact_tax_excl' => $newImpact]);
+            self::assertFalse($refused, 'The change should be refused.');
+            self::assertTrue($result['updated']);
+        } catch (ConflictException $e) {
+            self::assertTrue($refused, $e->getMessage());
+            self::assertStringContainsString('combination #46 of product #7', $e->getMessage());
+            self::assertStringContainsString('"Maximum price change (%)"', $e->getMessage());
+            // Refused before anything was written.
+            self::assertNotContains('update', array_map(static fn (string $call): string => strtok($call, '('), $this->calls));
+        }
+    }
+
+    public function testUpdate_ImpactAboveTheLimitConfirmed_WritesItAndAudits(): void
+    {
+        $this->rows = [self::row(46, [1, 8])];
+        $this->auditLog->expects(self::once())->method('add')->willReturn(3);
+
+        $result = $this->call($this->tools, 'combination_update', ['combination_id' => 46, 'price_impact_tax_excl' => 30, 'confirm_over_limit' => true]);
+
+        self::assertTrue($result['updated']);
+        self::assertSame(100.0, $result['over_limit'][0]['value_percent']);
+    }
+
+    public function testBulkUpdate_OneCombinationAboveTheLimit_DryRunMarksItAndTheRunIsRefused(): void
+    {
+        // 30 € → 33 € (+10 %) for 40, 18 € → 33 € (+83 %) for 41.
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 8], ['price_impact' => -12.0])];
+
+        $dryRun = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'price_impact_tax_excl' => 3]);
+
+        self::assertArrayNotHasKey('over_limit', $dryRun['combinations'][0]);
+        self::assertSame('combination #41 of product #7', $dryRun['combinations'][1]['over_limit']['subject']);
+        self::assertTrue($dryRun['would_be_refused']);
+
+        $this->expectException(ConflictException::class);
+        $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'price_impact_tax_excl' => 3, 'dry_run' => false]);
+    }
+
+    public function testBulkUpdate_AboveTheLimitConfirmed_UpdatesThemAll(): void
+    {
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 8], ['price_impact' => -12.0])];
+        $this->auditLog->expects(self::once())->method('add')->willReturn(4);
+
+        $result = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'price_impact_tax_excl' => 3, 'dry_run' => false, 'confirm_over_limit' => true]);
+
+        self::assertSame(2, $result['updated']);
+    }
+
     public function testBulkUpdate_Run_UpdatesEachCombinationThatChanges(): void
     {
         $this->rows = [self::row(40, [1, 8], ['low_stock_alert' => true]), self::row(41, [2, 8])];
@@ -484,7 +554,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         });
         $gateway->expects(self::once())->method('setProductType')->with(7, 1, 'combinations');
         $gateway->expects(self::once())->method('setDefault')->with(7, 50, 1, 1);
-        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class), $this->priceGuard());
 
         $this->expectException(GenerationFailed::class);
 
@@ -549,7 +619,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $gateway = $this->createMock(CombinationGateway::class);
         $gateway->method('assertValid')->willThrowException(new InvalidArgumentsException('Invalid value for "wholesale_price".'));
         $gateway->expects(self::never())->method('update');
-        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class));
+        $tools = new CombinationTools($this->repository, $gateway, $this->scope(), $this->languages(), $this->createStub(ModuleLogger::class), $this->priceGuard());
 
         $this->expectException(InvalidArgumentsException::class);
 

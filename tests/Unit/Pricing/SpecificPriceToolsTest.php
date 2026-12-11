@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Pricing;
 
 use Mintfull\MintyMcpServer\Catalog\ProductFinder;
 use Mintfull\MintyMcpServer\CatalogStructure\PriceRuleRepository;
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
@@ -25,6 +26,7 @@ use Mintfull\MintyMcpServer\Pricing\SpecificPriceWriter;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Tests\Unit\CatalogStructure\CatalogStructureTestCase;
 use Mintfull\MintyMcpServer\Tool\SpecificPriceTools;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -72,9 +74,12 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $reader->method('currentPrice')->willReturn(['tax_excl' => 29.0, 'tax_incl' => 34.8]);
         $reader->method('priorities')->willReturn(['id_customer', 'id_group', 'id_currency', 'id_country', 'id_shop']);
         $reader->method('defaultCurrency')->willReturn(1);
+        // 1 EUR (default) = 1.10 USD; GBP has no rate on the shop.
+        $reader->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [0 => 1.0, 1 => 1.0, 2 => 1.1][$id] ?? null);
         $reader->method('now')->willReturn(self::NOW);
         $lookups = $this->createStub(PriceRuleRepository::class);
         $lookups->method('groupOnShop')->willReturn(true);
+        $lookups->method('currencyId')->willReturnCallback(static fn (string $iso): ?int => ['EUR' => 1, 'USD' => 2, 'GBP' => 3][$iso] ?? null);
         $this->finder = $this->createMock(ProductFinder::class);
         $this->tools = new SpecificPriceTools(
             $this->prices,
@@ -84,7 +89,8 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
             $this->finder,
             $this->scope(),
             $this->languages(),
-            $this->createStub(ModuleLogger::class)
+            $this->createStub(ModuleLogger::class),
+            $this->priceGuard()
         );
     }
 
@@ -130,6 +136,8 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $this->writer->expects(self::once())->method('create')
             ->with(3, 14, self::callback(static fn (SpecificPriceTerms $terms): bool => 20.0 === $terms->price && 10.0 === $terms->reduction))
             ->willReturn(40);
+        // 18 € instead of 49 € is 63 % off: above the default "Maximum discount (%)", switched off here.
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 0;
 
         $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'combination_id' => 14, 'price' => 20, 'reduction_type' => 'percentage', 'reduction' => 10, 'dry_run' => false]);
 
@@ -370,6 +378,129 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $this->expectExceptionMessage('Stopped at product #7 after 1 specific prices were created (products 3)');
 
         $this->call($this->tools, 'specific_prices_bulk_create', ['filter' => ['product_ids' => [3, 7]], 'reduction_type' => 'percentage', 'reduction' => 20, 'dry_run' => false]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int, float|null}>
+     */
+    public static function discountLimitProvider(): iterable
+    {
+        // Product 3: 29 € tax excluded, 34.80 € tax included; default limit 50 %.
+        yield 'percentage below' => [['reduction_type' => 'percentage', 'reduction' => 40], 50, null];
+        yield 'percentage at the limit' => [['reduction_type' => 'percentage', 'reduction' => 50], 50, null];
+        yield 'percentage above' => [['reduction_type' => 'percentage', 'reduction' => 60], 50, 60.0];
+        yield 'percentage above, limit 0' => [['reduction_type' => 'percentage', 'reduction' => 90], 0, null];
+        yield 'amount tax included below' => [['reduction_type' => 'amount', 'reduction' => 10, 'reduction_tax' => true], 50, null];
+        yield 'amount tax included above' => [['reduction_type' => 'amount', 'reduction' => 20.88, 'reduction_tax' => true], 50, 60.0];
+        yield 'amount tax excluded above' => [['reduction_type' => 'amount', 'reduction' => 17.4, 'reduction_tax' => false], 50, 60.0];
+        yield 'fixed price below the regular one' => [['price' => 8.7], 50, 70.0];
+        yield 'fixed price above the regular one' => [['price' => 40], 50, null];
+        // In USD the regular price is 29 x 1.10 = 31.90.
+        yield 'amount in another currency, below once converted' => [['reduction_type' => 'amount', 'reduction' => 15, 'reduction_tax' => false, 'currency' => 'USD'], 50, null];
+        yield 'amount in another currency, above once converted' => [['reduction_type' => 'amount', 'reduction' => 25, 'reduction_tax' => false, 'currency' => 'USD'], 50, 78.37];
+        yield 'fixed price in another currency, converted' => [['price' => 9.57, 'currency' => 'USD'], 50, 70.0];
+        yield 'fixed price of 0 in another currency' => [['price' => 0, 'currency' => 'USD'], 50, 100.0];
+        yield 'fixed price of 0 in a currency without a rate' => [['price' => 0, 'currency' => 'GBP'], 50, 100.0];
+    }
+
+    public function testCreate_AmountInACurrencyWithoutRate_NeedsConfirmation(): void
+    {
+        $this->writer->expects(self::never())->method('create');
+
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 1, 'currency' => 'GBP']);
+
+        self::assertNull($result['over_limit'][0]['value_percent']);
+        self::assertStringContainsString('no conversion rate', $result['over_limit'][0]['not_measured']);
+        self::assertTrue($result['would_be_refused']);
+    }
+
+    /**
+     * @param array<string, mixed> $terms
+     */
+    #[DataProvider('discountLimitProvider')]
+    public function testCreate_DryRun_ReportsADiscountAboveTheLimit(array $terms, int $limit, ?float $expected): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $limit;
+        $this->writer->expects(self::never())->method('create');
+
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3] + $terms);
+
+        if (null === $expected) {
+            self::assertArrayNotHasKey('over_limit', $result);
+            self::assertArrayNotHasKey('would_be_refused', $result);
+
+            return;
+        }
+        self::assertEqualsWithDelta($expected, $result['over_limit'][0]['value_percent'], 0.01);
+        self::assertSame($limit, $result['over_limit'][0]['limit_percent']);
+        self::assertSame('Maximum discount (%)', $result['over_limit'][0]['setting']);
+        self::assertTrue($result['would_be_refused']);
+    }
+
+    public function testCreate_AboveTheLimitWithoutConfirmation_IsRefusedAndWritesNothing(): void
+    {
+        $this->writer->expects(self::never())->method('create');
+        $this->auditLog->expects(self::never())->method('add');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('The discount of 60 % on product #3 is above the limit of 50 % (setting "Maximum discount (%)")');
+
+        $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'percentage', 'reduction' => 60, 'dry_run' => false]);
+    }
+
+    public function testCreate_AboveTheLimitConfirmed_WritesItAndAudits(): void
+    {
+        $this->auditLog->expects(self::once())->method('add')->willReturn(77);
+        $this->writer->expects(self::once())->method('create')->willReturn(41);
+
+        $result = $this->call($this->tools, 'specific_price_create', [
+            'product_id' => 3, 'reduction_type' => 'percentage', 'reduction' => 60, 'dry_run' => false, 'confirm_over_limit' => true,
+        ]);
+
+        self::assertTrue($result['created']);
+        self::assertSame(60.0, $result['over_limit'][0]['value_percent']);
+    }
+
+    public function testUpdate_NewReductionAboveTheLimit_IsRefused(): void
+    {
+        $this->writer->expects(self::never())->method('update');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('above the limit of 50 %');
+
+        $this->call($this->tools, 'specific_price_update', ['specific_price_id' => 30, 'reduction_type' => 'percentage', 'reduction' => 75, 'dry_run' => false]);
+    }
+
+    public function testBulk_SomeProductsAboveTheLimit_SkipsAndListsThemOnly(): void
+    {
+        // 10 € off: 34 % of product 3 (29 €), 84 % of product 7 (11.90 €).
+        $this->finder->method('page')->willReturn([3, 7]);
+        $this->auditLog->expects(self::never())->method('add');
+        $this->writer->expects(self::once())->method('create')->with(3)->willReturn(50);
+
+        $result = $this->call($this->tools, 'specific_prices_bulk_create', [
+            'filter' => ['product_ids' => [3, 7]], 'reduction_type' => 'amount', 'reduction' => 10, 'reduction_tax' => false, 'dry_run' => false,
+        ]);
+
+        self::assertSame(1, $result['created']);
+        self::assertSame([7], $result['skipped_over_limit']);
+        self::assertSame('product #7', $result['over_limit'][0]['subject']);
+        self::assertEqualsWithDelta(84.03, $result['over_limit'][0]['value_percent'], 0.01);
+    }
+
+    public function testBulk_SomeProductsAboveTheLimitConfirmed_WritesThemAllAndAuditsOnce(): void
+    {
+        $this->finder->method('page')->willReturn([3, 7]);
+        $this->auditLog->expects(self::once())->method('add')->willReturn(78);
+        $this->writer->expects(self::exactly(2))->method('create')->willReturnOnConsecutiveCalls(50, 51);
+
+        $result = $this->call($this->tools, 'specific_prices_bulk_create', [
+            'filter' => ['product_ids' => [3, 7]], 'reduction_type' => 'amount', 'reduction' => 10, 'reduction_tax' => false, 'dry_run' => false, 'confirm_over_limit' => true,
+        ]);
+
+        self::assertSame(2, $result['created']);
+        self::assertArrayNotHasKey('skipped_over_limit', $result);
+        self::assertCount(1, $result['over_limit']);
     }
 
     public function testList_FlagsPriceRuleRowsAndComputesFinalPrices(): void

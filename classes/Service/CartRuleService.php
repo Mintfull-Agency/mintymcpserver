@@ -9,6 +9,10 @@ use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\LimitBreach;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
 use Mintfull\MintyMcpServer\Repository\CartRuleRepository;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
@@ -26,11 +30,24 @@ use Mintfull\MintyMcpServer\Support\ObjectValidator;
  */
 class CartRuleService
 {
+    /** Fields whose change makes the discount of a rule measured again on update. */
+    private const DISCOUNT_FIELDS = [
+        'reduction_percent', 'reduction_amount', 'reduction_product', 'reduction_currency', 'reduction_tax',
+        'minimum_amount', 'minimum_amount_currency', 'minimum_amount_tax', 'gift_product',
+    ];
+    /** Days of orders the average order value covers: what an amount on the whole order without a minimum is compared with. */
+    public const AVERAGE_ORDER_DAYS = 90;
+
+    /** @var array<int, float|null> average order value by shop, read once per call */
+    private array $averageOrderValues = [];
+
     public function __construct(
         private readonly CartRuleRepository $cartRules,
         private readonly CatalogRepository $catalog,
         private readonly LanguageResolver $languages,
         private readonly CustomerRepository $customers,
+        private readonly PriceGuard $priceGuard,
+        private readonly PriceReader $prices,
     ) {
     }
 
@@ -77,7 +94,7 @@ class CartRuleService
     /**
      * @return array<string, mixed>
      */
-    public function create(CartRuleChanges $changes, int $idShop, int $idLang): array
+    public function create(CartRuleChanges $changes, int $idShop, int $idLang, ?GuardedCall $call = null): array
     {
         if (null === $changes->names) {
             throw new InvalidArgumentsException('Argument "name" is required.');
@@ -113,6 +130,8 @@ class CartRuleService
         $rule->shop_restriction = $multistore;
 
         $this->validate($rule, $idShop, null);
+        // Restricted to this shop in multistore, the only shop otherwise.
+        $breaches = $this->guardDiscount($rule, $idShop, 'the new cart rule', $call, $idShop);
 
         if (!$rule->add()) {
             throw new ToolException('PrestaShop could not save the new cart rule (database error).', 'Nothing was created. Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
@@ -124,13 +143,13 @@ class CartRuleService
             throw new ToolException('PrestaShop refused to attach the cart rule to this shop; nothing was created.');
         }
 
-        return $this->get((int) $rule->id, $idShop, $idLang);
+        return $this->get((int) $rule->id, $idShop, $idLang) + PriceGuard::report($breaches, true);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function update(int $idCartRule, CartRuleChanges $changes, int $idShop, int $idLang, \Employee $employee): array
+    public function update(int $idCartRule, CartRuleChanges $changes, int $idShop, int $idLang, \Employee $employee, ?GuardedCall $call = null): array
     {
         if ($changes->isEmpty()) {
             throw new InvalidArgumentsException('Nothing to update: pass at least one field to change.');
@@ -140,12 +159,16 @@ class CartRuleService
         $this->assertManageable($rule, $employee);
         $this->apply($rule, $changes, $idShop, $idCartRule);
         $this->validate($rule, $idShop, $idCartRule);
+        // Only a change of the discount is measured again: ending a rule confirmed above the limit is never refused.
+        $breaches = [] === array_intersect(self::DISCOUNT_FIELDS, array_keys($changes->scalarFields))
+            ? []
+            : $this->guardDiscount($rule, $idShop, sprintf('cart rule #%d', $idCartRule), $call, $this->shopsOf($rule, $idCartRule, $idShop));
 
         if (!$rule->update()) {
             throw new ToolException('PrestaShop could not save the cart rule changes (database error).', 'The cart rule was not changed. Retry in a moment.');
         }
 
-        return $this->get($idCartRule, $idShop, $idLang);
+        return $this->get($idCartRule, $idShop, $idLang) + PriceGuard::report($breaches, true);
     }
 
     /**
@@ -181,6 +204,128 @@ class CartRuleService
             'code' => $code,
             'note' => 'Orders that already used this cart rule keep their discount.',
         ];
+    }
+
+    /**
+     * Refuses a discount above "Maximum discount (%)" of the shops the rule applies to unless the call
+     * confirmed it, and records the override when it did.
+     *
+     * @param int|list<int> $shops
+     *
+     * @return list<LimitBreach> the breaches confirmed, [] when the rule is within the limit
+     */
+    private function guardDiscount(\CartRule $rule, int $idShop, string $subject, ?GuardedCall $call, int|array $shops): array
+    {
+        $breaches = $this->discountBreaches($rule, $idShop, $subject, $shops);
+        if ([] === $breaches) {
+            return [];
+        }
+        if (null === $call) {
+            throw PriceGuard::refusal($breaches);
+        }
+        $this->priceGuard->enforce($breaches, $call);
+
+        return $breaches;
+    }
+
+    /**
+     * The shops a rule being changed applies to: those it is restricted to, or every shop.
+     *
+     * @return int|list<int>
+     */
+    private function shopsOf(\CartRule $rule, int $idCartRule, int $idShop): int|array
+    {
+        if ($rule->shop_restriction) {
+            $shops = $this->cartRules->restrictedShopIds($idCartRule);
+
+            return [] === $shops ? $idShop : $shops;
+        }
+
+        return \Shop::isFeatureActive() ? PriceGuard::ALL_SHOPS : $idShop;
+    }
+
+    /**
+     * The discounts of a rule against the limit: reduction_percent as is; reduction_amount (converted
+     * into the default currency) against the regular price of reduction_product, or for the whole order
+     * against minimum_amount (same currency and tax basis) and otherwise against the average order value
+     * of the shop over the last AVERAGE_ORDER_DAYS days, 100 % at most; gift_product is 100 % of that
+     * product. An amount that cannot be compared with anything needs confirm_over_limit.
+     *
+     * @param int|list<int> $shops
+     *
+     * @return list<LimitBreach>
+     */
+    private function discountBreaches(\CartRule $rule, int $idShop, string $subject, int|array $shops): array
+    {
+        $found = [];
+        $percent = (float) $rule->reduction_percent;
+        if ($percent > 0) {
+            $found[] = $this->priceGuard->discount($shops, $subject, $percent);
+        }
+        $amount = (float) $rule->reduction_amount;
+        if ($amount > 0) {
+            $found[] = $this->amountBreach($rule, $amount, $idShop, $subject, $shops);
+        }
+        $gift = (int) $rule->gift_product;
+        if ($gift > 0 && null !== $this->prices->regularPrice($gift, false)) {
+            $found[] = $this->priceGuard->discount($shops, sprintf('the gift product #%d of %s', $gift, $subject), 100.0);
+        }
+
+        return array_values(array_filter($found));
+    }
+
+    /**
+     * @param int|list<int> $shops
+     */
+    private function amountBreach(\CartRule $rule, float $amount, int $idShop, string $subject, int|array $shops): ?LimitBreach
+    {
+        $reductionProduct = (int) $rule->reduction_product;
+        if ($reductionProduct > 0) {
+            $rate = $this->prices->conversionRate((int) $rule->reduction_currency, $idShop);
+            if (null === $rate) {
+                return $this->priceGuard->unmeasured($shops, $subject, 'the currency of the amount has no conversion rate on this shop');
+            }
+            $price = $this->prices->regularPrice($reductionProduct, (bool) $rule->reduction_tax);
+            if (null === $price) {
+                // A product at 0: there is nothing to take off.
+                return null;
+            }
+
+            return $this->priceGuard->discount($shops, $subject, min(100.0, $amount / ($price * $rate) * 100));
+        }
+        $minimum = (float) $rule->minimum_amount;
+        if ($minimum > 0
+            && (int) $rule->minimum_amount_currency === (int) $rule->reduction_currency
+            && (bool) $rule->minimum_amount_tax === (bool) $rule->reduction_tax
+        ) {
+            return $this->priceGuard->discount($shops, $subject, min(100.0, $amount / $minimum * 100));
+        }
+        $rate = $this->prices->conversionRate((int) $rule->reduction_currency, $idShop);
+        $average = null === $rate ? null : $this->averageOrderValue($idShop);
+        if (null === $rate || null === $average) {
+            return $this->priceGuard->unmeasured(
+                $shops,
+                $subject,
+                null === $rate
+                    ? 'the currency of the amount has no conversion rate on this shop'
+                    : sprintf('no minimum amount to compare the amount with, and no valid order in the last %d days', self::AVERAGE_ORDER_DAYS)
+            );
+        }
+
+        return $this->priceGuard->discount(
+            $shops,
+            sprintf('%s (against the average order of %s tax excluded)', $subject, number_format($average, 2, '.', '')),
+            min(100.0, $amount / $rate / $average * 100)
+        );
+    }
+
+    private function averageOrderValue(int $idShop): ?float
+    {
+        if (!array_key_exists($idShop, $this->averageOrderValues)) {
+            $this->averageOrderValues[$idShop] = $this->cartRules->averageOrderValue($idShop, self::AVERAGE_ORDER_DAYS);
+        }
+
+        return $this->averageOrderValues[$idShop];
     }
 
     private function load(int $idCartRule, int $idShop): \CartRule

@@ -13,6 +13,8 @@ use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\ProductService;
@@ -227,8 +229,10 @@ final class ProductTools implements ToolProviderInterface
                 . '(a stock shared with other shops needs all_shops, so does out_of_stock). Changing the name does not change the URL unless link_rewrite is passed. '
                 . 'price_tax_incl is converted with the tax rate of the product (shop default country) and its ecotax, as the back office does; '
                 . 'the result gives both prices in price_conversion. redirect_type says what visitors of the product page get while the product '
-                . 'is disabled (an enabled product with visibility "none" still answers normally); disabling without it tells you the shop default.',
-                ['id_product' => Schema::id('Product id.')] + $this->productProperties(false),
+                . 'is disabled (an enabled product with visibility "none" still answers normally); disabling without it tells you the shop default. '
+                . 'A new price (tax excluded) more than the shop "Maximum price change (%)" away from the former one, up or down, is refused '
+                . 'unless confirm_over_limit is true; tell the user the old and new prices and ask them before confirming.',
+                ['id_product' => Schema::id('Product id.')] + $this->productProperties(false) + [PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema()],
                 ['id_product'],
                 Capability::PRODUCTS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->products->update(
@@ -237,7 +241,8 @@ final class ProductTools implements ToolProviderInterface
                     $ctx->idShop,
                     $this->idLang($args, $ctx),
                     $ctx->employee,
-                    (bool) $args->bool('all_shops', false)
+                    (bool) $args->bool('all_shops', false),
+                    GuardedCall::of('product_update', $args, $ctx)
                 ),
                 readOnly: false,
                 destructive: true,

@@ -141,6 +141,68 @@ class PriceRuleRepository extends SqlReader
      */
     public function productsMatching(array $conditionGroups, int $idShop): int
     {
+        return $this->count('SELECT COUNT(*)' . self::selection($conditionGroups, $idShop));
+    }
+
+    /**
+     * Lowest and highest price tax excluded (product_shop, default currency) of the products the
+     * conditions pick on the shop, products at 0 left out; null when none is picked. One aggregated
+     * query: what an amount or a fixed price of a rule is compared with.
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     *
+     * @return array{min: float, max: float}|null
+     */
+    public function priceRange(array $conditionGroups, int $idShop): ?array
+    {
+        $where = [] === self::conditionClauses($conditionGroups) ? ' WHERE ' : ' AND ';
+        $row = $this->row(
+            'SELECT MIN(ps.`price`) AS min_price, MAX(ps.`price`) AS max_price' . self::selection($conditionGroups, $idShop) . $where . 'ps.`price` > 0'
+        );
+        if (null === $row || null === $row['min_price'] || null === $row['max_price']) {
+            return null;
+        }
+
+        return ['min' => (float) $row['min_price'], 'max' => (float) $row['max_price']];
+    }
+
+    /**
+     * Units of $idCurrency for one unit of the default currency of the shop (1 for it, and for
+     * "every currency"); null when the currency has no rate on the shop.
+     */
+    public function conversionRate(int $idCurrency, int $idShop): ?float
+    {
+        if ($idCurrency <= 0 || $idCurrency === (int) \Configuration::get('PS_CURRENCY_DEFAULT', null, null, $idShop)) {
+            return 1.0;
+        }
+        $rate = (float) $this->db->getValue(
+            'SELECT `conversion_rate` FROM ' . self::table('currency_shop') . ' WHERE `id_currency` = ' . $idCurrency . ' AND `id_shop` = ' . $idShop
+        );
+
+        return $rate > 0 ? $rate : null;
+    }
+
+    /**
+     * FROM and WHERE of the products of the shop the condition groups pick (every product without group).
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     */
+    private static function selection(array $conditionGroups, int $idShop): string
+    {
+        $or = self::conditionClauses($conditionGroups);
+
+        return ' FROM ' . self::table('product') . ' p'
+            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
+            . ([] === $or ? '' : ' WHERE (' . implode(' OR ', $or) . ')');
+    }
+
+    /**
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     *
+     * @return list<string>
+     */
+    private static function conditionClauses(array $conditionGroups): array
+    {
         $or = [];
         foreach ($conditionGroups as $group) {
             $and = array_map([self::class, 'conditionSql'], $group);
@@ -149,11 +211,7 @@ class PriceRuleRepository extends SqlReader
             }
         }
 
-        return $this->count(
-            'SELECT COUNT(*) FROM ' . self::table('product') . ' p'
-            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
-            . ([] === $or ? '' : ' WHERE ' . implode(' OR ', $or))
-        );
+        return $or;
     }
 
     /**

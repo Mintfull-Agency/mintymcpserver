@@ -8,6 +8,8 @@ use Mintfull\MintyMcpServer\Dto\CartRuleChanges;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Service\CartRuleService;
@@ -27,6 +29,12 @@ final class CartRuleTools implements ToolProviderInterface
         'reduction_amount_tax_incl' => 'reduction_tax',
         'exclude_discounted_products' => 'reduction_exclude_special',
     ];
+
+    private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (ask the user '
+        . 'first; the override is recorded in the audit log): reduction_percent is measured as is, reduction_amount (converted into the default '
+        . 'currency) against the price of reduction_product, or for the whole order against minimum_amount (same currency and tax basis), else '
+        . 'against the average order of the shop over 90 days (no order: confirmation needed); gift_product is 100 %. In multistore, a rule '
+        . 'on several shops gets the lowest limit of those shops.';
 
     public function __construct(
         private readonly CartRuleService $cartRules,
@@ -81,14 +89,16 @@ final class CartRuleTools implements ToolProviderInterface
                 'Creates a cart rule (voucher). It needs a name and at least one action: free_shipping, reduction_percent, '
                 . 'reduction_amount or gift_product. Without code (or generate_code), the rule applies automatically to every eligible cart. '
                 . 'Defaults follow the back office: valid from now for one month, usable once in total (quantity=1) and once per customer, enabled. '
-                . 'For a public promo code, raise quantity (e.g. 1000). Country, carrier, group and product selection restrictions are managed in the back office.',
-                $this->properties(true),
+                . 'For a public promo code, raise quantity (e.g. 1000). Country, carrier, group and product selection restrictions are managed in the back office. '
+                . self::LIMIT_HELP,
+                $this->properties(true) + [PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema()],
                 ['name'],
                 Capability::CART_RULES_CREATE,
                 fn (Args $args, AuthContext $ctx): array => $this->cartRules->create(
                     $this->changes($args, $ctx, true),
                     $ctx->idShop,
-                    $ctx->idLang
+                    $ctx->idLang,
+                    GuardedCall::of('cart_rule_create', $args, $ctx)
                 ),
                 readOnly: false,
                 destructive: false,
@@ -97,8 +107,8 @@ final class CartRuleTools implements ToolProviderInterface
             new ToolDefinition(
                 'cart_rule_update',
                 'Update a cart rule',
-                'Updates only the fields passed. To end a promotion early, set active=false or date_to.',
-                ['id_cart_rule' => Schema::id('Cart rule id.')] + $this->properties(false),
+                'Updates only the fields passed. To end a promotion early, set active=false or date_to. ' . self::LIMIT_HELP,
+                ['id_cart_rule' => Schema::id('Cart rule id.')] + $this->properties(false) + [PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema()],
                 ['id_cart_rule'],
                 Capability::CART_RULES_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->cartRules->update(
@@ -106,7 +116,8 @@ final class CartRuleTools implements ToolProviderInterface
                     $this->changes($args, $ctx, false),
                     $ctx->idShop,
                     $ctx->idLang,
-                    $ctx->employee
+                    $ctx->employee,
+                    GuardedCall::of('cart_rule_update', $args, $ctx)
                 ),
                 readOnly: false,
                 destructive: true,

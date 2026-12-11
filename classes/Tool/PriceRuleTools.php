@@ -15,6 +15,9 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\LimitBreach;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
@@ -33,6 +36,12 @@ final class PriceRuleTools implements ToolProviderInterface
      * combination with an attribute condition, during the call) may run past the PHP time limit.
      */
     public const LARGE_APPLY = 5000;
+    private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (the dry run '
+        . 'reports it in over_limit; ask the user before confirming): a percentage as is, a fixed price against the highest price of the products '
+        . 'picked (0 = 100 %), an amount against their lowest price; with nothing to compare (no priced product picked) confirmation is '
+        . 'needed too. A rule for every shop gets the lowest limit of the shops.';
+    /** Arguments of price_rule_update that change the reduction: only then is it measured again. */
+    private const DISCOUNT_ARGUMENTS = ['reduction_type', 'reduction', 'price'];
     private const CONDITIONS_HELP = 'conditions is a list of groups, each a list of {"type": category|manufacturer|supplier|attribute|feature, "id": ...}: '
         . 'all the conditions of a group must hold, one group is enough; no group = every product. An attribute condition picks combinations.';
 
@@ -43,6 +52,7 @@ final class PriceRuleTools implements ToolProviderInterface
         private readonly ShopScope $scope,
         private readonly LanguageResolver $languages,
         private readonly ModuleLogger $logger,
+        private readonly PriceGuard $guard,
     ) {
     }
 
@@ -50,7 +60,15 @@ final class PriceRuleTools implements ToolProviderInterface
     {
         $rules = new PriceRuleRepository($db);
 
-        return new self($rules, new PriceRuleParser($rules), new PriceRuleService(), new ShopScope(new ShopLinks($db)), new LanguageResolver(), $logger);
+        return new self(
+            $rules,
+            new PriceRuleParser($rules),
+            new PriceRuleService(),
+            new ShopScope(new ShopLinks($db)),
+            new LanguageResolver(),
+            $logger,
+            PriceGuard::create($db, $logger)
+        );
     }
 
     public function getTools(): array
@@ -84,8 +102,9 @@ final class PriceRuleTools implements ToolProviderInterface
                 'price_rule_create',
                 'Price rules: create',
                 'Create a catalog price rule on this shop and apply it to the products its conditions pick. ' . self::CONDITIONS_HELP
-                . ' Always run it first with dry_run true, tell the user the reduction, the dates and how many products it picks, and wait for their go.',
-                $this->ruleProperties(false) + ['dry_run' => $dryRun],
+                . ' Always run it first with dry_run true, tell the user the reduction, the dates and how many products it picks, and wait for their go. '
+                . self::LIMIT_HELP,
+                $this->ruleProperties(false) + ['dry_run' => $dryRun, PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema()],
                 ['name'],
                 Capability::PRICE_RULES_CREATE,
                 fn (Args $args, AuthContext $ctx): array => $this->createRule($args, $ctx),
@@ -96,10 +115,12 @@ final class PriceRuleTools implements ToolProviderInterface
                 'price_rule_update',
                 'Price rules: edit',
                 'Change a catalog price rule (only the fields given; conditions, when given, replace all the former ones) and apply it again. '
-                . self::CONDITIONS_HELP . ' Always run it first with dry_run true and wait for the user\'s go. A rule of all shops (id_shop 0) needs all_shops.',
+                . self::CONDITIONS_HELP . ' Always run it first with dry_run true and wait for the user\'s go. A rule of all shops (id_shop 0) needs all_shops. '
+                . self::LIMIT_HELP,
                 ['price_rule_id' => Schema::id('Rule id.')] + $this->ruleProperties(true) + [
                     'dry_run' => $dryRun,
                     'all_shops' => Schema::boolean('Allow the change of a rule of all shops (ask the user first).'),
+                    PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema(),
                 ],
                 ['price_rule_id'],
                 Capability::PRICE_RULES_UPDATE,
@@ -168,10 +189,14 @@ final class PriceRuleTools implements ToolProviderInterface
         $dryRun = (bool) $args->bool('dry_run', true);
         $input = $this->parser->parse($args, $ctx->idShop, null);
         $estimate = $this->rules->productsMatching($input->conditionGroups, $ctx->idShop);
-        $report = ['rule' => $input->toArray(), 'products_matching_estimate' => $estimate, 'dry_run' => $dryRun] + self::applyWarnings($estimate, $input);
+        $call = GuardedCall::of('price_rule_create', $args, $ctx);
+        $breaches = $this->overLimit($input, $ctx);
+        $report = ['rule' => $input->toArray(), 'products_matching_estimate' => $estimate, 'dry_run' => $dryRun]
+            + self::applyWarnings($estimate, $input) + PriceGuard::report($breaches, $call->confirmed);
         if ($dryRun) {
-            return $report;
+            return $report + ([] !== $breaches && !$call->confirmed ? ['would_be_refused' => true] : []);
         }
+        $this->guard->enforce($breaches, $call);
         $idRule = $this->service->create($input);
         $this->log(sprintf('Catalog price rule %d "%s" created', $idRule, $input->name), $ctx, $idRule);
 
@@ -196,9 +221,14 @@ final class PriceRuleTools implements ToolProviderInterface
             'products_matching_estimate' => $estimate,
             'dry_run' => $dryRun,
         ] + self::applyWarnings($estimate, $input);
+        $call = GuardedCall::of('price_rule_update', $args, $ctx);
+        // Only a change of the reduction itself is measured again: moving the dates of a rule confirmed above the limit is not refused.
+        $breaches = [] === array_intersect(self::DISCOUNT_ARGUMENTS, array_keys($args->all())) ? [] : $this->overLimit($input, $ctx, $idRule);
+        $report += PriceGuard::report($breaches, $call->confirmed);
         if ($dryRun) {
-            return $report;
+            return $report + ([] !== $breaches && !$call->confirmed ? ['would_be_refused' => true] : []);
         }
+        $this->guard->enforce($breaches, $call);
         $this->service->update($idRule, $input, $args->has('conditions'));
         $this->log(sprintf('Catalog price rule %d updated', $idRule), $ctx, $idRule);
 
@@ -226,6 +256,54 @@ final class PriceRuleTools implements ToolProviderInterface
         $this->log(sprintf('Catalog price rule %d "%s" deleted', $idRule, (string) $rule['name']), $ctx, $idRule);
 
         return $report + ['deleted' => true];
+    }
+
+    /**
+     * The discount of the rule against "Maximum discount (%)" of the shops it applies to (every shop:
+     * the lowest limit among them). A percentage is measured as is, with or without a fixed price. A
+     * fixed price is compared with the highest regular price (product_shop, tax excluded) of the
+     * products the rule picks on the shop of the call, where it takes the most off, and a fixed price
+     * of 0 is 100 %. An amount is compared with their lowest price, where it weighs the most (100 % when
+     * it reaches it). Both are converted into the currency of the rule. When nothing can be compared
+     * (no product picked has a price, a currency without a rate) the discount needs confirm_over_limit.
+     *
+     * @return list<LimitBreach>
+     */
+    private function overLimit(PriceRuleInput $input, AuthContext $ctx, ?int $idRule = null): array
+    {
+        $shops = $input->idShop > 0 ? $input->idShop : PriceGuard::ALL_SHOPS;
+        $subject = null === $idRule ? 'the new catalog price rule' : sprintf('catalog price rule #%d', $idRule);
+        $fixed = $input->price >= 0;
+        $percentage = 'percentage' === $input->reductionType;
+        $values = [];
+        if ($percentage && $input->reduction > 0) {
+            $values[] = $input->reduction;
+        }
+        if ($fixed && $input->price <= 0) {
+            $values[] = 100.0;
+        } elseif ($fixed || (!$percentage && $input->reduction > 0)) {
+            $rate = $this->rules->conversionRate($input->idCurrency, $ctx->idShop);
+            $range = null === $rate ? null : $this->rules->priceRange($input->conditionGroups, $ctx->idShop);
+            if (null === $rate || null === $range) {
+                $breach = $this->guard->unmeasured(
+                    $shops,
+                    $subject,
+                    null === $rate ? 'the currency of the rule has no conversion rate on this shop' : 'no product the rule picks has a price to compare it with'
+                );
+
+                return null === $breach ? [] : [$breach];
+            }
+            $regular = ($fixed ? $range['max'] : $range['min']) * $rate;
+            $base = $fixed ? $input->price : $regular;
+            $final = $percentage ? $base * (1 - $input->reduction / 100) : max(0.0, $base - $input->reduction);
+            $values[] = PriceGuard::percentOff($regular, $final) ?? 0.0;
+        }
+        if ([] === $values) {
+            return [];
+        }
+        $breach = $this->guard->discount($shops, $subject, max($values));
+
+        return null === $breach ? [] : [$breach];
     }
 
     /**
