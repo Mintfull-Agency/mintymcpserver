@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "216 MCP tools, plus 3 compact mode tools",
+    "216 MCP tools, plus 4 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -724,12 +724,13 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 
 <section id="compact-mode" aria-labelledby="compact-mode-title">
 <h3 id="compact-mode-title">Compact mode</h3>
-<p>A long list of tools weighs down every request of the assistant, and some clients cap it (VS Code at 128 tools). With the "Compact list of tools" setting, <code>tools/list</code> returns only four tools:</p>
+<p>A long list of tools weighs down every request of the assistant, and some clients cap it (VS Code at 128 tools). With the "Compact list of tools" setting, <code>tools/list</code> returns only five tools:</p>
 <ul>
   <li><code>shop_get_context</code>, always listed as is;</li>
   <li><code>shop_search_tools</code>, a search in French or English (with a few synonyms) among the tools allowed for the connection, which returns their description and schema (8 results by default, 20 at most);</li>
   <li><code>shop_run_read_tool</code>, which runs a read tool and refuses a tool that writes;</li>
-  <li><code>shop_run_write_tool</code>, annotated destructive so that the client asks for confirmation, which runs a write tool and refuses a read tool.</li>
+  <li><code>shop_run_write_tool</code>, annotated destructive so that the client asks for confirmation, which runs a write tool and refuses a read tool;</li>
+  <li><code>shop_run_write_batch</code>, annotated destructive too, which runs the same write tool on 1 to 30 items so that the user confirms once. It runs as a dry run by default: every item is previewed when the tool offers <code>dry_run</code>, otherwise only its arguments and rights are checked and the tool does not run. With <code>dry_run=false</code>, every item runs, a failing item does not stop the others, and all the writes of the batch form one change of the history (one <code>change_revert</code> undoes the batch). Each item is checked like a call of <code>shop_run_write_tool</code>, counts as one call for the rate limit and gets its own row in the log, whose message names the batch (<code>Batch &lt;reference&gt; item 2/20</code>).</li>
 </ul>
 <p>Same rights, same rate limit and same log as a direct call: the log keeps the name of the tool actually run. A tool invisible to the connection can be neither found nor run. In compact mode, the prompts state at the top which runner to use for each of their tools. A client keeps its copy of the list until it reads it again: after switching modes, refresh the tools in the client's settings.</p>
 </section>
@@ -917,7 +918,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 60 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 4 compact mode tools. 97 tools read, 119 write; 60 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -940,14 +941,15 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </tbody></table></div>
 </section>
 <section id="tools-compact" aria-labelledby="tools-compact-title">
-<h3 id="tools-compact-title">Compact mode (3)</h3>
-<p>These three tools replace the full list when the "Compact list of tools" setting is on. They have no right of their own: the tool they run goes through the same checks as a direct call, and the audit log keeps its name.</p>
+<h3 id="tools-compact-title">Compact mode (4)</h3>
+<p>These four tools replace the full list when the "Compact list of tools" setting is on. They have no right of their own: the tool they run goes through the same checks as a direct call, and the audit log keeps its name.</p>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Compact mode" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
 <tr id="tool-shop_search_tools"><th scope="row"><code>shop_search_tools</code></th><td>Searches, in English or French, among the tools allowed for the connection and returns their description and argument schema.</td><td>no right of its own</td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-shop_run_read_tool"><th scope="row"><code>shop_run_read_tool</code></th><td>Runs a read tool found by <code>shop_search_tools</code>; refuses a tool that writes.</td><td>no right of its own</td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-shop_run_write_tool"><th scope="row"><code>shop_run_write_tool</code></th><td>Runs a write tool found by <code>shop_search_tools</code>; annotated as destructive so that the client asks for confirmation; refuses a read tool.</td><td>no right of its own</td><td>write, destructive</td><td>no</td><td>depends on the tool it runs</td></tr>
+<tr id="tool-shop_run_write_batch"><th scope="row"><code>shop_run_write_batch</code></th><td>Runs the same write tool on 1 to 30 items in one call, so that the user confirms once: dry run by default (the preview of every item, or a check of the arguments and rights when the tool has no <code>dry_run</code>), then a real run where a failing item does not stop the others; one audit row per item, and the whole batch is one change of the history. Refuses a read tool.</td><td>no right of its own</td><td>write, destructive</td><td>yes</td><td>depends on the tool it runs</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-products" aria-labelledby="tools-products-title">
@@ -1438,7 +1440,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   "always": 195,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
-  "compact_mode": 3,
+  "compact_mode": 4,
   "read_only": 97,
   "write": 119,
   "dry_run": 60,
@@ -1548,6 +1550,20 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "destructive": true,
    "idempotent": false,
    "dry_run": false,
+   "recorded_in_history": null,
+   "availability": "compact_mode"
+  },
+  {
+   "name": "shop_run_write_batch",
+   "title": "Run one write tool on several items",
+   "description": "Runs the same write tool on 1 to 30 items in one call, so that the user confirms once: dry run by default (the preview of every item, or a check of the arguments and rights when the tool has no dry_run), then a real run where a failing item does not stop the others; one audit row per item, and the whole batch is one change of the history. Refuses a read tool.",
+   "group": "compact",
+   "group_label": "Compact mode",
+   "rights": [],
+   "read_only": false,
+   "destructive": true,
+   "idempotent": false,
+   "dry_run": true,
    "recorded_in_history": null,
    "availability": "compact_mode"
   },
