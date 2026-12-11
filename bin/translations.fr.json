@@ -535,5 +535,14 @@
 "the next page explains exactly where, and checks that it works.": "la page suivante explique exactement où, et vérifie que ça fonctionne.",
 "view": "lecture",
 "whole group": "tout le groupe",
-"“Put the dropped photos on the right products, the packshot as cover.”": "« Rattache les photos déposées aux bons produits, le packshot en couverture. »"
+"“Put the dropped photos on the right products, the packshot as cover.”": "« Rattache les photos déposées aux bons produits, le packshot en couverture. »",
+"%module% %version%: its tables have what the %tools% tools use": "%module% %version% : ses tables ont ce qu'utilisent les outils %tools%",
+"%module% %version%: the %tools% tools were tested with versions %min% to %max%": "%module% %version% : les outils %tools% ont été testés avec les versions %min% à %max%",
+"Its tables have what the tools use, so they keep working; their answers carry a warning. Check the result on the shop after a change.": "Ses tables ont ce qu'utilisent les outils, ils restent donc utilisables ; leurs réponses portent un avertissement. Vérifiez le résultat sur la boutique après une modification.",
+"%module% %version%: the %tools% tools are refused": "%module% %version% : les outils %tools% sont refusés",
+"Missing: %missing%. Upgrade or reset the module in Modules > Module Manager so that its tables are complete.": "Manquant : %missing%. Mettez à jour ou réinitialisez le module dans Modules > Gestionnaire de modules pour que ses tables soient complètes.",
+"%module% %version%: its tables could not be checked, the %tools% tools do not write": "%module% %version% : ses tables n'ont pas pu être vérifiées, les outils %tools% n'écrivent pas",
+"See the module log (var/logs/mintymcpserver-*.log) for the database error.": "L'erreur de base de données est dans le journal du module (var/logs/mintymcpserver-*.log).",
+"%module% %version% is not enabled on this shop: the %tools% tools do not write into it": "%module% %version% n'est pas activé sur cette boutique : les outils %tools% n'y écrivent pas",
+"%module% is not installed: the %tools% tools do not write into it": "%module% n'est pas installé : les outils %tools% n'y écrivent pas"
 }

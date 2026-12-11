@@ -114,11 +114,13 @@
     <h3 class="card-header"><i class="material-icons">fact_check</i> {{ 'Checks'|trans }}</h3>
     <div class="card-body">
       <ul class="mintymcpserver-checks">
+        {% set checkIcons = {ok: 'check_circle', ko: 'error', warning: 'warning', info: 'info'} %}
         {% for check in diagnostics %}
-          <li class="{{ check.ok ? 'mintymcpserver-check-ok' : 'mintymcpserver-check-ko' }}">
-            <i class="material-icons">{{ check.ok ? 'check_circle' : 'error' }}</i>
+          {% set level = check.level is defined ? check.level : (check.ok ? 'ok' : 'ko') %}
+          <li class="mintymcpserver-check-{{ level }}">
+            <i class="material-icons">{{ checkIcons[level] }}</i>
             {{ check.label }}
-            {% if not check.ok %}<br><small>{{ check.fix }}</small>{% endif %}
+            {% if (not check.ok or level == 'warning') and check.fix %}<br><small>{{ check.fix }}</small>{% endif %}
           </li>
         {% endfor %}
       </ul>

@@ -14,6 +14,10 @@ use Mintfull\MintyMcpServer\Http\McpHttpHandler;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\ModuleGuard\GuardedToolProvider;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleGuard;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleRequirements;
+use Mintfull\MintyMcpServer\ModuleGuard\TableColumnsRepository;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\OrderIdempotencyRepository;
 use Mintfull\MintyMcpServer\PrettyBlocks\BlockCatalog;
@@ -40,6 +44,7 @@ use Mintfull\MintyMcpServer\Service\OrderWriteService;
 use Mintfull\MintyMcpServer\Service\ProductService;
 use Mintfull\MintyMcpServer\Service\StatsService;
 use Mintfull\MintyMcpServer\Service\TaxRateResolver;
+use Mintfull\MintyMcpServer\ShopAdmin\ModuleRepository;
 use Mintfull\MintyMcpServer\Stock\StockGateway;
 use Mintfull\MintyMcpServer\Stock\StockRepository;
 use Mintfull\MintyMcpServer\Stock\StockService;
@@ -162,6 +167,8 @@ final class McpServerFactory
         $registry = new ToolRegistry(RightCatalog::shared());
         $registry->addProvider(new ShopTools($languages, new TranslationGuidelines()));
         $logger = new ModuleLogger();
+        // Checks third-party modules (version, tables, columns) before their tools read or write their data.
+        $moduleGuard = new ModuleGuard(new ModuleRepository($db), new TableColumnsRepository($db), $logger);
         $stockRepository = new StockRepository($db);
         $stockService = new StockService($stockRepository);
         $registry->addProvider(new ProductTools(new ProductService(
@@ -188,10 +195,11 @@ final class McpServerFactory
         $registry->addProvider(TranslationTools::create($db, $logger));
         // PrettyBlocks tools only exist where the module runs on this shop.
         if (BlockCatalog::isAvailable()) {
-            $registry->addProvider(PrettyBlocksReadTools::create($db, $logger));
-            $registry->addProvider(PrettyBlocksWriteTools::create($db, $logger));
-            $registry->addProvider(PrettyBlocksComposeTools::create($db, $logger));
-            $registry->addProvider(PrettyBlocksTranslationTools::create($db, $logger));
+            $prettyBlocks = ModuleRequirements::prettyBlocks();
+            $registry->addProvider(new GuardedToolProvider(PrettyBlocksReadTools::create($db, $logger), $prettyBlocks, $moduleGuard));
+            $registry->addProvider(new GuardedToolProvider(PrettyBlocksWriteTools::create($db, $logger), $prettyBlocks, $moduleGuard));
+            $registry->addProvider(new GuardedToolProvider(PrettyBlocksComposeTools::create($db, $logger), $prettyBlocks, $moduleGuard));
+            $registry->addProvider(new GuardedToolProvider(PrettyBlocksTranslationTools::create($db, $logger), $prettyBlocks, $moduleGuard));
         } else {
             // Their names stay built-in: no other module may take them where PrettyBlocks is missing.
             $registry->reserveNamesOf(PrettyBlocksReadTools::create($db, $logger));
@@ -239,7 +247,7 @@ final class McpServerFactory
 
         // [providers:shop-admin] (keep this marker: tools of this group are registered below it)
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\ModuleTools::create($db, $logger));
-        $registry->addProvider(\Mintfull\MintyMcpServer\Tool\MenuTools::create($db, $logger));
+        $registry->addProvider(new GuardedToolProvider(\Mintfull\MintyMcpServer\Tool\MenuTools::create($db, $logger), ModuleRequirements::mainMenu(), $moduleGuard));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\ThemeTools::create($db, $logger));
         $registry->addProvider(\Mintfull\MintyMcpServer\Tool\CacheTools::create($db, $logger));
 

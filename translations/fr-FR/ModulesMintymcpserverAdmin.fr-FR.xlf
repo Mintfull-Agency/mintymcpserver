@@ -54,6 +54,30 @@
         <source>%minutes% minutes</source>
         <target state="final">%minutes% minutes</target>
       </trans-unit>
+      <trans-unit id="a021739b6d7a852400553c0348c94cd0" approved="yes">
+        <source>%module% %version% is not enabled on this shop: the %tools% tools do not write into it</source>
+        <target state="final">%module% %version% n'est pas activé sur cette boutique : les outils %tools% n'y écrivent pas</target>
+      </trans-unit>
+      <trans-unit id="5bebb4e6476752e6918db864ca570231" approved="yes">
+        <source>%module% %version%: its tables could not be checked, the %tools% tools do not write</source>
+        <target state="final">%module% %version% : ses tables n'ont pas pu être vérifiées, les outils %tools% n'écrivent pas</target>
+      </trans-unit>
+      <trans-unit id="11b7bfe044c69b18b389aafa2cbb22fa" approved="yes">
+        <source>%module% %version%: its tables have what the %tools% tools use</source>
+        <target state="final">%module% %version% : ses tables ont ce qu'utilisent les outils %tools%</target>
+      </trans-unit>
+      <trans-unit id="5bee6150b63b496ec14d9f93bdabc951" approved="yes">
+        <source>%module% %version%: the %tools% tools are refused</source>
+        <target state="final">%module% %version% : les outils %tools% sont refusés</target>
+      </trans-unit>
+      <trans-unit id="3bff86615051fba996c601e62a546bbe" approved="yes">
+        <source>%module% %version%: the %tools% tools were tested with versions %min% to %max%</source>
+        <target state="final">%module% %version% : les outils %tools% ont été testés avec les versions %min% à %max%</target>
+      </trans-unit>
+      <trans-unit id="a1ebc98257f68023efe3dc1d7980bac0" approved="yes">
+        <source>%module% is not installed: the %tools% tools do not write into it</source>
+        <target state="final">%module% n'est pas installé : les outils %tools% n'y écrivent pas</target>
+      </trans-unit>
       <trans-unit id="c92d49e4722bb97d08fe6059c822757e" approved="yes">
         <source>%width% × %height% px · %size% KB</source>
         <target state="final">%width% × %height% px · %size% Ko</target>
@@ -926,6 +950,10 @@
         <source>Its state could not be read before the deletion</source>
         <target state="final">Son état n'a pas pu être lu avant la suppression</target>
       </trans-unit>
+      <trans-unit id="900ba7810f992078cc0510794cfaed20" approved="yes">
+        <source>Its tables have what the tools use, so they keep working; their answers carry a warning. Check the result on the shop after a change.</source>
+        <target state="final">Ses tables ont ce qu'utilisent les outils, ils restent donc utilisables ; leurs réponses portent un avertissement. Vérifiez le résultat sur la boutique après une modification.</target>
+      </trans-unit>
       <trans-unit id="cb9c32c0e4b13a517d8bdd49bdd46ac3" approved="yes">
         <source>JPG, PNG, WebP or GIF, as many as you want. In a folder, the other files are left aside.</source>
         <target state="final">JPG, PNG, WebP ou GIF, autant que nécessaire. Dans un dossier, les autres fichiers sont ignorés.</target>
@@ -997,6 +1025,10 @@
       <trans-unit id="b78ce8330e64d1b23442b0725c8250bd" approved="yes">
         <source>Minty MCP Server</source>
         <target state="final">Minty MCP Server</target>
+      </trans-unit>
+      <trans-unit id="222e815c791cdeddfe186ec9d734c102" approved="yes">
+        <source>Missing: %missing%. Upgrade or reset the module in Modules &gt; Module Manager so that its tables are complete.</source>
+        <target state="final">Manquant : %missing%. Mettez à jour ou réinitialisez le module dans Modules &gt; Gestionnaire de modules pour que ses tables soient complètes.</target>
       </trans-unit>
       <trans-unit id="e55f75a29310d7b60f7ac1d390c8ae42" approved="yes">
         <source>Module</source>
@@ -1413,6 +1445,10 @@
       <trans-unit id="46440d7784038abc560cdbd24f7bf66a" approved="yes">
         <source>See the details</source>
         <target state="final">Voir le détail</target>
+      </trans-unit>
+      <trans-unit id="2bb8ad06866e136f98430f33e2abc36f" approved="yes">
+        <source>See the module log (var/logs/mintymcpserver-*.log) for the database error.</source>
+        <target state="final">L'erreur de base de données est dans le journal du module (var/logs/mintymcpserver-*.log).</target>
       </trans-unit>
       <trans-unit id="a2ebbc93ee992fda8429e9045a37886e" approved="yes">
         <source>Select at least one capability.</source>
