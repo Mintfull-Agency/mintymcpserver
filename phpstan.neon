@@ -5,7 +5,7 @@
 #
 #   _PS_ROOT_DIR_=/path/to/prestashop vendor/bin/phpstan analyse --memory-limit=-1
 #
-# CI (.github/workflows/ci.yml) runs it in PrestaShop Flashlight images, on 9.0 and on 8.x
+# CI (.github/workflows/ci.yml) runs it in PrestaShop Flashlight images, on 9.0, 9.1, 9.2 and on 8.x
 # (phpstan-ps8.neon adds the PrestaShop 8 ignores).
 
 includes:
@@ -13,6 +13,12 @@ includes:
 
 parameters:
   level: 5
+
+  # Every PHP version the module supports, whatever PHP runs PHPStan. Without it, PHPStan reads
+  # config.platform.php from composer.json (8.1.0, pinned for the vendor/ build) and analyses for 8.1 only.
+  phpVersion:
+    min: 80100
+    max: 80499
 
   paths:
     - mintymcpserver.php
@@ -33,7 +39,7 @@ parameters:
     - classes/Controller/Admin/Compat/LegacyAdminSecurity.php
     - classes/Controller/Admin/Compat/LegacyDemoRestricted.php
 
-  # Errors that depend on the core analysed (CI analyses 9.0, 8.2 and 8.1): they are not reported
+  # Errors that depend on the core analysed (CI analyses 9.0, 9.1, 9.2, 8.2 and 8.1): they are not reported
   # as unmatched on the cores without them. What only PrestaShop 8 reports is in phpstan-ps8.neon.
   ignoreErrors:
     # Version checks, always true on one core and always false on another.
@@ -54,4 +60,9 @@ parameters:
     -
       identifier: class.notFound
       path: classes/Controller/Admin/Compat/LegacyDemoRestricted.php
+      reportUnmatched: false
+    # Core features checked on the core itself (CoreFeatures), always there from PrestaShop 9.2.
+    -
+      identifier: function.alreadyNarrowedType
+      path: classes/Support/CoreFeatures.php
       reportUnmatched: false

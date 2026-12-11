@@ -215,7 +215,7 @@ composer build-vendor  # before committing: rebuild the production-only vendor/
 composer build         # distributable zip of HEAD
 ```
 
-PHPStan needs a PrestaShop installation. Running it against the lowest supported versions catches use of newer core APIs (the CI runs 8.1.0, 8.2.9 and 9.0.0):
+PHPStan needs a PrestaShop installation. Running it against the lowest supported versions catches use of newer core APIs (the CI runs 8.1.0 and 8.2.9 on PHP 8.1, and 9.0.0, 9.1.0 and 9.2.0 on PHP 8.1 and 8.4):
 
 ```bash
 docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/var/www/html \
