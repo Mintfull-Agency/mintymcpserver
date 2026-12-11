@@ -59,6 +59,7 @@ use Mintfull\MintyMcpServer\Tool\PrettyBlocksComposeTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksReadTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksTranslationTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksWriteTools;
+use Mintfull\MintyMcpServer\Tool\ProductDuplicateTools;
 use Mintfull\MintyMcpServer\Tool\ProductTools;
 use Mintfull\MintyMcpServer\Tool\ShopTools;
 use Mintfull\MintyMcpServer\Tool\StatsTools;
@@ -172,6 +173,7 @@ final class McpServerFactory
             new StockWriter($stockRepository, $stockService, new StockGateway($logger), $logger),
             $stockService,
         ), $languages));
+        $registry->addProvider(ProductDuplicateTools::create($db, $logger));
         $customers = new CustomerRepository($db);
         $orders = new OrderRepository($db);
         $registry->addProvider(new CategoryTools(new CategoryService($catalog, $languages), $languages));
