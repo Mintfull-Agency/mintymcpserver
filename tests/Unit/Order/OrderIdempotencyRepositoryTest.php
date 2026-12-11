@@ -58,20 +58,21 @@ final class OrderIdempotencyRepositoryTest extends TestCase
         self::assertStringContainsString("`key_hash` = 'x\\' OR \\'1\\'=\\'1'", $this->db->queries[0]);
     }
 
-    public function testRelease_OnlyAKeyWithoutOrder(): void
+    public function testRelease_OnlyTheReservationOfThisCartWithoutOrder(): void
     {
-        $this->repository()->release(1, 5, self::KEY);
+        $this->repository()->release(1, 5, self::KEY, 12);
 
-        self::assertSame('DELETE mintymcpserver_order_idempotency WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\' AND `id_order` = 0', $this->db->queries[0]);
+        self::assertSame('DELETE mintymcpserver_order_idempotency WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\' AND `id_cart` = 12 AND `id_order` = 0', $this->db->queries[0]);
     }
 
-    public function testCompleteAndAttachCart_UpdateTheKeyOfTheEmployeeAndShop(): void
+    public function testCompleteAndAttachCart_OnlyTouchTheReservationOfThisCall(): void
     {
         $this->repository()->attachCart(1, 5, self::KEY, 12);
-        $this->repository()->complete(1, 5, self::KEY, 34);
+        $this->repository()->complete(1, 5, self::KEY, 12, 34);
 
-        self::assertSame('UPDATE mintymcpserver_order_idempotency {"id_cart":12} WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\'', $this->db->queries[0]);
-        self::assertSame('UPDATE mintymcpserver_order_idempotency {"id_order":34} WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\'', $this->db->queries[1]);
+        // A slow call whose reservation was freed and taken by a retry touches no row of the retry.
+        self::assertSame('UPDATE mintymcpserver_order_idempotency {"id_cart":12} WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\' AND `id_cart` = 0 AND `id_order` = 0', $this->db->queries[0]);
+        self::assertSame('UPDATE mintymcpserver_order_idempotency {"id_order":34} WHERE `id_shop` = 1 AND `id_employee` = 5 AND `key_hash` = \'' . self::KEY . '\' AND `id_cart` = 12', $this->db->queries[1]);
     }
 
     private function repository(): OrderIdempotencyRepository

@@ -69,22 +69,28 @@ class OrderIdempotencyRepository
         return $inserted && 1 === (int) $this->db->Affected_Rows();
     }
 
+    /*
+     * The writes below also match the cart of the reservation: a call slower than the stale delay
+     * of OrderWriteService may find its reservation freed and taken by a retry with the same key;
+     * its late writes then touch no row instead of the retry's one.
+     */
+
     public function attachCart(int $idShop, int $idEmployee, string $keyHash, int $idCart): void
     {
-        $this->db->update(self::TABLE, ['id_cart' => $idCart], $this->condition($idShop, $idEmployee, $keyHash));
+        $this->db->update(self::TABLE, ['id_cart' => $idCart], $this->condition($idShop, $idEmployee, $keyHash) . ' AND `id_cart` = 0 AND `id_order` = 0');
     }
 
-    public function complete(int $idShop, int $idEmployee, string $keyHash, int $idOrder): void
+    public function complete(int $idShop, int $idEmployee, string $keyHash, int $idCart, int $idOrder): void
     {
-        $this->db->update(self::TABLE, ['id_order' => $idOrder], $this->condition($idShop, $idEmployee, $keyHash));
+        $this->db->update(self::TABLE, ['id_order' => $idOrder], $this->condition($idShop, $idEmployee, $keyHash) . ' AND `id_cart` = ' . $idCart);
     }
 
     /**
      * Frees a key whose order was not created, so that the same call can be made again.
      */
-    public function release(int $idShop, int $idEmployee, string $keyHash): void
+    public function release(int $idShop, int $idEmployee, string $keyHash, int $idCart): void
     {
-        $this->db->delete(self::TABLE, $this->condition($idShop, $idEmployee, $keyHash) . ' AND `id_order` = 0');
+        $this->db->delete(self::TABLE, $this->condition($idShop, $idEmployee, $keyHash) . ' AND `id_cart` = ' . $idCart . ' AND `id_order` = 0');
     }
 
     private function where(int $idShop, int $idEmployee, string $keyHash): string

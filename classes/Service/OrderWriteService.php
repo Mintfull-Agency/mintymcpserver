@@ -257,7 +257,7 @@ class OrderWriteService
                     $cart->delete();
                 }
                 if ($reserved) {
-                    $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash);
+                    $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, $hasCart ? (int) $cart->id : 0);
                 }
             }
             throw $e;
@@ -278,12 +278,12 @@ class OrderWriteService
         $idOrder = (int) $paymentModule->currentOrder;
         if ($idOrder <= 0) {
             if ($reserved) {
-                $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash);
+                $this->idempotency->release($idShop, (int) $employee->id, (string) $keyHash, (int) $cart->id);
             }
             throw new ToolException('PrestaShop did not create the order.', 'Check the cart and payment method in the back office (Orders > Shopping carts) and retry.');
         }
         if ($reserved) {
-            $this->idempotency->complete($idShop, (int) $employee->id, (string) $keyHash, $idOrder);
+            $this->idempotency->complete($idShop, (int) $employee->id, (string) $keyHash, (int) $cart->id, $idOrder);
         }
 
         $order = new \Order($idOrder);
@@ -611,7 +611,7 @@ class OrderWriteService
             // The order was created but the call stopped before recording it.
             $idOrder = (int) \Order::getIdByCartId($entry['id_cart']);
             if ($idOrder > 0) {
-                $this->idempotency->complete($idShop, $idEmployee, $keyHash, $idOrder);
+                $this->idempotency->complete($idShop, $idEmployee, $keyHash, $entry['id_cart'], $idOrder);
             }
         }
         if ($idOrder > 0) {
@@ -625,7 +625,7 @@ class OrderWriteService
         }
 
         // A call that stopped before creating anything: the key is free again.
-        $this->idempotency->release($idShop, $idEmployee, $keyHash);
+        $this->idempotency->release($idShop, $idEmployee, $keyHash, $entry['id_cart']);
 
         return null;
     }
@@ -649,7 +649,8 @@ class OrderWriteService
             return null;
         }
 
-        throw self::keyHeld(0);
+        // Taken by a call that has just started: it should finish soon.
+        throw self::keyHeld(null);
     }
 
     /**
@@ -663,29 +664,50 @@ class OrderWriteService
         if (null === $entry) {
             return [];
         }
+        $idOrder = $entry['id_order'] > 0 ? $entry['id_order'] : ($entry['id_cart'] > 0 ? (int) \Order::getIdByCartId($entry['id_cart']) : 0);
+
+        return self::describeKey($entry, $requestHash, $idOrder);
+    }
+
+    /**
+     * What the real call would do with a key already in the table, as the dry run tells it.
+     *
+     * @param array{request_hash: string, id_cart: int, id_order: int, age_seconds: int} $entry
+     * @param int $idOrder the order the key created, found through its cart if need be (0: none)
+     *
+     * @return array<string, mixed>
+     *
+     * @internal public for the unit tests
+     */
+    public static function describeKey(array $entry, string $requestHash, int $idOrder): array
+    {
         if (!hash_equals($entry['request_hash'], $requestHash)) {
             return ['idempotency_key' => 'already used with other arguments: the real call would be refused. Use a new key for this order.'];
         }
-        $idOrder = $entry['id_order'] > 0 ? $entry['id_order'] : ($entry['id_cart'] > 0 ? (int) \Order::getIdByCartId($entry['id_cart']) : 0);
         if ($idOrder > 0) {
             return [
                 'idempotency_key_used_by' => $idOrder,
                 'idempotency_key' => sprintf('already created order #%d: the real call would return that order and create nothing.', $idOrder),
             ];
         }
+        if ($entry['age_seconds'] >= self::STALE_RESERVATION_SECONDS) {
+            return ['idempotency_key' => 'held by a call that stopped without creating the order: the real call would free it and create the order.'];
+        }
 
         return ['idempotency_key' => 'held by a call that has not finished: the real call would wait for it.'];
     }
 
-    private static function keyHeld(int $ageSeconds): ConflictException
+    /**
+     * @param int|null $ageSeconds age of the reservation; null when the call holding it has just started
+     */
+    private static function keyHeld(?int $ageSeconds): ConflictException
     {
-        return new ConflictException(
-            'Another call is creating an order with this idempotency_key.',
-            sprintf(
-                'Call again with the same key in a few seconds: it then returns that order. If that call stopped without creating it, the key is freed %d seconds from now.',
-                max(1, self::STALE_RESERVATION_SECONDS - $ageSeconds)
-            )
-        );
+        $hint = 'Call again with the same key in a few seconds: it then returns that order.';
+        if (null !== $ageSeconds) {
+            $hint .= sprintf(' If that call stopped without creating it, the key is freed %d seconds from now.', max(1, self::STALE_RESERVATION_SECONDS - $ageSeconds));
+        }
+
+        return new ConflictException('Another call is creating an order with this idempotency_key.', $hint);
     }
 
     /**

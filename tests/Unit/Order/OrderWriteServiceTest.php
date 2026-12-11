@@ -242,7 +242,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         \Order::$byCart = [12 => 34];
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
         $idempotency->method('find')->willReturn(self::entry(idCart: 12));
-        $idempotency->expects(self::once())->method('complete')->with(1, 5, self::anything(), 34);
+        $idempotency->expects(self::once())->method('complete')->with(1, 5, self::anything(), 12, 34);
 
         $result = $this->writer($this->createMock(CustomerRepository::class), $idempotency)
             ->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
@@ -257,7 +257,7 @@ final class OrderWriteServiceTest extends OrderTestCase
         $customers->expects(self::once())->method('isVisibleInShop')->willReturn(false);
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
         $idempotency->method('find')->willReturn(self::entry(idCart: 12, age: 400));
-        $idempotency->expects(self::once())->method('release');
+        $idempotency->expects(self::once())->method('release')->with(1, 5, self::anything(), 12);
 
         $this->expectException(NotFoundException::class);
 
@@ -278,6 +278,28 @@ final class OrderWriteServiceTest extends OrderTestCase
         $this->expectException(NotFoundException::class);
 
         $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), true, 'order-2026-0001');
+    }
+
+    /**
+     * @return array<string, array{array{request_hash: string, id_cart: int, id_order: int, age_seconds: int}, int, string}>
+     */
+    public static function keysForTheDryRun(): array
+    {
+        return [
+            'other arguments' => [['request_hash' => str_repeat('0', 64)] + self::entry(), 0, 'would be refused'],
+            'order created' => [self::entry(idOrder: 34), 34, 'would return that order'],
+            'call running' => [self::entry(age: 40), 0, 'would wait for it'],
+            'stale reservation' => [self::entry(age: 400), 0, 'would free it and create the order'],
+        ];
+    }
+
+    /**
+     * @param array{request_hash: string, id_cart: int, id_order: int, age_seconds: int} $entry
+     */
+    #[DataProvider('keysForTheDryRun')]
+    public function testDescribeKey_EachStateOfTheKey_SaysWhatTheRealCallWouldDo(array $entry, int $idOrder, string $expected): void
+    {
+        self::assertStringContainsString($expected, (string) OrderWriteService::describeKey($entry, self::entry()['request_hash'], $idOrder)['idempotency_key']);
     }
 
     public function testStateEffects_StatusThatInvoicesAndPays_SaysSo(): void
