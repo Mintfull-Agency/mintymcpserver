@@ -20,6 +20,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Support\Money;
 
@@ -94,7 +95,7 @@ final class CombinationTools implements ToolProviderInterface
     public function getTools(): array
     {
         $productId = Schema::id('Product id (see products_search).');
-        $dryRun = Schema::boolean('true (default): report what would change, write nothing.');
+        $dryRun = Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE);
 
         return [
             new ToolDefinition(
@@ -680,7 +681,7 @@ final class CombinationTools implements ToolProviderInterface
             'dry_run' => $dryRun,
         ];
         if ($dryRun) {
-            return $report;
+            return $report + ['note' => 'Nothing was deleted. ' . DryRun::IRREVERSIBLE];
         }
 
         $defaultsBefore = [];
@@ -816,6 +817,9 @@ final class CombinationTools implements ToolProviderInterface
         ];
         if ([] !== $notes) {
             $report['notes'] = $notes;
+        }
+        if ($dryRun && [] !== $changing) {
+            return $report + ['note' => 'Nothing was changed. ' . DryRun::IRREVERSIBLE];
         }
         if ($dryRun || [] === $changing) {
             return $report + ($dryRun ? [] : ['changed' => 0]);

@@ -17,6 +17,7 @@ use Mintfull\MintyMcpServer\History\ChangeRecord;
 use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Tests\Unit\CatalogStructure\CatalogStructureTestCase;
 use Mintfull\MintyMcpServer\Tool\CombinationTools;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -449,6 +450,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame([['id_product' => 15, 'name' => 'Lot']], $result['packs_losing_them']);
         self::assertSame('standard', $result['product_type_after']);
         self::assertFalse($result['undoable']);
+        self::assertSame('Nothing was deleted. ' . DryRun::IRREVERSIBLE, $result['note']);
         self::assertSame([], $this->calls);
     }
 
@@ -787,6 +789,7 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame([1, 2], $result['combinations'][1]['shop_ids_after']);
         self::assertFalse($result['undoable']);
         self::assertStringContainsString('stock of 0', $result['notes'][0]);
+        self::assertSame('Nothing was changed. ' . DryRun::IRREVERSIBLE, $result['note']);
         self::assertSame([], $this->calls);
     }
 
