@@ -26,6 +26,7 @@ composer test      # PHPUnit
 composer phpstan   # needs _PS_ROOT_DIR_=<path to a PrestaShop 9 install>; on PrestaShop 8: composer phpstan -- -c phpstan-ps8.neon
 python3 bin/build-tool-catalog.py --check
 python3 bin/check-release.py
+tests/Integration/run.sh   # Docker: write scenarios on a real PrestaShop 9.2 (the CI also runs 9.0 and 9.1)
 ```
 
 - `declare(strict_types=1);` in every PHP file, typed properties, parameters and return types.

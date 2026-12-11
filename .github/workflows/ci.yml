@@ -105,6 +105,31 @@ jobs:
       - name: Every PrestaShop version passed
         run: test "${{ needs.phpstan-matrix.result }}" = success
 
+  # Integration tests (tests/Integration/run.sh): the module installed as is on a throwaway shop of each
+  # PrestaShop 9 minor, every read tool called, then the riskiest writes (order creation, refunds,
+  # returns, stock, product update, order lines where the core allows them) checked in the database.
+  integration-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [9.0.0-8.1-nginx, 9.1.0-8.1-nginx, 9.2.0-8.1-nginx]
+    name: integration (PrestaShop ${{ matrix.image }})
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, smoke test and write scenarios
+        run: PS_IMAGE=prestashop/prestashop-flashlight:${{ matrix.image }} tests/Integration/run.sh
+
+  # Sums up the matrix in one check for the branch ruleset, as phpstan does.
+  integration:
+    needs: integration-matrix
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every PrestaShop version passed
+        run: test "${{ needs.integration-matrix.result }}" = success
+
   # PrestaShop 1.7.8 variant (PHP 7.4), built from the same sources by build/prestashop-1.7.8/:
   # build, PHP 7.4 syntax, install on a 1.7.8.11 shop, back office boot and MCP smoke test.
   # The zip is kept as an artifact.

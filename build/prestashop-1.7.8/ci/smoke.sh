@@ -9,6 +9,8 @@
 # KEEP=1 keeps the shop running after a successful run, to look at it by hand.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# issue-token.php and smoke.py are shared with the PrestaShop 9 integration tests.
+SHARED=$(cd "$HERE/../../../tests/Integration" && pwd)
 BUILD=$(cd "${1:?usage: smoke.sh <build dir>}" && pwd)
 IMAGE=${PS_IMAGE:-prestashop/prestashop-flashlight:1.7.8.11-7.4-nginx}
 DB_IMAGE=${DB_IMAGE:-mariadb:11.4}
@@ -71,7 +73,7 @@ echo "AdminLogin: $code"; [ "$code" = 200 ]
 
 echo "== MCP endpoint"
 docker exec "$SHOP" mkdir -p /tmp/mmcp-ci
-docker cp "$HERE/issue-token.php" "$SHOP":/tmp/mmcp-ci/issue-token.php
+docker cp "$SHARED/issue-token.php" "$SHOP":/tmp/mmcp-ci/issue-token.php
 KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-token.php)
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
-python3 -I "$HERE/smoke.py" "http://localhost:$PORT" "$KEY" "$EXPECTED_TOOLS"
+python3 -I "$SHARED/smoke.py" "http://localhost:$PORT" "$KEY" "$EXPECTED_TOOLS"

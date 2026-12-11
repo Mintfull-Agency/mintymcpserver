@@ -1,6 +1,6 @@
 """CI smoke test of the MCP endpoint of a shop (standard library only).
 
-  python3 -I smoke.py <base url> <access key> <expected tool count>
+  python3 -I smoke.py <base url> <access key> <expected tool count> [--reads-only]
 
 Fails when the tool list does not have the expected size, when a call does not answer JSON-RPC,
 or when a tool reports an internal error (an exception inside PrestaShop or the module): error code
@@ -11,6 +11,8 @@ them is not enough to hide a failure. Refusals of the generated arguments ("does
 import json, re, sys, urllib.request, urllib.error
 
 BASE, KEY, EXPECTED = sys.argv[1].rstrip('/'), sys.argv[2], int(sys.argv[3])
+# --reads-only: the PrestaShop 9 integration tests check the writes themselves (integration.py).
+READS_ONLY = '--reads-only' in sys.argv[4:]
 failures = []
 
 
@@ -95,30 +97,32 @@ def run(name, args):
         return {}
 
 
-# Writes that go through the core order commands and the PrestaShop-version differences.
-# The IDs are those of the demo data of the Flashlight image (customer 2 and its address 2,
-# products 6 and 8, carrier 2, order state 10 "Awaiting bank wire payment", feature 1, attribute
-# group 1): another shop needs its own.
-order = run('order_create', {'id_customer': 2, 'products': [{'id_product': 6, 'quantity': 2}],
-                             'payment_module': 'ps_wirepayment', 'id_order_state': 10,
-                             'id_address_delivery': 2, 'id_address_invoice': 2, 'id_carrier': 2})
-id_order = order.get('id_order')
-if id_order:
-    detail = (run('order_get', {'id_order': id_order}).get('lines') or [{}])[0].get('id_order_detail')
-    run('order_add_product', {'id_order': id_order, 'id_product': 8, 'quantity': 1, 'unit_price_tax_incl': 11.9})
-    run('order_add_payment', {'id_order': id_order, 'amount': 1.5, 'payment_method': 'Bank wire'})
-    run('order_add_discount', {'id_order': id_order, 'name': 'ci', 'type': 'percent', 'value': '10'})
-    run('order_update', {'id_order': id_order, 'tracking_number': 'CI1', 'internal_note': 'ci'})
-    if detail:
-        run('order_cancel_products', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1}], 'dry_run': False})
-        run('order_refund_partial', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1, 'amount': 1}], 'dry_run': True})
+# Writes that depend on the PrestaShop version, without checking their effect (the 1.7.8 build).
+if not READS_ONLY:
+    # Writes that go through the core order commands and the PrestaShop-version differences.
+    # The IDs are those of the demo data of the Flashlight image (customer 2 and its address 2,
+    # products 6 and 8, carrier 2, order state 10 "Awaiting bank wire payment", feature 1, attribute
+    # group 1): another shop needs its own.
+    order = run('order_create', {'id_customer': 2, 'products': [{'id_product': 6, 'quantity': 2}],
+                                 'payment_module': 'ps_wirepayment', 'id_order_state': 10,
+                                 'id_address_delivery': 2, 'id_address_invoice': 2, 'id_carrier': 2})
+    id_order = order.get('id_order')
+    if id_order:
+        detail = (run('order_get', {'id_order': id_order}).get('lines') or [{}])[0].get('id_order_detail')
+        run('order_add_product', {'id_order': id_order, 'id_product': 8, 'quantity': 1, 'unit_price_tax_incl': 11.9})
+        run('order_add_payment', {'id_order': id_order, 'amount': 1.5, 'payment_method': 'Bank wire'})
+        run('order_add_discount', {'id_order': id_order, 'name': 'ci', 'type': 'percent', 'value': '10'})
+        run('order_update', {'id_order': id_order, 'tracking_number': 'CI1', 'internal_note': 'ci'})
+        if detail:
+            run('order_cancel_products', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1}], 'dry_run': False})
+            run('order_refund_partial', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1, 'amount': 1}], 'dry_run': True})
 
-# GD: an image is a resource on PHP 7, an object on PHP 8; a failed decode only drops the preview.
-previews = call('tools/call', {'name': 'catalog_get_product_images', 'arguments': {'product_ids': [6], 'previews': True}})
-if not previews or not any(c.get('type') == 'image' for c in previews[0].get('content', [])):
-    failures.append('catalog_get_product_images: no preview of the photos of product 6')
-run('feature_value_create', {'feature_id': 1, 'value': 'ci'})
-run('attribute_value_create', {'attribute_group_id': 1, 'name': 'ci'})
+    # GD: an image is a resource on PHP 7, an object on PHP 8; a failed decode only drops the preview.
+    previews = call('tools/call', {'name': 'catalog_get_product_images', 'arguments': {'product_ids': [6], 'previews': True}})
+    if not previews or not any(c.get('type') == 'image' for c in previews[0].get('content', [])):
+        failures.append('catalog_get_product_images: no preview of the photos of product 6')
+    run('feature_value_create', {'feature_id': 1, 'value': 'ci'})
+    run('attribute_value_create', {'attribute_group_id': 1, 'name': 'ci'})
 
 if failures:
     print(f'{len(failures)} failure(s):')
