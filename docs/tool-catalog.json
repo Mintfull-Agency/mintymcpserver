@@ -2,7 +2,7 @@
  "_comment": "Domains and English descriptions of the MCP tools and prompts, read by bin/build-tool-catalog.py. The order of the tools here is the order of the tables of docs/index.html. Adding a tool in classes/ without adding it here makes the script fail.",
  "groups": [
   {"id": "context", "label": "Context and history", "intro": "shop_get_context is always offered, compact mode included. changes_list, change_revert and changes_revert_batch need no right of their own: everyone sees and undoes their own changes, a super administrator those of everyone, and undoing requires the rights of the tool that made the change."},
-  {"id": "compact", "label": "Compact mode", "intro": "These three tools replace the full list when the \"Compact list of tools\" setting is on. They have no right of their own: the tool they run goes through the same checks as a direct call, and the audit log keeps its name."},
+  {"id": "compact", "label": "Compact mode", "intro": "These four tools replace the full list when the \"Compact list of tools\" setting is on. They have no right of their own: the tool they run goes through the same checks as a direct call, and the audit log keeps its name."},
   {"id": "products", "label": "Products and categories"},
   {"id": "catalog", "label": "Bulk catalog and texts per language", "intro": "Tools made for operations on many products or categories at once, and for translation. Bulk writes are run as a simulation (dry_run) first."},
   {"id": "photos", "label": "Product photos", "intro": "Photos are dropped in the Photos tab of the module, then the AI assistant attaches them to products. They wait under upload/mintymcpserver/: deleted 7 days after being attached, 30 days otherwise."},
@@ -32,6 +32,7 @@
   "shop_search_tools": {"group": "compact", "description": "Searches, in English or French, among the tools allowed for the connection and returns their description and argument schema."},
   "shop_run_read_tool": {"group": "compact", "description": "Runs a read tool found by shop_search_tools; refuses a tool that writes."},
   "shop_run_write_tool": {"group": "compact", "description": "Runs a write tool found by shop_search_tools; annotated as destructive so that the client asks for confirmation; refuses a read tool."},
+  "shop_run_write_batch": {"group": "compact", "description": "Runs the same write tool on 1 to 30 items in one call, so that the user confirms once: dry run by default (the preview of every item, or a check of the arguments and rights when the tool has no dry_run), then a real run where a failing item does not stop the others; one audit row per item, and the whole batch is one change of the history. Refuses a read tool."},
 
   "products_search": {"group": "products", "description": "Searches products by name, reference, EAN13, UPC, MPN or id, with a maximum stock filter."},
   "product_get": {"group": "products", "description": "Full detail of a product: type, prices excluding and including tax, ecotax, unit price, stock, out-of-stock behaviour and labels, page of the product while disabled, categories, related products, carriers ticked on the shop, texts and tags per language, images, combinations, suppliers with their references, URL."},
