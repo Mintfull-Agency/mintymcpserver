@@ -248,7 +248,7 @@
 "Manage the catalog, content and promotions": "Gérer le catalogue, le contenu et les promotions",
 "Maximum lifetime of a connection or access key (days, 0 = unlimited)": "Durée maximale d'une connexion ou d'une clé d'accès (jours, 0 = illimitée)",
 "Minty MCP Server": "Minty MCP Server",
-"Moderate product reviews (approve, delete, clear reports)": "Modérer les avis produits (approuver, supprimer, retirer les signalements)",
+"Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)": "Modérer les avis produits (approuver, supprimer, retirer les signalements ; demande aussi Consulter les modules installés)",
 "Module": "Module",
 "Modules, theme and performance": "Modules, thème et performances",
 "My connections": "Mes connexions",

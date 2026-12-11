@@ -42,7 +42,7 @@ final class ProductCommentToolsTest extends TestCase
     {
         yield 'list' => ['product_comments_list', Capability::PRODUCT_COMMENTS_READ, [], true];
         yield 'get' => ['product_comment_get', Capability::PRODUCT_COMMENTS_READ, [], true];
-        yield 'moderate' => ['product_comment_moderate', Capability::PRODUCT_COMMENTS_MODERATE, [Capability::PRODUCT_COMMENTS_READ], false];
+        yield 'moderate' => ['product_comment_moderate', Capability::PRODUCT_COMMENTS_MODERATE, [Capability::PRODUCT_COMMENTS_READ, Capability::MODULES_READ], false];
     }
 
     /**

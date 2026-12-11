@@ -342,7 +342,7 @@ enum Capability: string implements RightInterface
             self::CARRIERS_UPDATE => 'Update carriers and shipping costs',
             self::SHIPPING_UPDATE => 'Update shipping preferences (free shipping, handling, default carrier)',
             self::PRODUCT_COMMENTS_READ => 'Read product reviews (reviewer names need personal data)',
-            self::PRODUCT_COMMENTS_MODERATE => 'Moderate product reviews (approve, delete, clear reports)',
+            self::PRODUCT_COMMENTS_MODERATE => 'Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)',
         };
     }
 

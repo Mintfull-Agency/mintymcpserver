@@ -690,7 +690,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr id="right-carriers-update"><th scope="row"><code>carriers.update</code></th><td>Update carriers and shipping costs</td><td>Orders</td><td><code>AdminCarriers</code></td><td>update</td><td>no</td><td>E</td></tr>
 <tr id="right-shipping-update"><th scope="row"><code>shipping.update</code></th><td>Update shipping preferences (free shipping, handling, default carrier)</td><td>Orders</td><td><code>AdminShipping</code></td><td>update</td><td>no</td><td>E</td></tr>
 <tr id="right-product_comments-read"><th scope="row"><code>product_comments.read</code></th><td>Read product reviews (reviewer names need personal data)</td><td>Products</td><td>module <code>productcomments</code></td><td>view</td><td>no</td><td>E</td></tr>
-<tr id="right-product_comments-moderate"><th scope="row"><code>product_comments.moderate</code></th><td>Moderate product reviews (approve, delete, clear reports)</td><td>Products</td><td>module <code>productcomments</code></td><td>configure</td><td>yes</td><td>E</td></tr>
+<tr id="right-product_comments-moderate"><th scope="row"><code>product_comments.moderate</code></th><td>Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)</td><td>Products</td><td>module <code>productcomments</code></td><td>configure</td><td>yes</td><td>E</td></tr>
 </tbody></table></div>
 <!-- rights-reference:end -->
 <p>An extension module can add its own rights, in the form <code>&lt;module&gt;.&lt;right&gt;</code> (see <a href="#extension">Extension contract</a>).</p>
@@ -1082,13 +1082,13 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </section>
 <section id="tools-reviews" aria-labelledby="tools-reviews-title">
 <h3 id="tools-reviews-title">Product reviews (3)</h3>
-<p>The reviews of the native productcomments module (Product Comments). Offered only if that module is active on the shop; their names stay reserved without it. The module has no back-office page of its own: <code>product_comments.read</code> needs the view permission of the productcomments module in the employee profile, <code>product_comments.moderate</code> its configure permission (Advanced Parameters &gt; Team &gt; Permissions, Modules). Only the reviews of products associated with the shop are seen. Moderation is not recorded in the history: the module writes through Doctrine or SQL, and a deleted review cannot come back.</p>
+<p>The reviews of the native productcomments module (Product Comments). Offered only if that module is active on the shop; their names stay reserved without it. The module has no back-office page of its own: <code>product_comments.read</code> needs the view permission of the productcomments module in the employee profile, <code>product_comments.moderate</code> its configure permission (Advanced Parameters &gt; Team &gt; Permissions, Modules) and, as the configuration page sits behind the Modules page, <code>modules.read</code> too (view on the AdminModulesSf tab). Names are reduced to their initials without <code>personal_data.read</code>. Only the reviews of products associated with the shop are seen. Moderation is not recorded in the history: the module writes through Doctrine or SQL, and a deleted review cannot come back.</p>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Product reviews" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
-<tr id="tool-product_comments_list"><th scope="row"><code>product_comments_list</code></th><td>Product reviews of the shop, newest first, with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names masked without <code>personal_data.read</code>.</td><td><code>product_comments.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-product_comments_list"><th scope="row"><code>product_comments_list</code></th><td>Product reviews of the shop, newest first (by id), with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names reduced to initials without <code>personal_data.read</code>.</td><td><code>product_comments.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-product_comment_get"><th scope="row"><code>product_comment_get</code></th><td>One review in full: product, grade per criterion, text, the customers who reported it and the usefulness votes.</td><td><code>product_comments.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-product_comment_moderate"><th scope="row"><code>product_comment_moderate</code></th><td>Approves a review, deletes it (with its grades, reports and votes) or clears its abuse reports, as the buttons of the productcomments configuration page. Preview first; cannot be undone.</td><td><code>product_comments.moderate</code>, <code>product_comments.read</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
+<tr id="tool-product_comment_moderate"><th scope="row"><code>product_comment_moderate</code></th><td>Approves a review, deletes it (with its grades, reports and votes) or clears its abuse reports, as the buttons of the productcomments configuration page. Preview first; cannot be undone.</td><td><code>product_comments.moderate</code>, <code>product_comments.read</code>, <code>modules.read</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-customers" aria-labelledby="tools-customers-title">
@@ -2898,7 +2898,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_comments_list",
    "title": "List product reviews",
-   "description": "Product reviews of the shop, newest first, with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names masked without personal_data.read.",
+   "description": "Product reviews of the shop, newest first (by id), with counts per status (pending, validated, reported); filters on status, product, grade and dates. Names reduced to initials without personal_data.read.",
    "group": "reviews",
    "group_label": "Product reviews",
    "rights": [
@@ -2935,7 +2935,8 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "group_label": "Product reviews",
    "rights": [
     "product_comments.moderate",
-    "product_comments.read"
+    "product_comments.read",
+    "modules.read"
    ],
    "read_only": false,
    "destructive": true,

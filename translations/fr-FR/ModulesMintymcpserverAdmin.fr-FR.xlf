@@ -998,9 +998,9 @@
         <source>Minty MCP Server</source>
         <target state="final">Minty MCP Server</target>
       </trans-unit>
-      <trans-unit id="b744b2d5044f48953173931aa8227a81" approved="yes">
-        <source>Moderate product reviews (approve, delete, clear reports)</source>
-        <target state="final">Modérer les avis produits (approuver, supprimer, retirer les signalements)</target>
+      <trans-unit id="e402c241780bc697e8b13ba9821cbba2" approved="yes">
+        <source>Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)</source>
+        <target state="final">Modérer les avis produits (approuver, supprimer, retirer les signalements ; demande aussi Consulter les modules installés)</target>
       </trans-unit>
       <trans-unit id="e55f75a29310d7b60f7ac1d390c8ae42" approved="yes">
         <source>Module</source>

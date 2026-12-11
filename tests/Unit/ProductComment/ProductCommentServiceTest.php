@@ -31,15 +31,14 @@ final class ProductCommentServiceTest extends TestCase
 
     public function testSearch_WithoutPersonalData_MasksNamesAndEmail(): void
     {
-        $this->repository->method('search')->willReturn(['total' => 1, 'rows' => [self::row()]]);
-        $this->repository->method('countByStatus')->willReturn(['pending' => 1, 'validated' => 0, 'reported' => 1]);
+        $this->repository->method('search')->willReturn(['total' => 1, 'counts' => ['pending' => 1, 'validated' => 0, 'reported' => 1], 'rows' => [self::row()]]);
 
         $result = $this->service()->search(new ReviewFilter(), 1, 1, 20, 0, false);
 
         $review = $result['reviews'][0];
         self::assertTrue($result['personal_data_masked']);
-        self::assertSame('Jane D.', $review['author_name']);
-        self::assertSame('Jane D.', $review['customer']['name']);
+        self::assertSame('J. D.', $review['author_name']);
+        self::assertSame('J. D.', $review['customer']['name']);
         self::assertSame('j***@e***.test', $review['customer']['email']);
         self::assertSame(['pending' => 1, 'validated' => 0, 'reported' => 1], $result['counts_by_status']);
         self::assertArrayHasKey('untrusted_text_notice', $result);
@@ -47,8 +46,7 @@ final class ProductCommentServiceTest extends TestCase
 
     public function testSearch_WithPersonalData_ShowsNamesAndEmail(): void
     {
-        $this->repository->method('search')->willReturn(['total' => 1, 'rows' => [self::row()]]);
-        $this->repository->method('countByStatus')->willReturn([]);
+        $this->repository->method('search')->willReturn(['total' => 1, 'counts' => ['pending' => 1, 'validated' => 0, 'reported' => 1], 'rows' => [self::row()]]);
 
         $review = $this->service()->search(new ReviewFilter(), 1, 1, 20, 0, true)['reviews'][0];
 
@@ -58,8 +56,7 @@ final class ProductCommentServiceTest extends TestCase
 
     public function testSearch_Row_IsPresentedWithItsStatusAndProduct(): void
     {
-        $this->repository->method('search')->willReturn(['total' => 1, 'rows' => [self::row(['content_length' => '900'])]]);
-        $this->repository->method('countByStatus')->willReturn([]);
+        $this->repository->method('search')->willReturn(['total' => 1, 'counts' => ['pending' => 1, 'validated' => 0, 'reported' => 1], 'rows' => [self::row(['content_length' => '900'])]]);
 
         $review = $this->service()->search(new ReviewFilter(), 1, 1, 20, 0, false)['reviews'][0];
 
@@ -74,13 +71,12 @@ final class ProductCommentServiceTest extends TestCase
 
     public function testSearch_Guest_HasNoCustomer(): void
     {
-        $this->repository->method('search')->willReturn(['total' => 1, 'rows' => [self::row(['id_customer' => '0', 'firstname' => null, 'lastname' => null, 'email' => null])]]);
-        $this->repository->method('countByStatus')->willReturn([]);
+        $this->repository->method('search')->willReturn(['total' => 1, 'counts' => ['pending' => 1, 'validated' => 0, 'reported' => 1], 'rows' => [self::row(['id_customer' => '0', 'firstname' => null, 'lastname' => null, 'email' => null])]]);
 
         $review = $this->service()->search(new ReviewFilter(), 1, 1, 20, 0, false)['reviews'][0];
 
         self::assertNull($review['customer']);
-        self::assertSame('Jane D.', $review['author_name']);
+        self::assertSame('J. D.', $review['author_name']);
     }
 
     public function testGet_ReportersAreMaskedWithoutPersonalData(): void
@@ -93,7 +89,7 @@ final class ProductCommentServiceTest extends TestCase
         $review = $this->service()->get(7, 1, 1, false);
 
         self::assertSame([['id_product_comment_criterion' => 1, 'name' => 'Quality', 'grade' => 4]], $review['criteria']);
-        self::assertSame([['id_customer' => 9, 'name' => 'John S.']], $review['reports']);
+        self::assertSame([['id_customer' => 9, 'name' => 'J. S.']], $review['reports']);
         self::assertSame(['useful' => 3, 'not_useful' => 1], $review['usefulness']);
         self::assertFalse($review['guest']);
     }
@@ -128,7 +124,7 @@ final class ProductCommentServiceTest extends TestCase
         self::assertTrue($result['dry_run']);
         self::assertSame($action->value, $result['action']);
         self::assertNotEmpty($result['what_happens']);
-        self::assertSame('Jane D.', $result['review']['author_name']);
+        self::assertSame('J. D.', $result['review']['author_name']);
     }
 
     public function testModerate_Validate_GoesThroughTheModule(): void
@@ -210,15 +206,21 @@ final class ProductCommentServiceTest extends TestCase
      */
     public static function displayNames(): iterable
     {
-        yield 'masked' => ['Jane Doe', false, 'Jane D.'];
-        yield 'masked, several words' => ['Jane Mary Doe', false, 'Jane M.'];
-        yield 'one word' => ['Jane', false, 'Jane'];
+        yield 'masked' => ['Jane Doe', false, 'J. D.'];
+        yield 'masked, last name first' => ['DUPONT Jean', false, 'D. J.'];
+        yield 'masked, several words and spaces' => ["  jane   mary\tdoe ", false, 'J. M. D.'];
+        yield 'one word' => ['Jane', false, 'J.'];
+        yield 'e-mail address' => ['jane.doe@example.test', false, '***'];
+        yield 'e-mail address within a name' => ['Jane jane@example.test', false, '***'];
+        yield 'unicode' => ['élodie Ñúñez', false, 'É. Ñ.'];
+        yield 'unicode, one word' => ['Øyvind', false, 'Ø.'];
         yield 'revealed' => ['Jane Doe', true, 'Jane Doe'];
+        yield 'e-mail address revealed' => ['jane@example.test', true, 'jane@example.test'];
         yield 'empty' => ['  ', false, ''];
     }
 
     #[DataProvider('displayNames')]
-    public function testDisplayName_MasksTheRestOfTheName(string $name, bool $reveal, string $expected): void
+    public function testDisplayName_WithoutPersonalData_KeepsOnlyInitials(string $name, bool $reveal, string $expected): void
     {
         self::assertSame($expected, ProductCommentService::displayName($name, $reveal));
     }
