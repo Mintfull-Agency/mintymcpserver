@@ -58,10 +58,6 @@
         <source>%module% %version% is not enabled on this shop: the %tools% tools do not write into it</source>
         <target state="final">%module% %version% n'est pas activé sur cette boutique : les outils %tools% n'y écrivent pas</target>
       </trans-unit>
-      <trans-unit id="5bebb4e6476752e6918db864ca570231" approved="yes">
-        <source>%module% %version%: its tables could not be checked, the %tools% tools do not write</source>
-        <target state="final">%module% %version% : ses tables n'ont pas pu être vérifiées, les outils %tools% n'écrivent pas</target>
-      </trans-unit>
       <trans-unit id="11b7bfe044c69b18b389aafa2cbb22fa" approved="yes">
         <source>%module% %version%: its tables have what the %tools% tools use</source>
         <target state="final">%module% %version% : ses tables ont ce qu'utilisent les outils %tools%</target>
@@ -77,6 +73,10 @@
       <trans-unit id="a1ebc98257f68023efe3dc1d7980bac0" approved="yes">
         <source>%module% is not installed: the %tools% tools do not write into it</source>
         <target state="final">%module% n'est pas installé : les outils %tools% n'y écrivent pas</target>
+      </trans-unit>
+      <trans-unit id="c389e2c335d6d3e0bf7bcd82ba416d4e" approved="yes">
+        <source>%module%: could not be checked, the %tools% tools do not write into it</source>
+        <target state="final">%module% : vérification impossible, les outils %tools% n'y écrivent pas</target>
       </trans-unit>
       <trans-unit id="c92d49e4722bb97d08fe6059c822757e" approved="yes">
         <source>%width% × %height% px · %size% KB</source>
