@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "216 MCP tools, plus 3 compact mode tools",
+    "217 MCP tools, plus 3 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -917,7 +917,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>216 tools</strong>: 195 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 119 write; 60 accept <code>dry_run</code>; the writes of 89 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>217 tools</strong>: 196 always offered, 18 only if the PrettyBlocks module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 3 compact mode tools. 97 tools read, 120 write; 61 accept <code>dry_run</code>; the writes of 90 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -951,7 +951,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </tbody></table></div>
 </section>
 <section id="tools-products" aria-labelledby="tools-products-title">
-<h3 id="tools-products-title">Products and categories (17)</h3>
+<h3 id="tools-products-title">Products and categories (18)</h3>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Products and categories" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
@@ -963,6 +963,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding or including tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>; runs as a dry run unless <code>dry_run</code>=false.</td><td><code>products.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-product_duplicate"><th scope="row"><code>product_duplicate</code></th><td>Copies a product as the back-office Duplicate action (combinations, images unless <code>with_images</code>=false, specific prices, features, attachments, categories, tags...) into a disabled copy named "copy of" on this shop, without stock; warns about the reference and barcodes that will exist twice. Runs as a dry run unless <code>dry_run</code>=false; <code>change_revert</code> deletes the copy.</td><td><code>products.create</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combinations_list"><th scope="row"><code>combinations_list</code></th><td>Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, cost price, minimal quantity, low stock, availability date, default, stock and images.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-combinations_generate"><th scope="row"><code>combinations_generate</code></th><td>Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combination_update"><th scope="row"><code>combination_update</code></th><td>Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, cost price, minimal quantity, low stock, availability date, default combination, images.</td><td><code>products.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
@@ -1434,15 +1435,15 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "2.0.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 216,
-  "always": 195,
+  "total_regular": 217,
+  "always": 196,
   "prettyblocks": 18,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 3,
   "read_only": 97,
-  "write": 119,
-  "dry_run": 60,
-  "recorded_in_history": 89
+  "write": 120,
+  "dry_run": 61,
+  "recorded_in_history": 90
  },
  "fields": {
   "rights": "Every right the caller needs (all of them). An empty list: no right of its own.",
@@ -1674,6 +1675,22 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    ],
    "read_only": false,
    "destructive": true,
+   "idempotent": false,
+   "dry_run": true,
+   "recorded_in_history": true,
+   "availability": "always"
+  },
+  {
+   "name": "product_duplicate",
+   "title": "Duplicate a product",
+   "description": "Copies a product as the back-office Duplicate action (combinations, images unless with_images=false, specific prices, features, attachments, categories, tags...) into a disabled copy named \"copy of\" on this shop, without stock; warns about the reference and barcodes that will exist twice. Runs as a dry run unless dry_run=false; change_revert deletes the copy.",
+   "group": "products",
+   "group_label": "Products and categories",
+   "rights": [
+    "products.create"
+   ],
+   "read_only": false,
+   "destructive": false,
    "idempotent": false,
    "dry_run": true,
    "recorded_in_history": true,
