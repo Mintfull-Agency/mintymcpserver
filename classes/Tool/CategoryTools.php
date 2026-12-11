@@ -74,11 +74,21 @@ final class CategoryTools implements ToolProviderInterface
                 'category_delete',
                 'Delete a category',
                 'Deletes a category and its subcategories, as in the back office. Products are kept and moved to the parent category '
-                . 'when they lose their main category or all their categories. Prefer active=false to hide it. Always confirm with the user first.',
-                ['id_category' => Schema::id('Category id.')],
+                . 'when they lose their main category or all their categories. Cannot be undone: prefer active=false to hide it. '
+                . 'dry_run is true by default: it describes what would be deleted; call again with dry_run=false once the user confirmed.',
+                [
+                    'id_category' => Schema::id('Category id.'),
+                    'dry_run' => Schema::boolean('true (default): describe what would be deleted, nothing is deleted.'),
+                ],
                 ['id_category'],
                 Capability::CATEGORIES_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->categories->delete($args->requireInt('id_category', 1), $ctx->idShop, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->categories->delete(
+                    $args->requireInt('id_category', 1),
+                    $ctx->idShop,
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true),
+                    $ctx->idLang
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false

@@ -195,6 +195,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnRepository' => $baseDir . '/classes/Order/MerchandiseReturnRepository.php',
     'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnService' => $baseDir . '/classes/Order/MerchandiseReturnService.php',
     'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnWriter' => $baseDir . '/classes/Order/MerchandiseReturnWriter.php',
+    'Mintfull\\MintyMcpServer\\Order\\OrderCreationKeys' => $baseDir . '/classes/Order/OrderCreationKeys.php',
     'Mintfull\\MintyMcpServer\\Order\\OrderDetailsReader' => $baseDir . '/classes/Order/OrderDetailsReader.php',
     'Mintfull\\MintyMcpServer\\Order\\OrderDocumentExporter' => $baseDir . '/classes/Order/OrderDocumentExporter.php',
     'Mintfull\\MintyMcpServer\\Order\\OrderEditRepository' => $baseDir . '/classes/Order/OrderEditRepository.php',

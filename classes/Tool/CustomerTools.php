@@ -117,10 +117,12 @@ final class CustomerTools implements ToolProviderInterface
                 'customer_delete',
                 'Delete a customer',
                 'Deletes a customer account; orders are kept. mode "allow" (default) lets the email register again, '
-                . 'mode "block" closes the account and keeps the email from registering again. Always confirm with the user first.',
+                . 'mode "block" closes the account and keeps the email from registering again. Cannot be undone. dry_run is true by default: '
+                . 'it describes the deletion; call again with dry_run=false once the user confirmed.',
                 [
                     'id_customer' => Schema::id('Customer id.'),
                     'mode' => Schema::enum(['allow', 'block'], 'allow: the email can register again (default). block: it cannot.'),
+                    'dry_run' => Schema::boolean('true (default): describe the deletion, nothing is deleted.'),
                 ],
                 ['id_customer'],
                 Capability::CUSTOMERS_DELETE,
@@ -128,7 +130,8 @@ final class CustomerTools implements ToolProviderInterface
                     $args->requireInt('id_customer', 1),
                     (string) $args->enum('mode', ['allow', 'block'], 'allow'),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

@@ -60,6 +60,37 @@ final class OrderEditToolsTest extends OrderTestCase
         self::assertSnakeCaseArguments($this->tools()->getTools());
     }
 
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>}>
+     */
+    public static function confirmedWrites(): iterable
+    {
+        yield 'order_add_payment' => ['order_add_payment', 'addPayment', ['id_order' => 7, 'amount' => 10, 'payment_method' => 'Bank transfer']];
+        yield 'order_add_discount' => ['order_add_discount', 'addDiscount', ['id_order' => 7, 'name' => 'Gesture', 'type' => 'percent', 'value' => 10]];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('confirmedWrites')]
+    public function testHandler_DryRunDefaultOrFalse_ReachesTheEditor(string $name, string $method, array $arguments): void
+    {
+        $passed = [];
+        $this->editor->expects(self::exactly(2))->method($method)->willReturnCallback(static function (mixed ...$args) use (&$passed): array {
+            $passed[] = end($args);
+
+            return [];
+        });
+        $tool = self::tool($this->tools(), $name);
+
+        ($tool->handler)(new Args($arguments), self::context());
+        ($tool->handler)(new Args($arguments + ['dry_run' => false]), self::context());
+
+        self::assertSame([true, false], $passed, 'Without dry_run nothing is written.');
+        self::assertArrayHasKey('dry_run', $tool->properties);
+        self::assertStringContainsString('dry_run=false', $tool->description);
+    }
+
     public function testAddPayment_MissingAmount_IsRefused(): void
     {
         $this->editor->expects(self::never())->method('addPayment');

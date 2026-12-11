@@ -115,7 +115,7 @@ class CategoryService
      *
      * @return array<string, mixed>
      */
-    public function delete(int $idCategory, int $idShop, \Employee $employee): array
+    public function delete(int $idCategory, int $idShop, \Employee $employee, bool $dryRun = false, int $idLang = 0): array
     {
         $category = $this->load($idCategory, $idShop);
         $this->assertManageable($idCategory, $employee);
@@ -128,6 +128,22 @@ class CategoryService
         $idParent = (int) $category->id_parent;
         $affected = $this->catalog->productsOfCategoryTree($category, $idShop);
         $deletedIds = $this->catalog->categoryTreeIds($category);
+
+        if ($dryRun) {
+            $names = (array) $category->name;
+
+            return [
+                'dry_run' => true,
+                'id_category' => $idCategory,
+                'name' => (string) ($names[$idLang] ?? reset($names)),
+                'subcategories' => count($deletedIds) - 1,
+                'products_in_tree' => count($affected),
+                'id_parent' => $idParent,
+                'note' => 'The category and its subcategories would be deleted; their products are kept and moved to the parent category '
+                    . 'when they lose their main category or all their categories. This cannot be undone: category_update with active=false '
+                    . 'hides it instead. Call again with dry_run=false once the user has confirmed.',
+            ];
+        }
 
         // The core removes the products from the deleted categories by SQL: the history reads their
         // categories first (traceability: a change with a deletion is not undone).

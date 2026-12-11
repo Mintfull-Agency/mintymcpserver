@@ -208,6 +208,32 @@ final class OrderEditorTest extends OrderTestCase
         self::assertSame(10.0, $result['remaining']);
     }
 
+    public function testAddPayment_DryRun_ChecksEverythingAndRecordsNothing(): void
+    {
+        $this->givenOrder(['has_invoice' => true, 'total_paid_real' => 50.0]);
+        $this->repository->method('invoices')->willReturn([self::invoice(3, 1)]);
+        $this->core->expects(self::never())->method('addPayment');
+
+        $result = $this->editor()->addPayment(7, 80.0, 'Bank transfer', null, null, null, null, 1, self::employee(), true);
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame(3, $result['id_order_invoice']);
+        self::assertSame(10.0, $result['remaining'], 'Left to pay before this payment.');
+        self::assertStringContainsString('above what is left to pay', $result['note']);
+        self::assertStringContainsString('dry_run=false', $result['note']);
+    }
+
+    public function testAddDiscount_DryRun_ChecksEverythingAndAddsNothing(): void
+    {
+        $this->givenOrder();
+        $this->core->expects(self::never())->method('addDiscount');
+
+        $result = $this->editor()->addDiscount(7, 'Gesture', 'percent', 10.0, null, 1, self::employee(), true);
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame(['name' => 'Gesture', 'type' => 'percent', 'value' => 10.0, 'id_order_invoice' => null], $result['discount']);
+    }
+
     /**
      * @param array{string, ?float} $discount type, value
      */

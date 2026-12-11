@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 
 use Mintfull\MintyMcpServer\Exception\ConflictException;
+use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
@@ -29,6 +30,25 @@ final class OrderWriteServiceTest extends OrderTestCase
             self::assertStringContainsString('order_cancel', (string) $e->hint());
             self::assertSame(['id_order_state' => 'status Canceled'], $e->fields());
         }
+    }
+
+    public function testCreate_InvalidIdempotencyKey_IsRefusedBeforeAnythingIsRead(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $writer = new OrderWriteService($this->createMock(OrderRepository::class), $customers, $this->createMock(OrderEditRepository::class));
+
+        $this->expectException(InvalidArgumentsException::class);
+
+        $writer->create(3, [['id_product' => 12, 'id_product_attribute' => 0, 'quantity' => 1]], null, null, null, 'ps_wirepayment', 10, [], null, 1, new \Employee(), false, 'order 42');
+    }
+
+    public function testCancelNote_DryRun_DescribesWhatWouldHappen(): void
+    {
+        $note = OrderWriteService::cancelNote(true, ['products' => 2, 'shipping' => 0.0], true);
+
+        self::assertStringContainsString('would be kept with the status Canceled', $note);
+        self::assertStringContainsString('No refund would be made (2 product unit(s) left to refund)', $note);
     }
 
     public function testAssertNotCancelState_OtherStatus_IsAllowed(): void

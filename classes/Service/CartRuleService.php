@@ -150,12 +150,24 @@ class CartRuleService
     /**
      * @return array<string, mixed>
      */
-    public function delete(int $idCartRule, int $idShop, int $idLang, \Employee $employee): array
+    public function delete(int $idCartRule, int $idShop, int $idLang, \Employee $employee, bool $dryRun = false): array
     {
         $rule = $this->load($idCartRule, $idShop);
         $this->assertManageable($rule, $employee);
         $name = (string) ($rule->name[$idLang] ?? '');
         $code = (string) $rule->code;
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_cart_rule' => $idCartRule,
+                'name' => $name,
+                'code' => $code,
+                'active' => (bool) $rule->active,
+                'note' => 'The cart rule would be deleted; orders that already used it keep their discount. cart_rule_update with active=false '
+                    . 'keeps it instead. Call again with dry_run=false once the user has confirmed.',
+            ];
+        }
 
         if (!$rule->delete()) {
             throw new ToolException('PrestaShop refused to delete the cart rule.', 'Disable it instead (cart_rule_update with active=false).');

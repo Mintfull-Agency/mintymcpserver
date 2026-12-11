@@ -372,8 +372,13 @@ if (!class_exists('Db')) {
      */
     class Db
     {
+        public const INSERT = 1;
+        public const INSERT_IGNORE = 2;
+
         /** @var list<string> */
         public array $queries = [];
+        /** What Affected_Rows() returns after a write. */
+        public int $affectedRows = 1;
         public mixed $value = 0;
         /** @var list<array<string, mixed>> */
         public array $rows = [];
@@ -433,6 +438,11 @@ if (!class_exists('Db')) {
         public function Insert_ID(): int
         {
             return 1;
+        }
+
+        public function Affected_Rows(): int
+        {
+            return $this->affectedRows;
         }
 
         public function insert(string $table, array $data, bool $nullValues = false, bool $useCache = true, int $type = 1, bool $addPrefix = true): bool

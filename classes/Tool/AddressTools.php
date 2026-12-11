@@ -99,11 +99,21 @@ final class AddressTools implements ToolProviderInterface
             new ToolDefinition(
                 'address_delete',
                 'Delete an address',
-                'Deletes a customer address. An address used by past orders is archived instead (hidden from the customer, kept on the orders).',
-                ['id_address' => Schema::id('Address id.')],
+                'Deletes a customer address. An address used by past orders is archived instead (hidden from the customer, kept on the orders). '
+                . 'dry_run is true by default: it says which of the two would happen; call again with dry_run=false once the user confirmed.',
+                [
+                    'id_address' => Schema::id('Address id.'),
+                    'dry_run' => Schema::boolean('true (default): describe the deletion, nothing is deleted.'),
+                ],
                 ['id_address'],
                 Capability::ADDRESSES_DELETE,
-                fn (Args $args, AuthContext $ctx): array => $this->addresses->delete($args->requireInt('id_address', 1), $ctx->idShop, $ctx->idLang, $ctx->employee),
+                fn (Args $args, AuthContext $ctx): array => $this->addresses->delete(
+                    $args->requireInt('id_address', 1),
+                    $ctx->idShop,
+                    $ctx->idLang,
+                    $ctx->employee,
+                    (bool) $args->bool('dry_run', true)
+                ),
                 readOnly: false,
                 destructive: true,
                 idempotent: false,

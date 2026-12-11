@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Order\OrderCreationKeys;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Repository\CustomerRepository;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
@@ -21,6 +22,10 @@ use Mintfull\MintyMcpServer\Support\Money;
  *
  * Orders are never deleted: French accounting rules require invoices and their numbering to
  * stay complete. "Deleting" an order means cancelling it (status Canceled), as in the back office.
+ *
+ * None of these writes can be undone (the history leaves the orders group out), and most of them
+ * e-mail the customer: each one runs every check first, and with dry_run describes what it would
+ * do without writing anything.
  */
 class OrderWriteService
 {
@@ -30,6 +35,7 @@ class OrderWriteService
         private readonly OrderRepository $orders,
         private readonly CustomerRepository $customers,
         private readonly OrderEditRepository $refunds,
+        private readonly ?OrderCreationKeys $keys = null,
     ) {
     }
 
@@ -67,8 +73,9 @@ class OrderWriteService
     /**
      * @param list<array{id_product: int, id_product_attribute: int, quantity: int}> $lines
      * @param list<string> $cartRuleCodes
+     * @param string|null $idempotencyKey a retry with the same key returns the order of the first call
      *
-     * @return array{id_order: int, reference: string, total_paid_tax_incl: float, currency: string}
+     * @return array<string, mixed>
      */
     public function create(
         int $idCustomer,
@@ -82,7 +89,15 @@ class OrderWriteService
         ?string $message,
         int $idShop,
         \Employee $employee,
+        bool $dryRun = false,
+        ?string $idempotencyKey = null,
     ): array {
+        if (null !== $idempotencyKey) {
+            OrderCreationKeys::assertKey($idempotencyKey);
+        }
+        if (null !== $message && '' !== trim($message)) {
+            $this->assertMessage($message);
+        }
         if (!$this->customers->isVisibleInShop($idCustomer, $idShop)) {
             throw new NotFoundException(sprintf('Customer #%d does not exist in this shop.', $idCustomer), 'Find or create the customer first (customers_search, customer_create).');
         }
@@ -122,8 +137,32 @@ class OrderWriteService
             }
         }
 
+        $keyed = !$dryRun && null !== $idempotencyKey && null !== $this->keys;
+        if ($keyed) {
+            $request = OrderCreationKeys::requestHash([
+                'id_customer' => $idCustomer,
+                'products' => $lines,
+                'id_address_delivery' => $idAddressDelivery,
+                'id_address_invoice' => $idAddressInvoice,
+                'id_carrier' => $idCarrier,
+                'payment_module' => $paymentModuleName,
+                'id_order_state' => $idOrderState,
+                'cart_rule_codes' => $cartRuleCodes,
+                'message' => $message,
+            ]);
+            $existing = $this->keys->claim($idShop, (int) $employee->id, $idempotencyKey, $request, time());
+            if (null !== $existing) {
+                return self::created(new \Order($existing)) + [
+                    'replayed' => true,
+                    'note' => 'This idempotency_key already created this order: nothing new was created and no e-mail was sent again.',
+                ];
+            }
+        }
+
         $context = \Context::getContext();
         $previous = [$context->cart, $context->customer, $context->currency, $context->country, $context->language];
+        $preview = null;
+        $cartRemoved = false;
 
         $cart = new \Cart();
         $cart->id_shop = $idShop;
@@ -176,34 +215,59 @@ class OrderWriteService
                 $cart->addCartRule($idCartRule);
             }
 
-            if (null !== $message && '' !== trim($message)) {
+            if (!$dryRun && null !== $message && '' !== trim($message)) {
                 $this->addCartMessage($cart, $message);
             }
 
             $total = (float) $cart->getOrderTotal(true, \Cart::BOTH);
-            $paymentModule->validateOrder(
-                (int) $cart->id,
-                $idOrderState,
-                $total,
-                (string) $paymentModule->displayName,
-                '',
-                [],
-                null,
-                false,
-                (string) $cart->secure_key,
-                new \Shop($idShop)
-            );
+            if ($dryRun) {
+                $preview = $this->preview($cart, $idAddressDelivery, $total, $paymentModule, $orderState, $message);
+            } else {
+                $paymentModule->validateOrder(
+                    (int) $cart->id,
+                    $idOrderState,
+                    $total,
+                    (string) $paymentModule->displayName,
+                    '',
+                    [],
+                    null,
+                    false,
+                    (string) $cart->secure_key,
+                    new \Shop($idShop)
+                );
+            }
         } catch (\Throwable $e) {
+            $idCreated = \Validate::isLoadedObject($cart) ? (int) \Order::getIdByCartId((int) $cart->id) : 0;
             // Leave no abandoned cart behind when the order could not be created.
-            if (\Validate::isLoadedObject($cart) && !\Order::getIdByCartId((int) $cart->id)) {
+            if (\Validate::isLoadedObject($cart) && $idCreated <= 0) {
                 $cart->delete();
+                $cartRemoved = true;
+            }
+            if ($keyed) {
+                // An order created before the failure (a module hook that threw) is what a retry gets.
+                $idCreated > 0
+                    ? $this->keys->complete($idShop, (int) $employee->id, $idempotencyKey, $idCreated)
+                    : $this->keys->release($idShop, (int) $employee->id, $idempotencyKey);
             }
             throw $e;
         } finally {
             [$context->cart, $context->customer, $context->currency, $context->country, $context->language] = $previous;
+            // A dry run only borrows a cart to let PrestaShop compute prices, taxes and shipping.
+            if ($dryRun && !$cartRemoved && \Validate::isLoadedObject($cart)) {
+                $cart->delete();
+            }
+        }
+
+        if (null !== $preview) {
+            return $preview;
         }
 
         $idOrder = (int) $paymentModule->currentOrder;
+        if ($keyed) {
+            $idOrder > 0
+                ? $this->keys->complete($idShop, (int) $employee->id, $idempotencyKey, $idOrder)
+                : $this->keys->release($idShop, (int) $employee->id, $idempotencyKey);
+        }
         if ($idOrder <= 0) {
             throw new ToolException('PrestaShop did not create the order.', 'Check the cart and payment method in the back office (Orders > Shopping carts) and retry.');
         }
@@ -219,11 +283,70 @@ class OrderWriteService
             (int) $employee->id
         );
 
+        return self::created($order);
+    }
+
+    /**
+     * @return array{id_order: int, reference: string, total_paid_tax_incl: float, currency: string}
+     */
+    private static function created(\Order $order): array
+    {
         return [
-            'id_order' => $idOrder,
+            'id_order' => (int) $order->id,
             'reference' => (string) $order->reference,
             'total_paid_tax_incl' => round((float) $order->total_paid_tax_incl, 2),
             'currency' => (string) \Currency::getIsoCodeById((int) $order->id_currency),
+        ];
+    }
+
+    /**
+     * What order_create would create, read from the cart PrestaShop just priced.
+     *
+     * @return array<string, mixed>
+     */
+    private function preview(\Cart $cart, int $idAddressDelivery, float $total, \PaymentModule $paymentModule, \OrderState $orderState, ?string $message): array
+    {
+        $idLang = (int) $cart->id_lang;
+        $lines = [];
+        foreach ($cart->getProducts(true) as $product) {
+            $lines[] = [
+                'id_product' => (int) $product['id_product'],
+                'id_product_attribute' => (int) $product['id_product_attribute'],
+                'name' => (string) $product['name'] . ('' !== (string) ($product['attributes'] ?? '') ? ' - ' . $product['attributes'] : ''),
+                'reference' => (string) ($product['reference'] ?? ''),
+                'quantity' => (int) $product['cart_quantity'],
+                'unit_price_tax_incl' => Money::round((float) $product['price_wt']),
+                'total_tax_incl' => Money::round((float) $product['total_wt']),
+            ];
+        }
+        $idCarrier = (int) rtrim((string) ($cart->getDeliveryOption(null, false)[$idAddressDelivery] ?? ''), ',');
+        $state = (string) (new \OrderState((int) $orderState->id, $idLang))->name;
+        $emails = ['order_conf (order confirmation)'];
+        if ($orderState->send_email) {
+            $emails[] = sprintf('the e-mail of the status "%s"', $state);
+        }
+
+        return [
+            'dry_run' => true,
+            'id_customer' => (int) $cart->id_customer,
+            'id_address_delivery' => $idAddressDelivery,
+            'id_address_invoice' => (int) $cart->id_address_invoice,
+            'products' => $lines,
+            'carrier' => $idCarrier > 0 ? ['id_carrier' => $idCarrier, 'name' => (string) (new \Carrier($idCarrier, $idLang))->name] : null,
+            'totals' => [
+                'products_tax_incl' => Money::round((float) $cart->getOrderTotal(true, \Cart::ONLY_PRODUCTS)),
+                'discounts_tax_incl' => Money::round((float) $cart->getOrderTotal(true, \Cart::ONLY_DISCOUNTS)),
+                'shipping_tax_incl' => Money::round((float) $cart->getOrderTotal(true, \Cart::ONLY_SHIPPING)),
+                'total_tax_excl' => Money::round((float) $cart->getOrderTotal(false, \Cart::BOTH)),
+                'total_tax_incl' => Money::round($total),
+            ],
+            'currency' => (string) \Currency::getIsoCodeById((int) $cart->id_currency),
+            'payment_module' => (string) $paymentModule->displayName,
+            'order_state' => $state,
+            'customer_emails' => $emails,
+            'message' => null !== $message && '' !== trim($message),
+            'note' => 'Nothing was created: PrestaShop priced a temporary cart and removed it. Show this to the user and call again with '
+                . 'dry_run=false once they confirm, with an idempotency_key so that a retry after a lost answer cannot create a second order.',
         ];
     }
 
@@ -238,6 +361,7 @@ class OrderWriteService
         ?string $customerMessage,
         int $idShop,
         \Employee $employee,
+        bool $dryRun = false,
     ): array {
         if (null === $idOrderState && null === $trackingNumber && null === $internalNote && null === $customerMessage) {
             throw new InvalidArgumentsException('Nothing to update.', 'Pass id_order_state, tracking_number, internal_note or message_to_customer.');
@@ -247,13 +371,25 @@ class OrderWriteService
             // Checked before anything is written, so that no other field is saved either.
             self::assertNotCancelState($idOrderState, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop));
         }
+        if (null !== $customerMessage) {
+            $this->assertMessage($customerMessage);
+        }
 
         $order = $this->load($idOrder, $idShop, $employee);
+        // Every field is checked before the first write: a refused tracking number no longer
+        // leaves a status changed and its e-mail sent.
+        $newState = null === $idOrderState ? null : $this->newState($order, $idOrderState);
+        $orderCarrier = null === $trackingNumber ? null : self::orderCarrierFor($order, $trackingNumber);
+
+        if ($dryRun) {
+            return $this->updatePreview($order, $newState, $orderCarrier, $trackingNumber, $internalNote, $customerMessage);
+        }
+
         $done = [];
         $warnings = [];
 
-        if (null !== $idOrderState) {
-            $warning = $this->changeState($order, $this->newState($order, $idOrderState), $employee);
+        if (null !== $newState) {
+            $warning = $this->changeState($order, $newState, $employee);
             $done[] = 'status changed';
             if (null !== $warning) {
                 $warnings[] = $warning;
@@ -289,7 +425,7 @@ class OrderWriteService
     /**
      * @return array<string, mixed>
      */
-    public function cancel(int $idOrder, int $idShop, \Employee $employee, bool $confirmPaid = false): array
+    public function cancel(int $idOrder, int $idShop, \Employee $employee, bool $confirmPaid = false, bool $dryRun = false): array
     {
         $order = $this->load($idOrder, $idShop, $employee);
         // The current status first: an order already cancelled has nothing to do, paid or not.
@@ -299,6 +435,17 @@ class OrderWriteService
             ? self::leftToRefund($this->refunds->lines($idOrder), (float) $order->total_shipping_tax_incl, $this->refunds->shippingRefunded($idOrder))
             : ['products' => 0, 'shipping' => 0.0];
         self::assertCancellable($paid, $left, $confirmPaid);
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_order' => $idOrder,
+                'reference' => (string) $order->reference,
+                'current_status' => (string) (new \OrderState((int) $order->current_state, (int) $order->id_lang))->name,
+                'new_status' => (string) $state->name,
+                'customer_email' => (bool) $state->send_email,
+                'note' => self::cancelNote($paid, $left, true) . ' Call again with dry_run=false once the user has confirmed.',
+            ];
+        }
         $warning = $this->changeState($order, $state, $employee);
 
         return [
@@ -379,17 +526,21 @@ class OrderWriteService
      *
      * @internal public for the unit tests
      */
-    public static function cancelNote(bool $paid, array $left): string
+    public static function cancelNote(bool $paid, array $left, bool $dryRun = false): string
     {
-        $note = 'The order is kept with the status Canceled (orders and invoices are never deleted).';
+        $note = $dryRun
+            ? 'The order would be kept with the status Canceled (orders and invoices are never deleted).'
+            : 'The order is kept with the status Canceled (orders and invoices are never deleted).';
         if (!$paid) {
             return $note;
         }
         if (self::nothingLeft($left)) {
-            return $note . ' It had already been refunded in full (credit slips or vouchers): nothing was left to refund.';
+            return $note . ($dryRun
+                ? ' It has already been refunded in full (credit slips or vouchers): nothing is left to refund.'
+                : ' It had already been refunded in full (credit slips or vouchers): nothing was left to refund.');
         }
 
-        return $note . sprintf(' No refund was made (%s left to refund): to refund the customer, read available_actions with order_edit_options ', self::describeLeft($left))
+        return $note . sprintf(' No refund %s made (%s left to refund): to refund the customer, read available_actions with order_edit_options ', $dryRun ? 'would be' : 'was', self::describeLeft($left))
             . 'and use the refund tool it allows (order_refund_partial or order_refund_standard).';
     }
 
@@ -500,7 +651,10 @@ class OrderWriteService
         throw new ToolException('PrestaShop could not record the new status.', 'Check the order in the back office before retrying.');
     }
 
-    private function setTrackingNumber(\Order $order, string $trackingNumber, int $idShop): void
+    /**
+     * The carrier line that will hold the tracking number, once the number is checked.
+     */
+    private static function orderCarrierFor(\Order $order, string $trackingNumber): \OrderCarrier
     {
         if (!\Validate::isTrackingNumber($trackingNumber)) {
             throw new InvalidArgumentsException('This tracking number contains forbidden characters.', 'Use only letters, digits, spaces and - _ . / characters.', ['tracking_number' => 'invalid']);
@@ -510,6 +664,54 @@ class OrderWriteService
         if (!\Validate::isLoadedObject($orderCarrier)) {
             throw new ConflictException('This order has no carrier, so it cannot have a tracking number.', 'Set the carrier in the back office first.');
         }
+
+        return $orderCarrier;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function updatePreview(\Order $order, ?\OrderState $newState, ?\OrderCarrier $orderCarrier, ?string $trackingNumber, ?string $internalNote, ?string $customerMessage): array
+    {
+        $idLang = (int) $order->id_lang;
+        $changes = [];
+        if (null !== $newState) {
+            $changes['status'] = [
+                'from' => (string) (new \OrderState((int) $order->current_state, $idLang))->name,
+                'to' => (string) $newState->name,
+                'customer_email' => (bool) $newState->send_email,
+                'invoice_created' => (bool) $newState->invoice && !$order->hasInvoice(),
+                'note' => 'PrestaShop and the modules react to the new status as in the back office (stock, invoice, payment modules).',
+            ];
+        }
+        if (null !== $orderCarrier && null !== $trackingNumber) {
+            $previous = (string) $orderCarrier->tracking_number;
+            $carrier = new \Carrier((int) $orderCarrier->id_carrier, $idLang);
+            $changes['tracking_number'] = [
+                'from' => $previous,
+                'to' => $trackingNumber,
+                'customer_email' => '' !== $trackingNumber && $previous !== $trackingNumber && '' !== (string) $carrier->url,
+            ];
+        }
+        if (null !== $internalNote) {
+            $changes['internal_note'] = ['replaces_current_note' => '' !== trim((string) $order->note), 'customer_email' => false];
+        }
+        if (null !== $customerMessage) {
+            $changes['message_to_customer'] = ['length' => mb_strlen($customerMessage), 'customer_email' => true];
+        }
+
+        return [
+            'dry_run' => true,
+            'id_order' => (int) $order->id,
+            'reference' => (string) $order->reference,
+            'would_change' => $changes,
+            'note' => 'Nothing was written. Show this to the user and call again with dry_run=false once they confirm.',
+        ];
+    }
+
+    private function setTrackingNumber(\Order $order, string $trackingNumber, int $idShop): void
+    {
+        $orderCarrier = self::orderCarrierFor($order, $trackingNumber);
         $previous = (string) $orderCarrier->tracking_number;
         // Since PrestaShop 8 the tracking number lives on OrderCarrier only (Order::getShippingNumber reads it).
         $orderCarrier->tracking_number = $trackingNumber;

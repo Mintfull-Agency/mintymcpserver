@@ -210,6 +210,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnRepository' => __DIR__ . '/../..' . '/classes/Order/MerchandiseReturnRepository.php',
         'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnService' => __DIR__ . '/../..' . '/classes/Order/MerchandiseReturnService.php',
         'Mintfull\\MintyMcpServer\\Order\\MerchandiseReturnWriter' => __DIR__ . '/../..' . '/classes/Order/MerchandiseReturnWriter.php',
+        'Mintfull\\MintyMcpServer\\Order\\OrderCreationKeys' => __DIR__ . '/../..' . '/classes/Order/OrderCreationKeys.php',
         'Mintfull\\MintyMcpServer\\Order\\OrderDetailsReader' => __DIR__ . '/../..' . '/classes/Order/OrderDetailsReader.php',
         'Mintfull\\MintyMcpServer\\Order\\OrderDocumentExporter' => __DIR__ . '/../..' . '/classes/Order/OrderDocumentExporter.php',
         'Mintfull\\MintyMcpServer\\Order\\OrderEditRepository' => __DIR__ . '/../..' . '/classes/Order/OrderEditRepository.php',
