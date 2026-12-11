@@ -34,8 +34,20 @@ class ProductDuplicationGateway
     /** Name pattern of the core (ProductDuplicator::getNewProductName()), domain Admin.Catalog.Feature. */
     public const COPY_PATTERN = 'copy of %s';
 
-    public function __construct(private readonly ModuleLogger $logger)
+    public function __construct(
+        private readonly ModuleLogger $logger,
+        private readonly ?\Db $db = null,
+    ) {
+    }
+
+    /**
+     * Formats generated for each product image (ImageType "products"), the files a copied image takes besides its original.
+     */
+    public function productImageFormats(): int
     {
+        $types = \ImageType::getImagesTypes('products');
+
+        return is_array($types) ? count($types) : 0;
     }
 
     /**
@@ -118,6 +130,17 @@ class ProductDuplicationGateway
         $idCopy = (int) $copy->id;
         $context['id_product_copy'] = $idCopy;
 
+        // Safety net: a fatal error (max_execution_time on a large product) skips the catch below and the
+        // history of the call; the half-made copy is deleted when the request ends instead of staying behind.
+        $progress = new \ArrayObject(['finished' => false]);
+        register_shutdown_function(function () use ($progress, $copy, $context, $idEmployee): void {
+            if (true === $progress['finished']) {
+                return;
+            }
+            $this->logger->error('product_duplicate: the request ended before the copy was finished, the half-made copy is deleted', $context, $idEmployee);
+            $this->deleteHalfMadeCopy($copy, $context, $idEmployee);
+        });
+
         $step = '';
         try {
             $combinationImages = $this->copyRelations($idSource, $idCopy, $step);
@@ -130,11 +153,14 @@ class ProductDuplicationGateway
                 $step = 'images';
                 $this->assertDone(\Image::duplicateProductImages($idSource, $idCopy, $combinationImages), $step);
             }
+            $step = 'shop associations';
+            $this->removeRowsOfOtherShops($idCopy, $idShop);
 
             $step = 'out-of-stock behaviour';
             \StockAvailable::setProductOutOfStock($idCopy, (int) \StockAvailable::outOfStock($idSource, $idShop), $idShop);
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('product_duplicate: copying the %s failed: %s', $step, $e->getMessage()), $context, $idEmployee);
+            $progress['finished'] = true;
             $this->deleteHalfMadeCopy($copy, $context, $idEmployee);
 
             throw new ToolException(
@@ -149,6 +175,7 @@ class ProductDuplicationGateway
         if (in_array($visibility, ['both', 'search'], true) && \Configuration::get('PS_SEARCH_INDEXATION')) {
             \Search::indexation(false, $idCopy);
         }
+        $progress['finished'] = true;
 
         return $idCopy;
     }
@@ -193,6 +220,23 @@ class ProductDuplicationGateway
         $this->assertDone(\Product::duplicateAttachments($idSource, $idCopy), $step);
 
         return is_array($combinationImages) ? $combinationImages : [];
+    }
+
+    /**
+     * The copy is on this shop only, but two core helpers write other shops too: duplicateCarriers()
+     * copies the carriers of every shop, and duplicateProductImages() calls duplicateShops() with the
+     * product id as an image id (core bug), which can put the images on other shops. Those rows would
+     * survive a rollback or change_revert (removed from this shop only): they are dropped here.
+     */
+    public function removeRowsOfOtherShops(int $idCopy, int $idShop): void
+    {
+        if (!\Shop::isFeatureActive()) {
+            return;
+        }
+        $db = $this->db ?? \Db::getInstance();
+        $otherShop = ' AND `id_shop` <> ' . (int) $idShop;
+        $this->assertDone($db->delete('product_carrier', '`id_product` = ' . (int) $idCopy . $otherShop), 'carriers of other shops');
+        $this->assertDone($db->delete('image_shop', '`id_product` = ' . (int) $idCopy . $otherShop), 'images of other shops');
     }
 
     private function assertDone(mixed $result, string $step): void

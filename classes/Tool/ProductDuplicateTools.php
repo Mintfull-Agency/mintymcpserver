@@ -35,7 +35,7 @@ final class ProductDuplicateTools implements ToolProviderInterface
 
         return new self(new ProductDuplicator(
             new ProductDuplicationRepository($db),
-            new ProductDuplicationGateway($logger),
+            new ProductDuplicationGateway($logger, $db),
             new ShopScope(new ShopLinks($db)),
             $languages
         ), $languages);
