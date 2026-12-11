@@ -17,6 +17,9 @@ use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\LimitBreach;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
@@ -51,6 +54,9 @@ final class CombinationTools implements ToolProviderInterface
     private const SAMPLE_PRICES = 100;
     private const LABEL = 'combination';
     private const LIST_HINT = 'List the combinations of the product with combinations_list.';
+    private const LIMIT_HELP = 'A new price impact or ecotax that moves the price of a combination (product price + impact, tax excluded, plus the '
+        . 'ecotax when it is on) by more than the shop "Maximum price change (%)", up or down, is refused unless confirm_over_limit is true; '
+        . 'ask the user before confirming.';
 
     /**
      * Arguments shared by every shop of a combination => [Combination property, max length].
@@ -85,12 +91,20 @@ final class CombinationTools implements ToolProviderInterface
         private readonly ShopScope $scope,
         private readonly LanguageResolver $languages,
         private readonly ModuleLogger $logger,
+        private readonly PriceGuard $guard,
     ) {
     }
 
     public static function create(\Db $db, ModuleLogger $logger): self
     {
-        return new self(new CombinationRepository($db), new CombinationGateway(), new ShopScope(new ShopLinks($db)), new LanguageResolver(), $logger);
+        return new self(
+            new CombinationRepository($db),
+            new CombinationGateway(),
+            new ShopScope(new ShopLinks($db)),
+            new LanguageResolver(),
+            $logger,
+            PriceGuard::create($db, $logger)
+        );
     }
 
     public function getTools(): array
@@ -145,7 +159,7 @@ final class CombinationTools implements ToolProviderInterface
                 . 'supplier of the product gives it. Only the fields given change. The impacts, ecotax and quantities are those of this shop; the '
                 . 'reference, barcodes, images and supplier references are shared by every shop the combination is on: a change of them on a '
                 . 'combination other shops also have is refused unless all_shops is true (tell the user which shops first). Stock is set with '
-                . 'stock_set_quantity. change_revert puts the former values back.',
+                . 'stock_set_quantity. ' . self::LIMIT_HELP . ' change_revert puts the former values back.',
                 [
                     'combination_id' => Schema::id('Combination id (see combinations_list).'),
                     'reference' => Schema::string('Reference (SKU), 64 characters at most. "" clears it.'),
@@ -174,6 +188,7 @@ final class CombinationTools implements ToolProviderInterface
                         'maxItems' => self::MAX_SUPPLIERS,
                     ],
                     'all_shops' => Schema::boolean('Allow the change of the reference, barcodes, images or supplier references of a combination other shops also have.'),
+                    PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema(),
                 ],
                 ['combination_id'],
                 Capability::PRODUCTS_UPDATE,
@@ -187,12 +202,13 @@ final class CombinationTools implements ToolProviderInterface
                 . 'given (all "Red" combinations), or all of them. Same fields as combination_update except the reference, barcodes, default, images and supplier references. '
                 . sprintf('At most %d combinations per call. ', self::MAX_BATCH)
                 . 'Always run it first with dry_run true (the default), show the user the current and new values, and wait for their go. '
-                . 'change_revert puts the former values back.',
+                . self::LIMIT_HELP . ' The call is refused as a whole when one combination is above the limit: the dry run marks each one '
+                . '(over_limit). change_revert puts the former values back.',
                 [
                     'product_id' => $productId,
                     'combination_ids' => Schema::idList('These combinations.'),
                     'attribute_value_ids' => Schema::idList('The combinations holding every one of these attribute values.'),
-                ] + $this->shopFieldProperties() + ['dry_run' => $dryRun, 'language' => Schema::language()],
+                ] + $this->shopFieldProperties() + ['dry_run' => $dryRun, 'language' => Schema::language(), PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema()],
                 ['product_id'],
                 Capability::PRODUCTS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->updateSeveral($args, $ctx),
@@ -454,6 +470,9 @@ final class CombinationTools implements ToolProviderInterface
         foreach ($suppliers as $idSupplier => $supplier) {
             $this->gateway->assertSupplierValid($idProduct, $idCombination, $idSupplier, $supplier['reference'], $supplier['price'], $supplier['id_currency'], 'suppliers');
         }
+        $call = GuardedCall::of('combination_update', $args, $ctx);
+        $breach = $this->priceBreach($product, $before, $fields, $ctx);
+        $this->guard->enforce(null === $breach ? [] : [$breach], $call);
         if (true === $makeDefault) {
             // First, so that the history holds the former default before this one: an undo goes
             // in reverse order and must clear this one before it gives the former one its flag back
@@ -474,7 +493,7 @@ final class CombinationTools implements ToolProviderInterface
             'previous' => $this->present($before, $product),
             'combination' => $this->present($this->loadCombinations($idProduct, [$idCombination], $ctx)[0], $product),
             'other_shops' => $this->scope->describe($others),
-        ];
+        ] + PriceGuard::report(null === $breach ? [] : [$breach], true);
         $note = $this->ecotaxNote($fields, $ctx);
 
         return null === $note ? $result : $result + ['note' => $note];
@@ -576,6 +595,7 @@ final class CombinationTools implements ToolProviderInterface
 
         $rows = $this->combinations->combinations($product['id_product'], $ctx->idShop, $idLang, self::MAX_BATCH, 0, $ids);
         $changes = [];
+        $breaches = [];
         foreach ($rows as $row) {
             $current = $this->present($row, $product);
             $diff = [];
@@ -588,7 +608,13 @@ final class CombinationTools implements ToolProviderInterface
                 }
             }
             if ([] !== $diff) {
-                $changes[] = ['combination_id' => $row['id_product_attribute'], 'name' => $current['name'], 'changes' => $diff, 'fields' => $fields];
+                $change = ['combination_id' => $row['id_product_attribute'], 'name' => $current['name'], 'changes' => $diff, 'fields' => $fields];
+                $breach = $this->priceBreach($product, $row, $fields, $ctx);
+                if (null !== $breach) {
+                    $change['over_limit'] = $breach->toArray();
+                    $breaches[] = $breach;
+                }
+                $changes[] = $change;
             }
         }
 
@@ -608,9 +634,15 @@ final class CombinationTools implements ToolProviderInterface
         if (null !== $note) {
             $report['note'] = $note;
         }
-        if ($dryRun) {
-            return $report;
+        $call = GuardedCall::of('combinations_bulk_update', $args, $ctx);
+        if ([] !== $breaches) {
+            // The same values on every combination, validated at once: one above the limit holds back the whole call.
+            $report['limit_warning'] = PriceGuard::report($breaches, $call->confirmed)['limit_warning'] ?? null;
         }
+        if ($dryRun) {
+            return $report + ([] !== $breaches && !$call->confirmed ? ['would_be_refused' => true] : []);
+        }
+        $this->guard->enforce($breaches, $call);
         foreach ($changes as $change) {
             $this->gateway->update($change['combination_id'], $ctx->idShop, $fields, $names);
         }
@@ -1167,7 +1199,40 @@ final class CombinationTools implements ToolProviderInterface
     }
 
     /**
-     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, name: string}
+     * The price of a combination (product price + impact, tax excluded, plus its ecotax when the ecotax
+     * is on: the combination's, or the product's when it has none) moved by a new impact or a new
+     * ecotax, measured against "Maximum price change (%)" of the shop of the call. null when neither
+     * changes the price.
+     *
+     * @param array{id_product: int, price: float, ecotax: float} $product
+     * @param array<string, mixed> $row a combination as loadCombinations() gives it
+     * @param array<string, mixed> $fields Combination property => new value
+     */
+    private function priceBreach(array $product, array $row, array $fields, AuthContext $ctx): ?LimitBreach
+    {
+        if (!array_key_exists('price', $fields) && !array_key_exists('ecotax', $fields)) {
+            return null;
+        }
+        $withEcotax = $this->combinations->ecotaxEnabled($ctx->idShop);
+        $price = static function (float $impact, float $ecotax) use ($product, $withEcotax): float {
+            return $product['price'] + $impact + ($withEcotax ? ($ecotax > 0 ? $ecotax : $product['ecotax']) : 0.0);
+        };
+        $before = $price((float) $row['price_impact'], (float) ($row['ecotax'] ?? 0.0));
+        $after = $price((float) ($fields['price'] ?? $row['price_impact']), (float) ($fields['ecotax'] ?? $row['ecotax'] ?? 0.0));
+        if (abs($after - $before) < 0.000001) {
+            return null;
+        }
+
+        return $this->guard->priceChange(
+            $ctx->idShop,
+            sprintf('combination #%d of product #%d', (int) $row['id_product_attribute'], $product['id_product']),
+            $before,
+            $after
+        );
+    }
+
+    /**
+     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, ecotax: float, name: string}
      */
     private function loadProduct(int $idProduct, AuthContext $ctx, int $idLang): array
     {

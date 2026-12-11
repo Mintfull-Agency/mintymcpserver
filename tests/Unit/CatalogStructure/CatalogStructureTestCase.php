@@ -7,9 +7,13 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\CatalogStructure;
 use Mintfull\MintyMcpServer\CatalogStructure\ShopLinks;
 use Mintfull\MintyMcpServer\CatalogStructure\ShopScope;
 use Mintfull\MintyMcpServer\CatalogStructure\TextInput;
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Security\AccessReport;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
@@ -25,12 +29,18 @@ use PHPUnit\Framework\TestCase;
 abstract class CatalogStructureTestCase extends TestCase
 {
     protected ShopLinks&MockObject $links;
+    /** Where the price guard records the overrides of the business limits. */
+    protected AuditLogRepository&MockObject $auditLog;
+    /** @var array<string, mixed> */
+    private array $configurationBackup = [];
 
     /** @var array<string, list<int>> shops by "table:id", [1] when not set */
     protected array $shops = [];
 
     protected function setUp(): void
     {
+        $this->configurationBackup = \Configuration::$values;
+        $this->auditLog = $this->createMock(AuditLogRepository::class);
         $this->links = $this->createMock(ShopLinks::class);
         $this->links->method('shopNames')->willReturn([1 => 'Main', 2 => 'Outlet']);
         $this->links->method('allShopIds')->willReturn([1, 2]);
@@ -43,6 +53,16 @@ abstract class CatalogStructureTestCase extends TestCase
     protected function tearDown(): void
     {
         \Shop::$multistore = false;
+        \Configuration::$values = $this->configurationBackup;
+    }
+
+    /**
+     * The business limits read from the configuration stub (50 % each when not set, as on a shop that
+     * never saved them).
+     */
+    protected function priceGuard(): PriceGuard
+    {
+        return new PriceGuard(new ModuleSettings(), $this->auditLog, $this->createStub(ModuleLogger::class));
     }
 
     protected function scope(): ShopScope

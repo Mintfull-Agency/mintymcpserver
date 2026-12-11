@@ -152,6 +152,23 @@
         </div>
         <small class="form-text" id="mintymcpserver-compact-help">{{ 'The AI assistant gets four tools and looks up the one it needs: lighter, and needed by clients that cap the number of tools.'|trans }}</small>
 
+        <fieldset class="mintymcpserver-setting mt-3" aria-describedby="mintymcpserver-price-limits-help">
+          <legend class="mintymcpserver-legend">{{ 'Business limits on prices'|trans }}</legend>
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label class="form-control-label" for="mintymcpserver-max-discount">{{ 'Maximum discount (%)'|trans }}</label>
+              <input type="number" min="0" max="{{ maxDiscountBound }}" step="1" id="mintymcpserver-max-discount" name="max_discount_percent" class="form-control" value="{{ maxDiscountPercent }}" aria-describedby="mintymcpserver-max-discount-help">
+              <small class="form-text" id="mintymcpserver-max-discount-help">{{ 'Cart rules, specific prices and catalog price rules. 0 = no limit.'|trans }}</small>
+            </div>
+            <div class="form-group col-md-6">
+              <label class="form-control-label" for="mintymcpserver-max-price-change">{{ 'Maximum price change (%)'|trans }}</label>
+              <input type="number" min="0" max="{{ maxPriceChangeBound }}" step="1" id="mintymcpserver-max-price-change" name="max_price_change_percent" class="form-control" value="{{ maxPriceChangePercent }}" aria-describedby="mintymcpserver-max-price-change-help">
+              <small class="form-text" id="mintymcpserver-max-price-change-help">{{ 'Price of a product or a combination, up or down, in one change. 0 = no limit.'|trans }}</small>
+            </div>
+          </div>
+          <small class="form-text" id="mintymcpserver-price-limits-help">{{ 'Above these limits, the AI assistant must ask you to confirm the value, and the write is recorded in the audit log.'|trans }}</small>
+        </fieldset>
+
         {% if suggestedProxy %}
           <div class="alert alert-info mt-3" role="alert">
             <p class="alert-text">

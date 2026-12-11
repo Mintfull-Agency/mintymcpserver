@@ -31,10 +31,17 @@ class ModuleSettings
     public const KEY_COMPACT_TOOLS = 'MINTYMCPSERVER_COMPACT_TOOLS';
     public const KEY_OAUTH_LOGIN_PAGE = 'MINTYMCPSERVER_OAUTH_LOGIN_PAGE';
     public const KEY_OAUTH_EMAIL_CODE = 'MINTYMCPSERVER_OAUTH_EMAIL_CODE';
+    public const KEY_MAX_DISCOUNT_PERCENT = 'MINTYMCPSERVER_MAX_DISCOUNT_PERCENT';
+    public const KEY_MAX_PRICE_CHANGE_PERCENT = 'MINTYMCPSERVER_MAX_PRICE_CHANGE_PERCENT';
 
     public const DEFAULT_RATE_LIMIT = 60;
     public const DEFAULT_LOG_RETENTION_DAYS = 90;
     public const DEFAULT_MAX_TOKEN_DAYS = 365;
+    public const DEFAULT_MAX_DISCOUNT_PERCENT = 50;
+    public const DEFAULT_MAX_PRICE_CHANGE_PERCENT = 50;
+    /** A discount above 100 % means nothing; a price may be raised more than that. */
+    public const MAX_DISCOUNT_PERCENT_BOUND = 100;
+    public const MAX_PRICE_CHANGE_PERCENT_BOUND = 1000;
 
     private const ALL_KEYS = [
         self::KEY_ENABLED,
@@ -51,6 +58,8 @@ class ModuleSettings
         self::KEY_COMPACT_TOOLS,
         self::KEY_OAUTH_LOGIN_PAGE,
         self::KEY_OAUTH_EMAIL_CODE,
+        self::KEY_MAX_DISCOUNT_PERCENT,
+        self::KEY_MAX_PRICE_CHANGE_PERCENT,
     ];
 
     public function isEnabled(int $idShop): bool
@@ -258,6 +267,54 @@ class ModuleSettings
     }
 
     /**
+     * Largest discount, in percent of the price, a tool may write without confirm_over_limit
+     * (cart rules, specific prices, catalog price rules). 0 means no limit. No stored value (shop
+     * installed or upgraded before the setting existed): the default.
+     */
+    public function maxDiscountPercent(int $idShop): int
+    {
+        return self::percentSetting(self::KEY_MAX_DISCOUNT_PERCENT, $idShop, self::DEFAULT_MAX_DISCOUNT_PERCENT, self::MAX_DISCOUNT_PERCENT_BOUND);
+    }
+
+    /**
+     * Largest change, up or down and in percent of the former price, a tool may make to the price of a
+     * product or a combination without confirm_over_limit. 0 means no limit. No stored value: the default.
+     */
+    public function maxPriceChangePercent(int $idShop): int
+    {
+        return self::percentSetting(self::KEY_MAX_PRICE_CHANGE_PERCENT, $idShop, self::DEFAULT_MAX_PRICE_CHANGE_PERCENT, self::MAX_PRICE_CHANGE_PERCENT_BOUND);
+    }
+
+    public function savePriceLimits(int $maxDiscountPercent, int $maxPriceChangePercent, ?int $idShopGroup, ?int $idShop): bool
+    {
+        $result = \Configuration::updateValue(
+            self::KEY_MAX_DISCOUNT_PERCENT,
+            max(0, min(self::MAX_DISCOUNT_PERCENT_BOUND, $maxDiscountPercent)),
+            false,
+            $idShopGroup,
+            $idShop
+        );
+
+        return \Configuration::updateValue(
+            self::KEY_MAX_PRICE_CHANGE_PERCENT,
+            max(0, min(self::MAX_PRICE_CHANGE_PERCENT_BOUND, $maxPriceChangePercent)),
+            false,
+            $idShopGroup,
+            $idShop
+        ) && $result;
+    }
+
+    private static function percentSetting(string $key, int $idShop, int $default, int $bound): int
+    {
+        $value = \Configuration::get($key, null, null, $idShop);
+        if (false === $value || null === $value || '' === $value || !is_numeric($value)) {
+            return $default;
+        }
+
+        return max(0, min($bound, (int) $value));
+    }
+
+    /**
      * @return list<string> lower-cased host names, invalid entries dropped
      */
     public static function parseHosts(string $raw): array
@@ -318,7 +375,8 @@ class ModuleSettings
             && $this->saveCompactToolList(true, null, null)
             // A new installation starts with the login page closed and the e-mail code asked.
             && $this->saveLoginPage(LoginPageState::closed(), null, null)
-            && $this->saveOAuthEmailCode(true, null, null);
+            && $this->saveOAuthEmailCode(true, null, null)
+            && $this->savePriceLimits(self::DEFAULT_MAX_DISCOUNT_PERCENT, self::DEFAULT_MAX_PRICE_CHANGE_PERCENT, null, null);
     }
 
     public function uninstall(): bool

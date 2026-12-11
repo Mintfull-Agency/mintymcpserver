@@ -40,6 +40,17 @@ class PriceReader
     }
 
     /**
+     * The price of a product before any reduction (specific prices and price rules left out), on its
+     * default combination. null when it is 0: there is nothing to measure a discount against.
+     */
+    public function regularPrice(int $idProduct, bool $withTax): ?float
+    {
+        $price = (float) \Product::getPriceStatic($idProduct, $withTax, null, 6, null, false, false);
+
+        return $price > 0 ? $price : null;
+    }
+
+    /**
      * The order in which PrestaShop weighs the criteria of competing specific prices of this product
      * (its own priorities when set, otherwise those of the shop; the customer always comes first).
      *
