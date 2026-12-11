@@ -24,17 +24,26 @@ RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcps
    - two `?? throw` expressions;
    - `config/admin/services.yml`: explicit `class:` keys (without them Symfony 3.4 breaks the whole
      back office, not only the module pages);
-   - `ProductAttribute` is still named `Attribute`; `_PS_PRODUCT_IMG_DIR_` is `_PS_PROD_IMG_DIR_`;
-     `array_is_list()` polyfill; no `GdImage` types, and the image checks accept a GD resource;
-   - order commands: Symfony 3.4 translator interface, `OrderProductRemover` constructor,
-     `AddPaymentCommand` without employee, `Order::getWsShippingNumber()`;
-   - core APIs added in PrestaShop 8: `Configuration::getIdByNameFromGivenContext()` and
-     `deleteFromGivenContext()` (a generated `Support\LegacyConfiguration`), and the global
-     `PrestaShopAutoload` class;
+   - `ProductAttribute` is still named `Attribute` (a runtime alias: the name is also used in
+     strings); `array_is_list()` polyfill; no `GdImage` types, and the image checks accept a GD
+     resource;
+   - order commands: `OrderProductRemover` constructor, `AddPaymentCommand` without employee;
+   - `Configuration::getIdByNameFromGivenContext()` and `deleteFromGivenContext()`, added in
+     PrestaShop 8, call a generated `Support\LegacyConfiguration` (Rector 2 cannot move a static
+     call to another class);
    - `ps_versions_compliancy` min `1.7.8.0`; `composer.json` of the build says PHP 7.4.
-2. Rector (`DowngradeLevelSetList::DOWN_TO_PHP_74`) downgrades the syntax (readonly, promoted
-   properties, match, union types, mixed, nullsafe, named arguments...): about 290 files.
-3. Autoloader dumped for PHP 7.4 without the platform check.
+2. Rector (`rector.php`):
+   - `DowngradeLevelSetList::DOWN_TO_PHP_74` downgrades the syntax (readonly, promoted properties,
+     match, union types, mixed, nullsafe, named arguments...): about 290 files;
+   - the plain renames of `renames.php`, on the syntax tree: classes
+     (`PrestaShop\Autoload\PrestashopAutoload` -> `PrestaShopAutoload`, the Symfony Contracts
+     translator -> the Symfony 3.4 one), constants (`_PS_PRODUCT_IMG_DIR_` -> `_PS_PROD_IMG_DIR_`)
+     and methods (`Order::getShippingNumber()` -> `getWsShippingNumber()`). A new rename of this
+     kind goes there, not in `convert.py`.
+3. `leftovers.php` checks that none of the old names of `renames.php` is left (Rector says nothing
+   when a rule matches nothing, for instance when it cannot infer a type), and removes the imports
+   Rector leaves behind once the uses are renamed.
+4. Autoloader dumped for PHP 7.4 without the platform check.
 
 ## CI and releases
 
@@ -97,7 +106,10 @@ against the 1.7.8 core.
 ## Limits
 
 - `convert.py` works on source patterns (regular expressions with assertions): a change of form on
-  `main` can stop the build; the job above shows it, and someone has to adapt the pattern.
+  `main` can stop the build; the job above shows it, and someone has to adapt the pattern. What
+  Rector can express (renames) is in `renames.php` instead, which does not depend on the form of
+  the code; `convert.py` keeps what Rector has no rule for (enums, constructor arguments,
+  services.yml, the version fields).
 - `ci/core-api.php` checks static calls and imported classes, not instance methods: a method added
   to a core object in PrestaShop 8 (as `Order::getShippingNumber()` was) is only caught when the
   smoke test reaches it.

@@ -14,13 +14,14 @@ OUT=$(mktemp -d)
 chmod 755 "$OUT"  # mktemp creates it 0700, and cp -a below copies that mode to the output
 
 git -C "$ROOT" archive HEAD | tar -x -C "$OUT"
-# 1. What Rector cannot downgrade: enums, constants using them, throw expressions, 1.7.8 core differences.
+# 1. What Rector has no rule for: enums, constants using them, throw expressions, other 1.7.8 core differences.
 python3 -I "$HERE/convert.py" "$OUT"
 for f in $(cd "$OUT" && find classes controllers upgrade mintymcpserver.php -name '*.php'); do
     php -l "$OUT/$f" >/dev/null
 done
-# 2. PHP 8.1 -> 7.4.
+# 2. PHP 8.1 -> 7.4 and the renames of renames.php, then check that no old name is left.
 M178=$OUT php "$RECTOR" process --config "$HERE/rector.php" --no-progress-bar --no-diffs
+php "$HERE/leftovers.php" "$OUT"
 # 3. Module metadata and autoloader for PHP 7.4.
 (cd "$OUT" && composer config platform.php 7.4.0 && composer config platform-check false \
     && composer dump-autoload --no-dev --optimize -q)

@@ -8,7 +8,8 @@
 - core differences of PrestaShop 1.7.8: ProductAttribute (named Attribute), array_is_list() (PHP 8.1),
   GdImage types (GD resources on PHP 7), order command constructors and the Symfony 3.4 translator.
 - ps_versions_compliancy and composer.json of the build.
-- core APIs added in PrestaShop 8: Configuration given-context methods, PrestaShop\\Autoload\\PrestashopAutoload.
+- core APIs added in PrestaShop 8: the Configuration given-context methods (Rector cannot move a static
+  call to another class; plain renames of classes, constants and methods are in renames.php, for Rector).
 Every rewrite checks that it found what it rewrites: a change of form upstream stops the build
 instead of leaving the code as it was.
 Usage: python3 convert.py <module dir>   (called by build.sh)
@@ -221,14 +222,9 @@ s = rewrite(s, anchor, anchor + """
 if (!class_exists('ProductAttribute') && class_exists('Attribute')) {
     class_alias('Attribute', 'ProductAttribute');
 }
-
-// PrestaShop 1.7: the product image folder is _PS_PROD_IMG_DIR_ (_PS_PRODUCT_IMG_DIR_ from 8.0).
-if (!defined('_PS_PRODUCT_IMG_DIR_') && defined('_PS_PROD_IMG_DIR_')) {
-    define('_PS_PRODUCT_IMG_DIR_', _PS_PROD_IMG_DIR_);
-}
 """, 'mintymcpserver.php')
 main.write_text(s)
-print('mintymcpserver.php: ProductAttribute alias, _PS_PRODUCT_IMG_DIR_')
+print('mintymcpserver.php: ProductAttribute alias')
 
 # ---- 6. PHP 8 runtime APIs Rector leaves: array_is_list() (8.1), GdImage (GD objects are resources on PHP 7)
 s = main.read_text()
@@ -262,8 +258,6 @@ print('array_is_list polyfill, GdImage types removed')
 p = root / 'classes/Order/CoreOrderCommands.php'
 t = p.read_text()
 for a, b in [
-    # The 1.7.8 handlers and refund services take the Symfony 3.4 translator interface.
-    ('use Symfony\\Contracts\\Translation\\TranslatorInterface;', 'use Symfony\\Component\\Translation\\TranslatorInterface;'),
     # 1.7.8: OrderProductRemover needs a logger and a translator.
     ('new OrderProductRemover()', 'new OrderProductRemover(new PsrLoggerBridge($this->logger), $this->translator())'),
     # 1.7.8: AddPaymentCommand has no employee argument yet (added in 8.1; the handler reads the context).
@@ -272,14 +266,6 @@ for a, b in [
 ]:
     t = rewrite(t, a, b, 'classes/Order/CoreOrderCommands.php')
 p.write_text(t)
-shipping = 0
-for p in (root / 'classes').rglob('*.php'):
-    t = p.read_text()
-    if '->getShippingNumber()' in t:
-        # 1.7.8 names it getWsShippingNumber() (same lookup: order carrier first).
-        shipping += t.count('->getShippingNumber()')
-        p.write_text(t.replace('->getShippingNumber()', '->getWsShippingNumber()'))
-need(shipping, 'classes: no ->getShippingNumber() call found')
 print('order commands patched for 1.7.8')
 
 # ---- 8. versions of the build
@@ -343,10 +329,4 @@ for p in (root / 'classes').rglob('*.php'):
     p.write_text(t)
 for call, n in legacy.items():
     need(n, f'classes: no \\Configuration::{call} call found')
-# PrestaShop\Autoload\PrestashopAutoload (8.0) is the global PrestaShopAutoload in 1.7.8.
-p = root / 'classes/ShopAdmin/CacheClearer.php'
-t = p.read_text()
-t = rewrite(t, 'use PrestaShop\\Autoload\\PrestashopAutoload;\n', '', 'classes/ShopAdmin/CacheClearer.php')
-t = rewrite(t, 'PrestashopAutoload::getInstance()', '\\PrestaShopAutoload::getInstance()', 'classes/ShopAdmin/CacheClearer.php')
-p.write_text(t)
-print('Configuration given-context methods, PrestaShopAutoload:', legacy)
+print('Configuration given-context methods:', legacy)
