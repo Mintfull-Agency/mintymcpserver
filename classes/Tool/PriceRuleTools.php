@@ -36,9 +36,10 @@ final class PriceRuleTools implements ToolProviderInterface
      * combination with an attribute condition, during the call) may run past the PHP time limit.
      */
     public const LARGE_APPLY = 5000;
-    private const LIMIT_HELP = 'A percentage reduction above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true '
-        . '(the dry run reports it in over_limit; ask the user before confirming). An amount or a fixed price, applied to products of '
-        . 'different prices, is not measured.';
+    private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (the dry run '
+        . 'reports it in over_limit; ask the user before confirming): a percentage as is, a fixed price against the highest price of the products '
+        . 'picked (0 = 100 %), an amount against their lowest price; with nothing to compare (no priced product picked) confirmation is '
+        . 'needed too. A rule for every shop gets the lowest limit of the shops.';
     /** Arguments of price_rule_update that change the reduction: only then is it measured again. */
     private const DISCOUNT_ARGUMENTS = ['reduction_type', 'reduction', 'price'];
     private const CONDITIONS_HELP = 'conditions is a list of groups, each a list of {"type": category|manufacturer|supplier|attribute|feature, "id": ...}: '
@@ -258,18 +259,49 @@ final class PriceRuleTools implements ToolProviderInterface
     }
 
     /**
-     * A percentage reduction measured against "Maximum discount (%)" of the shop of the call. With a
-     * fixed price, or as an amount, the discount depends on the price of each product the rule picks:
-     * it is not measured.
+     * The discount of the rule against "Maximum discount (%)" of the shops it applies to (every shop:
+     * the lowest limit among them). A percentage is measured as is, with or without a fixed price. A
+     * fixed price is compared with the highest regular price (product_shop, tax excluded) of the
+     * products the rule picks on the shop of the call, where it takes the most off, and a fixed price
+     * of 0 is 100 %. An amount is compared with their lowest price, where it weighs the most (100 % when
+     * it reaches it). Both are converted into the currency of the rule. When nothing can be compared
+     * (no product picked has a price, a currency without a rate) the discount needs confirm_over_limit.
      *
      * @return list<LimitBreach>
      */
     private function overLimit(PriceRuleInput $input, AuthContext $ctx, ?int $idRule = null): array
     {
-        if ($input->price >= 0 || 'percentage' !== $input->reductionType) {
+        $shops = $input->idShop > 0 ? $input->idShop : PriceGuard::ALL_SHOPS;
+        $subject = null === $idRule ? 'the new catalog price rule' : sprintf('catalog price rule #%d', $idRule);
+        $fixed = $input->price >= 0;
+        $percentage = 'percentage' === $input->reductionType;
+        $values = [];
+        if ($percentage && $input->reduction > 0) {
+            $values[] = $input->reduction;
+        }
+        if ($fixed && $input->price <= 0) {
+            $values[] = 100.0;
+        } elseif ($fixed || (!$percentage && $input->reduction > 0)) {
+            $rate = $this->rules->conversionRate($input->idCurrency, $ctx->idShop);
+            $range = null === $rate ? null : $this->rules->priceRange($input->conditionGroups, $ctx->idShop);
+            if (null === $rate || null === $range) {
+                $breach = $this->guard->unmeasured(
+                    $shops,
+                    $subject,
+                    null === $rate ? 'the currency of the rule has no conversion rate on this shop' : 'no product the rule picks has a price to compare it with'
+                );
+
+                return null === $breach ? [] : [$breach];
+            }
+            $regular = ($fixed ? $range['max'] : $range['min']) * $rate;
+            $base = $fixed ? $input->price : $regular;
+            $final = $percentage ? $base * (1 - $input->reduction / 100) : max(0.0, $base - $input->reduction);
+            $values[] = PriceGuard::percentOff($regular, $final) ?? 0.0;
+        }
+        if ([] === $values) {
             return [];
         }
-        $breach = $this->guard->discount($ctx->idShop, null === $idRule ? 'the new catalog price rule' : sprintf('catalog price rule #%d', $idRule), $input->reduction);
+        $breach = $this->guard->discount($shops, $subject, max($values));
 
         return null === $breach ? [] : [$breach];
     }

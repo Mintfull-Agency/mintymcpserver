@@ -22,12 +22,18 @@ final class PriceRuleToolsTest extends CatalogStructureTestCase
     private PriceRuleRepository&MockObject $rules;
     private PriceRuleService&MockObject $service;
     private PriceRuleTools $tools;
+    /** @var array{min: float, max: float}|null prices of the products the rule picks */
+    private ?array $priceRange = ['min' => 10.0, 'max' => 200.0];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->rules = $this->createMock(PriceRuleRepository::class);
         $this->rules->method('conditionTargetExists')->willReturn(true);
+        $this->rules->method('priceRange')->willReturnCallback(fn (): ?array => $this->priceRange);
+        // 1 EUR (default) = 1.10 USD.
+        $this->rules->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [0 => 1.0, 1 => 1.0, 2 => 1.1][$id] ?? null);
+        $this->rules->method('currencyId')->willReturnCallback(static fn (string $iso): ?int => ['EUR' => 1, 'USD' => 2, 'GBP' => 3][$iso] ?? null);
         $this->rules->method('rule')->willReturnCallback(static fn (int $id): ?array => match ($id) {
             5 => self::rule(5, 1),
             6 => self::rule(6, 0),
@@ -198,8 +204,46 @@ final class PriceRuleToolsTest extends CatalogStructureTestCase
         yield 'percentage at the limit' => [['reduction_type' => 'percentage', 'reduction' => 50], 50, false];
         yield 'percentage above the limit' => [['reduction_type' => 'percentage', 'reduction' => 70], 50, true];
         yield 'percentage above, limit 0' => [['reduction_type' => 'percentage', 'reduction' => 70], 0, false];
-        yield 'amount: no price to compare with' => [['reduction_type' => 'amount', 'reduction' => 500], 50, false];
-        yield 'percentage on a fixed price: not measured' => [['reduction_type' => 'percentage', 'reduction' => 70, 'price' => 10], 50, false];
+        // The products picked cost from 10 to 200 tax excluded.
+        yield 'amount below the lowest price limit' => [['reduction_type' => 'amount', 'reduction' => 5], 50, false];
+        yield 'amount above half the lowest price' => [['reduction_type' => 'amount', 'reduction' => 6], 50, true];
+        yield 'amount reaching the lowest price' => [['reduction_type' => 'amount', 'reduction' => 500], 50, true];
+        yield 'amount in USD, converted' => [['reduction_type' => 'amount', 'reduction' => 5.5, 'currency' => 'USD'], 50, false];
+        yield 'fixed price of 0' => [['price' => 0, 'reduction' => 0], 50, true];
+        yield 'fixed price of 0, limit 0' => [['price' => 0, 'reduction' => 0], 0, false];
+        yield 'fixed price against the highest price, below' => [['price' => 150, 'reduction' => 0], 50, false];
+        yield 'fixed price against the highest price, above' => [['price' => 90, 'reduction' => 0], 50, true];
+        yield 'percentage with a fixed price is measured' => [['reduction_type' => 'percentage', 'reduction' => 95, 'price' => 1000], 50, true];
+        yield 'percentage with a fixed price, combined' => [['reduction_type' => 'percentage', 'reduction' => 40, 'price' => 150], 50, true];
+        yield 'small percentage with a high fixed price' => [['reduction_type' => 'percentage', 'reduction' => 10, 'price' => 1000], 50, false];
+    }
+
+    public function testCreateRule_FixedPriceOfZero_IsAHundredPercentDiscount(): void
+    {
+        $this->service->expects(self::never())->method('create');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('The discount of 100 % on the new catalog price rule is above the limit of 50 %');
+
+        $this->call($this->tools, 'price_rule_create', ['name' => 'Free', 'price' => 0, 'reduction' => 0, 'dry_run' => false]);
+    }
+
+    public function testCreateRule_AmountWithoutPricedProduct_NeedsConfirmation(): void
+    {
+        $this->priceRange = null;
+
+        $result = $this->call($this->tools, 'price_rule_create', ['name' => 'Soldes', 'reduction_type' => 'amount', 'reduction' => 5]);
+
+        self::assertNull($result['over_limit'][0]['value_percent']);
+        self::assertStringContainsString('no product the rule picks', $result['over_limit'][0]['not_measured']);
+        self::assertTrue($result['would_be_refused']);
+    }
+
+    public function testCreateRule_AmountInACurrencyWithoutRate_NeedsConfirmation(): void
+    {
+        $result = $this->call($this->tools, 'price_rule_create', ['name' => 'Soldes', 'reduction_type' => 'amount', 'reduction' => 1, 'currency' => 'GBP']);
+
+        self::assertStringContainsString('no conversion rate', $result['over_limit'][0]['not_measured']);
     }
 
     /**

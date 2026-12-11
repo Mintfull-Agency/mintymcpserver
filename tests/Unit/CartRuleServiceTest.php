@@ -31,6 +31,7 @@ final class CartRuleServiceTest extends TestCase
 
     /** @var array<string, mixed> */
     private array $configuration = [];
+    private int $averageReads = 0;
 
     protected function setUp(): void
     {
@@ -102,7 +103,7 @@ final class CartRuleServiceTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, scalar>, int, bool}>
+     * @return iterable<string, array{0: array<string, scalar>, 1: int, 2: bool, 3?: float|null}>
      */
     public static function discountLimitProvider(): iterable
     {
@@ -112,32 +113,54 @@ final class CartRuleServiceTest extends TestCase
         yield 'percent above, limit 0' => [['reduction_percent' => 90.0], 0, false];
         yield 'amount below the order minimum limit' => [['reduction_amount' => 20.0, 'minimum_amount' => 50.0], 50, false];
         yield 'amount above the order minimum limit' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0], 50, true];
-        yield 'amount without a minimum: not measured' => [['reduction_amount' => 300.0], 50, false];
-        yield 'amount and minimum on other tax bases: not measured' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'minimum_amount_tax' => true], 50, false];
-        yield 'amount in another currency than the minimum: not measured' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'reduction_currency' => 2], 50, false];
-        // Product 5 costs 40 before any reduction.
+        // Without a comparable minimum: against the average order of the shop (80 by default).
+        yield 'amount without a minimum, below the average order limit' => [['reduction_amount' => 30.0], 50, false];
+        yield 'amount without a minimum, above the average order limit' => [['reduction_amount' => 300.0], 50, true];
+        yield 'amount without a minimum and no order: confirmation needed' => [['reduction_amount' => 1.0], 50, true, null];
+        yield 'amount without a minimum and no order, limit 0' => [['reduction_amount' => 300.0], 0, false, null];
+        yield 'amount and minimum on other tax bases: against the average' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'minimum_amount_tax' => true], 50, false];
+        // 1 EUR (default) = 1.10 USD (currency 2); currency 3 has no rate.
+        yield 'amount in USD, below the average once converted' => [['reduction_amount' => 30.0, 'minimum_amount' => 50.0, 'reduction_currency' => 2], 50, false];
+        yield 'amount in USD, above the average once converted' => [['reduction_amount' => 50.0, 'minimum_amount' => 50.0, 'reduction_currency' => 2], 50, true];
+        yield 'amount in a currency without a rate' => [['reduction_amount' => 1.0, 'reduction_currency' => 3], 50, true];
+        // Product 5 costs 40 before any reduction (44 USD).
         yield 'amount on a product, below' => [['reduction_amount' => 10.0, 'reduction_product' => 5], 50, false];
         yield 'amount on a product, above' => [['reduction_amount' => 30.0, 'reduction_product' => 5], 50, true];
+        yield 'amount in USD on a product, below' => [['reduction_amount' => 20.0, 'reduction_product' => 5, 'reduction_currency' => 2], 50, false];
+        yield 'amount in USD on a product, above' => [['reduction_amount' => 30.0, 'reduction_product' => 5, 'reduction_currency' => 2], 50, true];
+        yield 'gift product: 100 % of it' => [['gift_product' => 5], 50, true];
+        yield 'gift product, limit 0' => [['gift_product' => 5], 0, false];
+        yield 'gift product without a price' => [['gift_product' => 7], 50, false];
     }
 
     /**
      * @param array<string, scalar> $fields
      */
     #[DataProvider('discountLimitProvider')]
-    public function testCreate_DiscountAgainstTheLimit_IsRefusedOnlyAboveIt(array $fields, int $limit, bool $refused): void
+    public function testCreate_DiscountAgainstTheLimit_IsRefusedOnlyAboveIt(array $fields, int $limit, bool $refused, ?float $averageOrder = 80.0): void
     {
         \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $limit;
         $audit = $this->createMock(AuditLogRepository::class);
         $audit->expects(self::never())->method('add');
 
         try {
-            $result = $this->service(auditLog: $audit)->create(new CartRuleChanges($fields, [1 => 'Promo'], false), 1, 1, $this->call(false));
+            $result = $this->service(auditLog: $audit, averageOrder: $averageOrder)->create(new CartRuleChanges($fields, [1 => 'Promo'], false), 1, 1, $this->call(false));
             self::assertFalse($refused, 'The cart rule should be refused.');
             self::assertArrayNotHasKey('over_limit', $result);
         } catch (ConflictException $e) {
             self::assertTrue($refused, $e->getMessage());
-            self::assertStringContainsString('the new cart rule is above the limit of ' . $limit . ' %', $e->getMessage());
+            self::assertStringContainsString('the new cart rule', $e->getMessage());
+            self::assertStringContainsString('the limit of ' . $limit . ' %', $e->getMessage());
         }
+    }
+
+    public function testCreate_AmountAgainstTheAverageOrder_ReadsItOncePerCall(): void
+    {
+        $service = $this->service(averageOrder: 80.0);
+        $service->create(new CartRuleChanges(['reduction_amount' => 30.0], [1 => 'Promo'], false), 1, 1, $this->call(false));
+        $service->create(new CartRuleChanges(['reduction_amount' => 20.0], [1 => 'Promo'], false), 1, 1, $this->call(false));
+
+        self::assertSame(1, $this->averageReads);
     }
 
     public function testCreate_AboveTheLimitConfirmed_CreatesItAndAudits(): void
@@ -172,9 +195,14 @@ final class CartRuleServiceTest extends TestCase
         return new GuardedCall('cart_rule_create', $context, $confirmed);
     }
 
-    private function service(bool $restrictToShopSucceeds = true, ?AuditLogRepository $auditLog = null): CartRuleService
+    private function service(bool $restrictToShopSucceeds = true, ?AuditLogRepository $auditLog = null, ?float $averageOrder = 80.0): CartRuleService
     {
         $repository = $this->createStub(CartRuleRepository::class);
+        $repository->method('averageOrderValue')->willReturnCallback(function () use ($averageOrder): ?float {
+            ++$this->averageReads;
+
+            return $averageOrder;
+        });
         $repository->method('idByCode')->willReturnCallback(static fn (string $code): int => 'TAKEN' === $code ? 3 : 0);
         $repository->method('restrictToShop')->willReturn($restrictToShopSucceeds);
         $repository->method('restrictedShopIds')->willReturn([1]);
@@ -201,6 +229,7 @@ final class CartRuleServiceTest extends TestCase
         $customers->method('isVisibleInShop')->willReturnCallback(static fn (int $id): bool => 2 === $id);
 
         $prices = $this->createStub(PriceReader::class);
+        $prices->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [1 => 1.0, 2 => 1.1][$id] ?? null);
         $prices->method('regularPrice')->willReturnCallback(static fn (int $idProduct): ?float => 5 === $idProduct ? 40.0 : null);
         $guard = new PriceGuard(new ModuleSettings(), $auditLog ?? $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class));
 

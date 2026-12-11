@@ -67,8 +67,20 @@ class PriceReader
     }
 
     /**
-     * Forgets prices computed earlier in the call (after a write, the next read gives the new price).
+     * Units of $idCurrency for one unit of the default currency of the shop (1 for the default one),
+     * as PrestaShop converts prices; null when the currency does not exist or has no rate.
      */
+    public function conversionRate(int $idCurrency, int $idShop): ?float
+    {
+        if ($idCurrency <= 0 || $idCurrency === $this->defaultCurrency($idShop)) {
+            return 1.0;
+        }
+        $currency = new \Currency($idCurrency, null, $idShop);
+        $rate = (float) $currency->conversion_rate;
+
+        return \Validate::isLoadedObject($currency) && $rate > 0 ? $rate : null;
+    }
+
     /**
      * The time PrestaShop compares the dates of specific prices with: PHP's, in the shop timezone
      * (PrestaShop sets it from PS_TIMEZONE), never MySQL NOW().
@@ -78,6 +90,9 @@ class PriceReader
         return date('Y-m-d H:i:s');
     }
 
+    /**
+     * Forgets prices computed earlier in the call (after a write, the next read gives the new price).
+     */
     public function flush(): void
     {
         \SpecificPrice::flushCache();

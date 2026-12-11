@@ -74,10 +74,12 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         $reader->method('currentPrice')->willReturn(['tax_excl' => 29.0, 'tax_incl' => 34.8]);
         $reader->method('priorities')->willReturn(['id_customer', 'id_group', 'id_currency', 'id_country', 'id_shop']);
         $reader->method('defaultCurrency')->willReturn(1);
+        // 1 EUR (default) = 1.10 USD; GBP has no rate on the shop.
+        $reader->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [0 => 1.0, 1 => 1.0, 2 => 1.1][$id] ?? null);
         $reader->method('now')->willReturn(self::NOW);
         $lookups = $this->createStub(PriceRuleRepository::class);
         $lookups->method('groupOnShop')->willReturn(true);
-        $lookups->method('currencyId')->willReturnCallback(static fn (string $iso): ?int => ['EUR' => 1, 'USD' => 2][$iso] ?? null);
+        $lookups->method('currencyId')->willReturnCallback(static fn (string $iso): ?int => ['EUR' => 1, 'USD' => 2, 'GBP' => 3][$iso] ?? null);
         $this->finder = $this->createMock(ProductFinder::class);
         $this->tools = new SpecificPriceTools(
             $this->prices,
@@ -393,7 +395,23 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         yield 'amount tax excluded above' => [['reduction_type' => 'amount', 'reduction' => 17.4, 'reduction_tax' => false], 50, 60.0];
         yield 'fixed price below the regular one' => [['price' => 8.7], 50, 70.0];
         yield 'fixed price above the regular one' => [['price' => 40], 50, null];
-        yield 'amount in another currency: not measured' => [['reduction_type' => 'amount', 'reduction' => 25, 'currency' => 'USD'], 50, null];
+        // In USD the regular price is 29 x 1.10 = 31.90.
+        yield 'amount in another currency, below once converted' => [['reduction_type' => 'amount', 'reduction' => 15, 'reduction_tax' => false, 'currency' => 'USD'], 50, null];
+        yield 'amount in another currency, above once converted' => [['reduction_type' => 'amount', 'reduction' => 25, 'reduction_tax' => false, 'currency' => 'USD'], 50, 78.37];
+        yield 'fixed price in another currency, converted' => [['price' => 9.57, 'currency' => 'USD'], 50, 70.0];
+        yield 'fixed price of 0 in another currency' => [['price' => 0, 'currency' => 'USD'], 50, 100.0];
+        yield 'fixed price of 0 in a currency without a rate' => [['price' => 0, 'currency' => 'GBP'], 50, 100.0];
+    }
+
+    public function testCreate_AmountInACurrencyWithoutRate_NeedsConfirmation(): void
+    {
+        $this->writer->expects(self::never())->method('create');
+
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3, 'reduction_type' => 'amount', 'reduction' => 1, 'currency' => 'GBP']);
+
+        self::assertNull($result['over_limit'][0]['value_percent']);
+        self::assertStringContainsString('no conversion rate', $result['over_limit'][0]['not_measured']);
+        self::assertTrue($result['would_be_refused']);
     }
 
     /**

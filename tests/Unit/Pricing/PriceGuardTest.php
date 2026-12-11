@@ -218,4 +218,67 @@ final class PriceGuardTest extends TestCase
             '127.0.0.1'
         );
     }
+
+    /**
+     * @return iterable<string, array{array<int, int>, int|list<int>, int}>
+     */
+    public static function lowestLimitProvider(): iterable
+    {
+        yield 'one shop: its limit' => [[1 => 50, 2 => 20, 3 => 0], 1, 50];
+        yield 'every shop: the lowest set' => [[1 => 50, 2 => 20, 3 => 0], PriceGuard::ALL_SHOPS, 20];
+        yield 'several shops: the lowest of them' => [[1 => 50, 2 => 20, 3 => 0], [1, 3], 50];
+        yield 'a shop without limit among others' => [[1 => 0, 2 => 70, 3 => 0], PriceGuard::ALL_SHOPS, 70];
+        yield 'every shop without limit: none' => [[1 => 0, 2 => 0, 3 => 0], PriceGuard::ALL_SHOPS, 0];
+    }
+
+    /**
+     * @param array<int, int> $limits
+     * @param int|list<int> $shops
+     */
+    #[DataProvider('lowestLimitProvider')]
+    public function testDiscountLimit_SeveralShops_IsTheLowestSet(array $limits, int|array $shops, int $expected): void
+    {
+        $settings = $this->createStub(ModuleSettings::class);
+        $settings->method('maxDiscountPercent')->willReturnCallback(static fn (int $idShop): int => $limits[$idShop] ?? 50);
+        $settings->method('maxPriceChangePercent')->willReturnCallback(static fn (int $idShop): int => $limits[$idShop] ?? 50);
+        $guard = new PriceGuard($settings, $this->auditLog, $this->createStub(ModuleLogger::class), static fn (): array => [1, 2, 3]);
+
+        self::assertSame($expected, $guard->discountLimit($shops));
+        self::assertSame($expected, $guard->priceChangeLimit($shops));
+        $breach = $guard->discount($shops, 'product #3', 60.0);
+        self::assertSame($expected > 0 && $expected < 60, null !== $breach);
+    }
+
+    public function testDiscountLimit_EveryShopButNoShopListed_ReadsTheGlobalValueNotNoLimit(): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 30;
+        $guard = new PriceGuard(new ModuleSettings(), $this->auditLog, $this->createStub(ModuleLogger::class), static fn (): array => []);
+
+        self::assertSame(30, $guard->discountLimit(PriceGuard::ALL_SHOPS));
+    }
+
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function unmeasuredProvider(): iterable
+    {
+        yield 'a limit is set: confirmation needed' => [50, true];
+        yield 'no limit: nothing to confirm' => [0, false];
+    }
+
+    #[DataProvider('unmeasuredProvider')]
+    public function testUnmeasured_DiscountWithoutReference_NeedsConfirmationWhenALimitIsSet(int $limit, bool $breach): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $limit;
+
+        $result = $this->guard->unmeasured(1, 'the new cart rule', 'no order to compare the amount with');
+
+        self::assertSame($breach, null !== $result);
+        if (null !== $result) {
+            self::assertNull($result->toArray()['value_percent']);
+            self::assertSame('no order to compare the amount with', $result->toArray()['not_measured']);
+            self::assertStringContainsString('cannot be measured against the limit of 50 %', $result->describe());
+            self::assertStringContainsString('It needs confirm_over_limit.', PriceGuard::refusal([$result])->getMessage());
+        }
+    }
 }

@@ -46,8 +46,9 @@ final class SpecificPriceTools implements ToolProviderInterface
     /** Products whose prices a bulk result details. */
     private const PREVIEW = 50;
     private const HINT = 'Find it with specific_prices_list.';
-    private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" (a percentage, or an amount or a fixed price compared with '
-        . 'the regular price) is refused unless confirm_over_limit is true: the dry run reports it in over_limit; ask the user before confirming.';
+    private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" (a percentage as is; an amount or a fixed price compared with '
+        . 'the regular price tax excluded, converted into the currency of the price; a fixed price of 0 is 100 %; for every shop, the lowest '
+        . 'limit of the shops) is refused unless confirm_over_limit is true: the dry run reports it in over_limit; ask the user before confirming.';
     /** Arguments of specific_price_update that change the discount: only then is it measured again. */
     private const DISCOUNT_ARGUMENTS = ['reduction_type', 'reduction', 'reduction_tax', 'price', 'currency'];
     private const PRICE_NOTE = 'Prices are for one unit in the shop default currency and country, before ecotax and group reductions; '
@@ -495,11 +496,13 @@ final class SpecificPriceTools implements ToolProviderInterface
     }
 
     /**
-     * The products whose discount, with these terms, is above "Maximum discount (%)" of the shop of the
-     * call. A percentage alone is the discount itself; an amount or a fixed price is compared with the
-     * regular price (the product price with the impact of the combination, or of the default one for
-     * the product as a whole), tax excluded. An amount or a fixed price in another currency than the
-     * shop's cannot be compared: it is never refused.
+     * The products whose discount, with these terms, is above "Maximum discount (%)" of the shops the
+     * price is for (all shops: the lowest limit among them). A percentage alone is the discount itself;
+     * an amount or a fixed price is compared with the regular price (the product price with the impact
+     * of the combination, or of the default one for the product as a whole), tax excluded. In another
+     * currency than the shop's, the regular price is converted with the rate of that currency (read
+     * once per call); a fixed price of 0 is a 100 % discount in any currency. A currency without a rate
+     * cannot be measured: the discount then needs confirm_over_limit.
      *
      * @param list<int> $productIds
      *
@@ -510,22 +513,36 @@ final class SpecificPriceTools implements ToolProviderInterface
         if ([] === $productIds) {
             return [];
         }
+        $shops = $terms->idShop > 0 ? $terms->idShop : PriceGuard::ALL_SHOPS;
         $subject = static fn (int $idProduct): string => $idCombination > 0
             ? sprintf('combination #%d of product #%d', $idCombination, $idProduct)
             : sprintf('product #%d', $idProduct);
         $breaches = [];
         if (!$terms->hasFixedPrice() && 'percentage' === $terms->reductionType) {
             foreach ($productIds as $idProduct) {
-                $breach = $this->guard->discount($ctx->idShop, $subject($idProduct), $terms->reduction);
-                if (null !== $breach) {
-                    $breaches[$idProduct] = $breach;
-                }
+                $breaches[$idProduct] = $this->guard->discount($shops, $subject($idProduct), $terms->reduction);
             }
 
-            return $breaches;
+            return array_filter($breaches);
         }
-        if (0 !== $terms->idCurrency && $terms->idCurrency !== $this->reader->defaultCurrency($ctx->idShop)) {
+        if ($terms->hasFixedPrice() && $terms->price <= 0) {
+            foreach ($productIds as $idProduct) {
+                $breaches[$idProduct] = $this->guard->discount($shops, $subject($idProduct), 100.0);
+            }
+
+            return array_filter($breaches);
+        }
+        if (!$terms->hasFixedPrice() && $terms->reduction <= 0) {
             return [];
+        }
+        $rate = $this->reader->conversionRate($terms->idCurrency, $ctx->idShop);
+        if (null === $rate) {
+            $reason = sprintf('currency #%d has no conversion rate to compare the value with the price', $terms->idCurrency);
+            foreach ($productIds as $idProduct) {
+                $breaches[$idProduct] = $this->guard->unmeasured($shops, $subject($idProduct), $reason);
+            }
+
+            return array_filter($breaches);
         }
         $products = $this->prices->products($productIds, $ctx->idShop, $ctx->idLang);
         $defaults = $this->prices->defaultCombinations($productIds, $ctx->idShop);
@@ -535,17 +552,16 @@ final class SpecificPriceTools implements ToolProviderInterface
                 continue;
             }
             $product = $products[$idProduct];
-            $impact = $idCombination > 0 ? ($impacts[$idCombination] ?? 0.0) : ($defaults[$idProduct]['impact'] ?? 0.0);
-            $rate = $this->reader->taxRate($product['id_tax_rules_group'], $ctx->idShop);
-            $regular = PriceCalculator::regular($product['price'], $impact, $rate);
-            $final = PriceCalculator::withSpecificPrice($product['price'], $impact, $rate, $terms, $idCombination);
-            $breach = $this->guard->discount($ctx->idShop, $subject($idProduct), PriceGuard::percentOff($regular['tax_excl'], $final['tax_excl']));
-            if (null !== $breach) {
-                $breaches[$idProduct] = $breach;
-            }
+            // The regular price in the currency of the terms, so that an amount or a fixed price compares with it.
+            $price = $product['price'] * $rate;
+            $impact = ($idCombination > 0 ? ($impacts[$idCombination] ?? 0.0) : ($defaults[$idProduct]['impact'] ?? 0.0)) * $rate;
+            $taxRate = $this->reader->taxRate($product['id_tax_rules_group'], $ctx->idShop);
+            $regular = PriceCalculator::regular($price, $impact, $taxRate);
+            $final = PriceCalculator::withSpecificPrice($price, $impact, $taxRate, $terms, $idCombination);
+            $breaches[$idProduct] = $this->guard->discount($shops, $subject($idProduct), PriceGuard::percentOff($regular['tax_excl'], $final['tax_excl']));
         }
 
-        return $breaches;
+        return array_filter($breaches);
     }
 
     /**

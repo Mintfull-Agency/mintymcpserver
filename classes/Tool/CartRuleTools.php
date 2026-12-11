@@ -31,8 +31,10 @@ final class CartRuleTools implements ToolProviderInterface
     ];
 
     private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (ask the user '
-        . 'first; the override is recorded in the audit log): reduction_percent is measured as is, reduction_amount against the price of '
-        . 'reduction_product, or against minimum_amount for the whole order (same currency and same tax basis only; otherwise it is not measured).';
+        . 'first; the override is recorded in the audit log): reduction_percent is measured as is, reduction_amount (converted into the default '
+        . 'currency) against the price of reduction_product, or for the whole order against minimum_amount (same currency and tax basis), else '
+        . 'against the average order of the shop over 90 days (no order: confirmation needed); gift_product is 100 %. In multistore, a rule '
+        . 'on several shops gets the lowest limit of those shops.';
 
     public function __construct(
         private readonly CartRuleService $cartRules,
