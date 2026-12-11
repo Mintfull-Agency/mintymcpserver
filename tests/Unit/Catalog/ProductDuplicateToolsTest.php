@@ -51,6 +51,9 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         'accessories' => 0, 'tags' => 2, 'customization_fields' => 0, 'carriers' => 0, 'suppliers' => 1, 'pack_items' => 0, 'virtual_files' => 0,
     ];
 
+    private int $combinationIdentifierCount = 1;
+    private int $imageFormats = 8;
+
     /** @var list<array<string, mixed>> calls of the gateway duplicate() */
     private array $duplicated = [];
 
@@ -71,6 +74,8 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         $this->repository->method('combinationIdentifiers')->willReturn([
             ['id_product_attribute' => 21, 'reference' => 'PULL-1-S', 'ean13' => '', 'upc' => '', 'mpn' => ''],
         ]);
+        $this->repository->method('combinationIdentifierCount')->willReturnCallback(fn (): int => $this->combinationIdentifierCount);
+        $this->gateway->method('productImageFormats')->willReturnCallback(fn (): int => $this->imageFormats);
         $this->gateway->method('copyNamePattern')->willReturnCallback(static fn (int $idLang): string => 1 === $idLang ? 'copie de %s' : 'copy of %s');
         $this->gateway->method('linkRewrite')->willReturnCallback(static fn (string $text): string => strtolower(str_replace(' ', '-', $text)));
         $this->gateway->method('isValidName')->willReturnCallback(static fn (string $name): bool => 1 !== preg_match('/[<>;=#{}]/', $name));
@@ -130,6 +135,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         $this->repository->method('texts')->willReturn([1 => ['name' => 'Pull', 'link_rewrite' => 'pull']]);
         $this->repository->method('contents')->willReturn($this->contents);
         $this->repository->method('combinationIdentifiers')->willReturn([]);
+        $this->repository->method('combinationIdentifierCount')->willReturn(0);
         $tools = new ProductDuplicateTools(new ProductDuplicator($this->repository, $this->gateway, $this->scope(), $this->languages()), $this->languages());
 
         $result = $this->call($tools, 'product_duplicate', ['id_product' => 7]);
@@ -203,13 +209,100 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         self::assertStringContainsString('"Outlet" (#2)', implode(' ', $result['notes']));
     }
 
-    public function testManyCombinations_WarnsTheHistoryCannotUndoIt(): void
+    public function testDryRun_SmallProduct_IsNotTooLarge(): void
     {
-        $this->contents['combinations'] = 300;
+        $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
+
+        self::assertFalse($result['too_large']);
+        self::assertNull($result['too_large_reason']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int>, int, string}>
+     */
+    public static function tooLargeProducts(): iterable
+    {
+        // 1 product + 2 * 249 combinations (with their stock line) + 1 specific price = 500 history objects: the limit of one change.
+        yield 'combinations' => [['combinations' => 249, 'images' => 0, 'specific_prices' => 1], 8, 'objects'];
+        // 100 images * (14 formats + original) = 1,500 files: still allowed; 15 formats is not.
+        yield 'image files' => [['combinations' => 0, 'images' => 100, 'specific_prices' => 0], 15, 'image files'];
+    }
+
+    /**
+     * @param array<string, int> $contents
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('tooLargeProducts')]
+    public function testTooLarge_DryRunReportsItAndRealRunRefusesBeforeAnyWrite(array $contents, int $formats, string $reason): void
+    {
+        $this->contents = $contents + $this->contents;
+        $this->imageFormats = $formats;
+        $this->gateway->expects(self::never())->method('duplicate');
+
+        $preview = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
+        self::assertTrue($preview['too_large']);
+        self::assertStringContainsString($reason, (string) $preview['too_large_reason']);
+
+        try {
+            $this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'dry_run' => false]);
+            self::fail('A product too large to copy must be refused.');
+        } catch (InvalidArgumentsException $e) {
+            self::assertStringContainsString('back office', (string) $e->hint());
+        }
+    }
+
+    public function testJustUnderTheLimits_IsDuplicated(): void
+    {
+        $this->contents = ['combinations' => 248, 'images' => 0, 'specific_prices' => 2] + $this->contents;
+        $this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'dry_run' => false]);
+
+        $this->contents = ['combinations' => 0, 'images' => 100, 'specific_prices' => 0] + $this->contents;
+        $this->imageFormats = 14;
+        $this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'dry_run' => false]);
+
+        self::assertCount(2, $this->duplicated);
+    }
+
+    public function testWarningsCount_IsTheRealCountBeyondTheSample(): void
+    {
+        $this->combinationIdentifierCount = 240;
 
         $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
 
-        self::assertStringContainsString('change_revert will not be able to delete it', implode(' ', $result['notes']));
+        self::assertSame(242, $result['warnings_count']);
+        self::assertLessThanOrEqual(ProductDuplicator::MAX_WARNINGS, count($result['warnings']));
+    }
+
+    public function testRepository_IdentifierCount_SumsEveryCombinationOfTheShop(): void
+    {
+        $db = new \Db();
+        $db->value = '57';
+
+        self::assertSame(57, (new ProductDuplicationRepository($db))->combinationIdentifierCount(7, 1));
+        self::assertStringContainsString('SUM((pa.`reference` <> \'\') + (pa.`ean13` <> \'\') + (pa.`upc` <> \'\') + (pa.`mpn` <> \'\'))', $db->queries[0]);
+        self::assertStringContainsString('pas.`id_shop` = 1 WHERE pa.`id_product` = 7', $db->queries[0]);
+        self::assertStringNotContainsString('LIMIT', $db->queries[0]);
+    }
+
+    public function testGateway_Multistore_RemovesTheRowsTheCoreWroteOnOtherShops(): void
+    {
+        \Shop::$multistore = true;
+        $db = new \Db();
+
+        (new ProductDuplicationGateway($this->createStub(ModuleLogger::class), $db))->removeRowsOfOtherShops(42, 1);
+
+        self::assertSame([
+            'DELETE product_carrier WHERE `id_product` = 42 AND `id_shop` <> 1',
+            'DELETE image_shop WHERE `id_product` = 42 AND `id_shop` <> 1',
+        ], $db->queries);
+    }
+
+    public function testGateway_SingleShop_RemovesNothing(): void
+    {
+        $db = new \Db();
+
+        (new ProductDuplicationGateway($this->createStub(ModuleLogger::class), $db))->removeRowsOfOtherShops(42, 1);
+
+        self::assertSame([], $db->queries);
     }
 
     public function testWithoutTheCreateRight_IsDenied(): void

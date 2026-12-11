@@ -26,6 +26,12 @@ class ProductDuplicator
     /** Duplicated identifiers listed at most; the count says how many there are. */
     public const MAX_WARNINGS = 50;
 
+    /**
+     * Image files a copy may write at most (each image in every product format, plus the original):
+     * copying more could exceed max_execution_time and leave a half-made copy.
+     */
+    public const MAX_IMAGE_FILES = 1500;
+
     private const PRODUCT_TABLE = 'product';
 
     public function __construct(
@@ -55,7 +61,8 @@ class ProductDuplicator
             $contents['images'] = 0;
         }
         $warnings = $this->identifierWarnings($source, $idSource, $idShop);
-        $notes = $this->notes($idSource, $idShop, $contents);
+        $notes = $this->notes($idSource, $idShop);
+        $tooLarge = $this->tooLarge($contents);
         $isoCodes = $this->isoCodes($idShop);
         $sourceName = (string) ($texts[$idLang]['name'] ?? '');
 
@@ -76,11 +83,21 @@ class ProductDuplicator
         if ($dryRun) {
             return ['dry_run' => true] + $answer + [
                 'will_copy' => $contents,
+                'too_large' => null !== $tooLarge,
+                'too_large_reason' => $tooLarge,
                 'warnings' => $warnings['list'],
                 'warnings_count' => $warnings['count'],
                 'notes' => $notes,
                 'note' => 'Nothing was created. ' . DryRun::USUALLY_REVERTIBLE,
             ];
+        }
+
+        if (null !== $tooLarge) {
+            throw new InvalidArgumentsException(
+                $tooLarge,
+                'Duplicate it in the back office (Catalog > Products > Duplicate). Nothing was created.',
+                ['id_product' => 'too large to copy in one call']
+            );
         }
 
         $idCopy = $this->gateway->duplicate($idSource, $idShop, $copyNames, $linkRewrites, $withImages, (int) $employee->id);
@@ -163,12 +180,13 @@ class ProductDuplicator
                 ];
             }
         }
-        foreach ($this->repository->combinationIdentifiers($idSource, $idShop, self::MAX_WARNINGS + 1) as $combination) {
+        // The sample is limited, the count is not.
+        $count += $this->repository->combinationIdentifierCount($idSource, $idShop);
+        foreach ($this->repository->combinationIdentifiers($idSource, $idShop, self::MAX_WARNINGS) as $combination) {
             foreach (ProductDuplicationRepository::IDENTIFIERS as $field) {
                 if ('' === $combination[$field]) {
                     continue;
                 }
-                ++$count;
                 if (count($list) < self::MAX_WARNINGS) {
                     $list[] = [
                         'field' => $field,
@@ -189,11 +207,9 @@ class ProductDuplicator
     }
 
     /**
-     * @param array<string, int> $contents
-     *
      * @return list<string>
      */
-    private function notes(int $idSource, int $idShop, array $contents): array
+    private function notes(int $idSource, int $idShop): array
     {
         $notes = [
             'The copy is always created disabled, with no stock (set it with stock_set_quantity): the stock is not copied, '
@@ -206,18 +222,41 @@ class ProductDuplicator
                 implode(', ', array_map(static fn (array $shop): string => sprintf('"%s" (#%d)', $shop['name'], $shop['id_shop']), $this->scope->describe($otherShops)))
             );
         }
+        return $notes;
+    }
+
+    /**
+     * Why the copy cannot be made within one call, null when it can. Within the history limit,
+     * the copy is always recorded whole, so change_revert can delete it.
+     *
+     * @param array<string, int> $contents
+     */
+    private function tooLarge(array $contents): ?string
+    {
         // Each combination, image and specific price is an object of the history, and so is the stock line of each combination.
         $objects = 1 + 2 * $contents['combinations'] + $contents['images'] + $contents['specific_prices'];
         if ($objects >= ChangeRecording::MAX_OBJECTS) {
-            $notes[] = sprintf(
-                'The copy makes about %d objects, more than the history keeps for one change (%d): change_revert will not be able to delete it; '
-                . 'product_delete will.',
+            return sprintf(
+                'Product too large to duplicate here: its %d combinations, %d images and %d specific prices make about %d objects, '
+                . 'more than one change of the history holds (%d), so the copy could not be undone.',
+                $contents['combinations'],
+                $contents['images'],
+                $contents['specific_prices'],
                 $objects,
                 ChangeRecording::MAX_OBJECTS
             );
         }
+        $files = $contents['images'] * ($this->gateway->productImageFormats() + 1);
+        if ($files > self::MAX_IMAGE_FILES) {
+            return sprintf(
+                'Product too large to duplicate here: its %d images make %d image files to copy (every product format), more than %d in one call.',
+                $contents['images'],
+                $files,
+                self::MAX_IMAGE_FILES
+            );
+        }
 
-        return $notes;
+        return null;
     }
 
     /**

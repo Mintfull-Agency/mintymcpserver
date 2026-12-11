@@ -107,6 +107,20 @@ class ProductDuplicationRepository extends SqlReader
     }
 
     /**
+     * Identifiers the combinations of this shop hold, all of them (combinationIdentifiers() is a sample).
+     */
+    public function combinationIdentifierCount(int $idProduct, int $idShop): int
+    {
+        $filled = implode(' + ', array_map(static fn (string $column): string => '(pa.`' . $column . '` <> \'\')', self::IDENTIFIERS));
+
+        return $this->count(
+            'SELECT COALESCE(SUM(' . $filled . '), 0) FROM ' . self::table('product_attribute') . ' pa'
+            . ' INNER JOIN ' . self::table('product_attribute_shop') . ' pas ON pas.`id_product_attribute` = pa.`id_product_attribute` AND pas.`id_shop` = ' . $idShop
+            . ' WHERE pa.`id_product` = ' . $idProduct
+        );
+    }
+
+    /**
      * Combinations of this shop that hold an identifier, the ones the copy gets too.
      *
      * @return list<array{id_product_attribute: int, reference: string, ean13: string, upc: string, mpn: string}>
