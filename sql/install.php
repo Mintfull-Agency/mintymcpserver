@@ -189,4 +189,16 @@ return [
         KEY `former_owner` (`former_owner_ref`),
         KEY `date_add` (`date_add`)
     ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // Idempotency keys of order_create (Order\OrderCreationKeys): hashes only, kept 24 hours.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_order_key` (
+        `id_shop` INT UNSIGNED NOT NULL,
+        `id_employee` INT UNSIGNED NOT NULL,
+        `key_hash` CHAR(64) NOT NULL,
+        `request_hash` CHAR(64) NOT NULL,
+        `id_order` INT UNSIGNED NULL DEFAULT NULL,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_shop`, `id_employee`, `key_hash`),
+        KEY `date_add` (`date_add`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
 ];

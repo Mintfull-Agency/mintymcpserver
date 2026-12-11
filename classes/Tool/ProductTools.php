@@ -246,14 +246,19 @@ final class ProductTools implements ToolProviderInterface
                 'product_delete',
                 'Delete a product',
                 'Permanently deletes a product with its images and combinations. This cannot be undone: '
-                . 'prefer product_update with active=false to hide a product. Always confirm with the user first.',
-                ['id_product' => Schema::id('Product id.')],
+                . 'prefer product_update with active=false to hide a product. dry_run is true by default: it shows the product, its '
+                . 'combinations and images; call again with dry_run=false once the user confirmed.',
+                [
+                    'id_product' => Schema::id('Product id.'),
+                    'dry_run' => Schema::boolean('true (default): describe what would be deleted, nothing is deleted.'),
+                ],
                 ['id_product'],
                 Capability::PRODUCTS_DELETE,
                 fn (Args $args, AuthContext $ctx): array => $this->products->delete(
                     $args->requireInt('id_product', 1),
                     $ctx->idShop,
-                    $ctx->idLang
+                    $ctx->idLang,
+                    (bool) $args->bool('dry_run', true)
                 ),
                 readOnly: false,
                 destructive: true,

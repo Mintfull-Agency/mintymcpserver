@@ -110,9 +110,21 @@ class CustomerService
      *
      * @return array<string, mixed>
      */
-    public function delete(int $idCustomer, string $mode, int $idShop, \Employee $employee): array
+    public function delete(int $idCustomer, string $mode, int $idShop, \Employee $employee, bool $dryRun = false): array
     {
         $customer = $this->loadForWrite($idCustomer, $idShop, $employee);
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_customer' => $idCustomer,
+                'mode' => $mode,
+                'note' => ('block' === $mode
+                    ? 'The account would be closed and its email could not register again. '
+                    : 'The account would be deleted; the email could register again. ')
+                    . 'Orders are kept. This cannot be undone: customer_update with active=false disables the account instead. Call again with dry_run=false once the user has confirmed.',
+            ];
+        }
 
         if ('block' === $mode) {
             $customer->deleted = true;

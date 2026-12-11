@@ -140,6 +140,7 @@ class OrderEditor
         ?int $idOrderInvoice,
         int $idShop,
         \Employee $employee,
+        bool $dryRun = false,
     ): array {
         $method = trim($method);
         if ('' === $method || !$this->texts->isName($method)) {
@@ -157,6 +158,29 @@ class OrderEditor
         }
 
         $idOrderInvoice = $facts['has_invoice'] ? $this->invoiceForPayment($idOrder, $idOrderInvoice) : null;
+        $currency = null === $currencyIso ? $facts['currency'] : strtoupper($currencyIso);
+        if ($dryRun) {
+            $remaining = Money::round($facts['totals']['paid_tax_incl'] - $facts['total_paid_real']);
+
+            return [
+                'dry_run' => true,
+                'id_order' => $idOrder,
+                'amount' => Money::round($amount),
+                'currency' => $currency,
+                'payment_method' => $method,
+                'payment_date' => $date ?? 'now',
+                'id_order_invoice' => $idOrderInvoice,
+                'total_paid_real' => $facts['total_paid_real'],
+                'total_paid_tax_incl' => $facts['totals']['paid_tax_incl'],
+                'remaining' => max(0.0, $remaining),
+                'order_currency' => $facts['currency'],
+                'note' => ($currency === $facts['currency'] && $amount > $remaining + 0.005
+                        ? sprintf('The amount is above what is left to pay (%.2f %s). ', max(0.0, $remaining), $facts['currency'])
+                        : '')
+                    . 'Nothing was recorded and the order status would not change. A payment cannot be removed through MCP: '
+                    . 'call again with dry_run=false once the user has confirmed the amount.',
+            ];
+        }
         $this->core->addPayment(
             $idOrder,
             $date ?? date('Y-m-d H:i:s'),
@@ -174,7 +198,7 @@ class OrderEditor
             'added' => true,
             'id_order' => $idOrder,
             'amount' => Money::round($amount),
-            'currency' => null === $currencyIso ? $facts['currency'] : strtoupper($currencyIso),
+            'currency' => $currency,
             'payment_method' => $method,
             'id_order_invoice' => $idOrderInvoice,
             'total_paid_real' => $after['total_paid_real'],
@@ -364,7 +388,7 @@ class OrderEditor
      *
      * @return array<string, mixed>
      */
-    public function addDiscount(int $idOrder, string $name, string $type, ?float $value, ?int $idOrderInvoice, int $idShop, \Employee $employee): array
+    public function addDiscount(int $idOrder, string $name, string $type, ?float $value, ?int $idOrderInvoice, int $idShop, \Employee $employee, bool $dryRun = false): array
     {
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 254 || !$this->texts->isName($name)) {
@@ -386,6 +410,18 @@ class OrderEditor
                 throw new InvalidArgumentsException('This order has no invoice: id_order_invoice does not apply.', 'Leave it out.', ['id_order_invoice' => 'order without invoice']);
             }
             $this->assertInvoiceOfOrder($idOrder, $idOrderInvoice);
+        }
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true,
+                'id_order' => $idOrder,
+                'discount' => ['name' => $name, 'type' => $type, 'value' => null === $value ? null : Money::round($value), 'id_order_invoice' => $idOrderInvoice],
+                'totals' => $facts['totals'],
+                'currency' => $facts['currency'],
+                'note' => 'Nothing was added: PrestaShop would recompute the totals with this discount (order_delete_discount removes it). '
+                    . 'Call again with dry_run=false once the user has confirmed.',
+            ];
         }
 
         $before = $this->repository->lastOrderCartRuleId($idOrder);
