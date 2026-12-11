@@ -10,7 +10,9 @@ use Mintfull\MintyMcpServer\Exception\JsonRpcException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\History\ChangeJournal;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Mcp\Compact\BatchItem;
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
+use Mintfull\MintyMcpServer\Mcp\Compact\WriteBatch;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\RateLimiter;
@@ -27,6 +29,9 @@ final class McpServer
 
     private readonly CompactToolList $compact;
 
+    /** @var \Closure(): float seconds, for the time budget of a write batch */
+    private readonly \Closure $clock;
+
     public function __construct(
         private readonly ToolRegistry $registry,
         private readonly AuditLogRepository $auditLog,
@@ -36,8 +41,11 @@ final class McpServer
         private readonly ModuleLogger $logger,
         private readonly bool $compactToolList = false,
         private readonly ?ChangeJournal $journal = null,
+        private readonly float $batchTimeBudget = WriteBatch::MAX_TIME_BUDGET,
+        ?\Closure $clock = null,
     ) {
         $this->compact = new CompactToolList($this->registry);
+        $this->clock = $clock ?? static fn (): float => microtime(true);
     }
 
     /**
@@ -181,6 +189,9 @@ final class McpServer
         if (CompactToolList::READ_TOOL === $name || CompactToolList::WRITE_TOOL === $name) {
             return $this->runThroughRunner($name, $arguments, $context);
         }
+        if (CompactToolList::BATCH_TOOL === $name) {
+            return $this->runWriteBatch($arguments, $context);
+        }
 
         $tool = $this->registry->get($name) ?? $this->compact->definition($name);
         if (null === $tool) {
@@ -246,6 +257,117 @@ final class McpServer
     }
 
     /**
+     * shop_run_write_batch: one write tool on up to WriteBatch::MAX_ITEMS items. Each item goes
+     * through executeTool(), the path of every tool call (rate limit, arguments, rights, handler,
+     * audit, history), so a check added there applies to the batches too. Each item that changes
+     * something is its own change set, as a direct call: changes_revert_batch with their ids undoes
+     * the batch. The loop stops at the time budget or at the rate limit; the rest is not_run.
+     *
+     * @param array<mixed> $arguments
+     *
+     * @return array<string, mixed>
+     */
+    private function runWriteBatch(array $arguments, AuthContext $context): array
+    {
+        $startedAt = hrtime(true);
+        $runner = $this->compact->definition(CompactToolList::BATCH_TOOL);
+        if (null === $runner) {
+            throw new JsonRpcException(sprintf('Unknown tool: %s', CompactToolList::BATCH_TOOL), JsonRpcException::INVALID_PARAMS);
+        }
+        if ($this->rateLimited($context, $runner, $arguments, $startedAt)) {
+            return self::rateLimitError();
+        }
+
+        $batch = self::invalidArguments($arguments, $runner) ?? WriteBatch::parse($arguments);
+        if (is_string($batch)) {
+            $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_INVALID, $batch, $startedAt);
+
+            return self::toolError($batch, 'invalid_argument', 'Call the tool again with only the documented arguments. Nothing was changed.');
+        }
+
+        $tool = $this->compact->target($batch->tool, $context);
+        if (null === $tool) {
+            $message = sprintf('Unknown tool: %s.', mb_substr($batch->tool, 0, 64));
+            $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_INVALID, $message, $startedAt);
+
+            return self::toolError($message, 'unknown_tool', sprintf('Find the tools this connection may use with %s, then use the exact name it returns.', CompactToolList::SEARCH_TOOL));
+        }
+        if ($tool->readOnly) {
+            $message = sprintf('"%s" only reads: run it with %s, one call per item.', $tool->name, CompactToolList::READ_TOOL);
+            $this->audit($context, $tool->name, $tool->logArguments, [], AuditEntry::STATUS_INVALID, $message, $startedAt);
+
+            return self::toolError($message, 'wrong_runner', sprintf('%s only runs tools that change the shop. Nothing was changed.', CompactToolList::BATCH_TOOL));
+        }
+        $position = WriteBatch::offersDryRun($tool) ? $batch->itemSettingDryRun() : null;
+        if (null !== $position) {
+            $message = sprintf('Item %d sets dry_run: set it once, on the batch, for every item.', $position);
+            $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_INVALID, $message, $startedAt);
+
+            return self::toolError($message, 'invalid_argument', 'Remove dry_run from the items and call again with dry_run true (preview) or false (run). Nothing was changed.');
+        }
+
+        $mode = $batch->mode($tool);
+        $checkOnly = WriteBatch::MODE_CHECK_ONLY === $mode;
+        $reference = bin2hex(random_bytes(4));
+        $total = count($batch->items);
+        $batchStartedAt = ($this->clock)();
+        $results = [];
+        $failed = 0;
+        $notRun = [];
+        $notRunReason = null;
+        // Each item is a call of its own: its writes are recorded in its own change set, saved
+        // as soon as it ends, so the history limits apply item by item and a request cut short
+        // by PHP leaves every finished item recorded.
+        foreach ($batch->items as $index => $item) {
+            if ($index > 0 && ($this->clock)() - $batchStartedAt > $this->batchTimeBudget) {
+                $notRun = range($index, $total - 1);
+                $notRunReason = WriteBatch::NOT_RUN_TIME_BUDGET;
+                break;
+            }
+            [$result, , $idChange] = $this->executeTool(
+                $tool,
+                $batch->argumentsFor($tool, $item),
+                $context,
+                hrtime(true),
+                // The batch call itself has just been checked: the first item needs no second count.
+                $index > 0,
+                new BatchItem($reference, $index + 1, $total, $checkOnly)
+            );
+            $error = true === $result['isError'] ? ($result['structuredContent']['error'] ?? ['code' => 'tool_error', 'message' => 'The item failed.']) : null;
+            if (is_array($error) && 'rate_limited' === ($error['code'] ?? null)) {
+                // The next items would be refused too: stop here, nothing more is counted or written.
+                $notRun = range($index, $total - 1);
+                $notRunReason = WriteBatch::NOT_RUN_RATE_LIMITED;
+                break;
+            }
+            if (null !== $error) {
+                ++$failed;
+            }
+            $entry = ['index' => $index, 'ok' => null === $error] + (null === $error ? ['result' => $result['structuredContent']] : ['error' => $error]);
+            if (null !== $idChange) {
+                $blocker = $this->journal?->undoBlocker($context->idShop, $idChange);
+                $entry += ['change_id' => $idChange, 'undoable' => null === $blocker] + (null === $blocker ? [] : ['undo_blocker' => $blocker]);
+            }
+            $results[] = $entry;
+        }
+
+        $this->logger->info(sprintf('Write batch %s: %s, %s on %d items, %d failed, %d not run', $reference, $mode, $tool->name, $total, $failed, count($notRun)), [
+            'id_token' => $context->token->id,
+            'id_employee' => (int) $context->employee->id,
+            'id_shop' => $context->idShop,
+        ]);
+
+        $answer = $batch->answer($tool, $results, $notRun, $notRunReason);
+
+        return [
+            'content' => [['type' => 'text', 'text' => Json::encode($answer)], ['type' => 'text', 'text' => (string) $answer['next_step']]],
+            'structuredContent' => $answer,
+            // An error only when no item went through: otherwise the client reads the items.
+            'isError' => $failed === count($results),
+        ];
+    }
+
+    /**
      * Rate limit, argument checks, rights, handler, audit: the same path for every tool call.
      *
      * @param array<mixed> $arguments
@@ -254,17 +376,31 @@ final class McpServer
      */
     private function runTool(ToolDefinition $tool, array $arguments, AuthContext $context, int|float $startedAt, bool $checkRateLimit = true): array
     {
-        if ($checkRateLimit && $this->rateLimited($context, $tool, $arguments, $startedAt)) {
-            return self::rateLimitError();
+        return $this->executeTool($tool, $arguments, $context, $startedAt, $checkRateLimit)[0];
+    }
+
+    /**
+     * runTool(), plus the id of the audit row written for the call and of the change set that
+     * records it (null when nothing was recorded).
+     *
+     * @param array<mixed> $arguments
+     * @param BatchItem|null $batchItem set when the call is one item of shop_run_write_batch
+     *
+     * @return array{0: array<string, mixed>, 1: int|null, 2: int|null}
+     */
+    private function executeTool(ToolDefinition $tool, array $arguments, AuthContext $context, int|float $startedAt, bool $checkRateLimit = true, ?BatchItem $batchItem = null): array
+    {
+        if ($checkRateLimit && $this->rateLimited($context, $tool, $arguments, $startedAt, $batchItem)) {
+            return [self::rateLimitError(), null, null];
         }
 
         // The advertised schema has additionalProperties=false: enforce it, and refuse values
         // json_decode can produce but nothing downstream can represent (INF, NAN).
         $invalid = self::invalidArguments($arguments, $tool);
         if (null !== $invalid) {
-            $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_INVALID, $invalid, $startedAt);
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_INVALID, $invalid, $startedAt, $batchItem);
 
-            return self::toolError($invalid, 'invalid_argument', 'Call the tool again with only the documented arguments. Nothing was changed.');
+            return [self::toolError($invalid, 'invalid_argument', 'Call the tool again with only the documented arguments. Nothing was changed.'), $idLog, null];
         }
 
         foreach ($tool->requiredCapabilities() as $required) {
@@ -279,9 +415,23 @@ final class McpServer
                 $required->label(),
                 null === $reason ? '' : $reason->explanation()
             );
-            $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_DENIED, $message, $startedAt);
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_DENIED, $message, $startedAt, $batchItem);
 
-            return self::toolError($message, 'permission_denied', $reason?->hint($required));
+            return [self::toolError($message, 'permission_denied', $reason?->hint($required)), $idLog, null];
+        }
+
+        if (null !== $batchItem && $batchItem->checkOnly) {
+            // The tool offers no dry run: what can be checked without running it, and nothing more.
+            $problem = WriteBatch::schemaProblem($arguments, $tool);
+            if (null !== $problem) {
+                $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_INVALID, $problem, $startedAt, $batchItem);
+
+                return [self::toolError($problem, 'invalid_argument', 'Fix the arguments of this item following the inputSchema of the tool. Nothing was changed.'), $idLog, null];
+            }
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_OK, 'not run (no dry_run): only the declared rights and the schema were checked', $startedAt, $batchItem);
+            $checked = ['checked' => true, 'ran' => false, 'checked_what' => 'declared rights and argument schema only'];
+
+            return [['content' => [['type' => 'text', 'text' => Json::encode($checked)]], 'structuredContent' => $checked, 'isError' => false], $idLog, null];
         }
 
         // What the call changes is recorded while it runs, so that it can be undone (change_revert).
@@ -290,10 +440,10 @@ final class McpServer
             $data = ($tool->handler)(new Args($arguments), $context);
         } catch (ToolException $e) {
             $idChange = $this->journal?->finish($recording, $context, false);
-            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, $e->auditStatus(), $e->getMessage(), $startedAt);
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, $e->auditStatus(), $e->getMessage(), $startedAt, $batchItem);
             $this->journal?->linkLog($idChange, $idLog);
 
-            return self::toolError($e->getMessage(), $e->errorCode(), self::withUndoHint($e->hint(), $idChange), $e->fields());
+            return [self::toolError($e->getMessage(), $e->errorCode(), self::withUndoHint($e->hint(), $idChange), $e->fields()), $idLog, $idChange];
         } catch (\Throwable $e) {
             $idChange = $this->journal?->finish($recording, $context, false);
             $reference = bin2hex(random_bytes(4));
@@ -302,10 +452,10 @@ final class McpServer
                 'id_shop' => $context->idShop,
                 'file' => $e->getFile() . ':' . $e->getLine(),
             ], (int) $context->employee->id);
-            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_ERROR, 'Internal error, ref ' . $reference, $startedAt);
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_ERROR, 'Internal error, ref ' . $reference, $startedAt, $batchItem);
             $this->journal?->linkLog($idChange, $idLog);
 
-            return self::toolError(
+            return [self::toolError(
                 sprintf('PrestaShop could not complete "%s" because of an unexpected error (reference %s). Nothing should be assumed saved.', $tool->name, $reference),
                 'internal_error',
                 self::withUndoHint(sprintf(
@@ -313,7 +463,7 @@ final class McpServer
                     $reference,
                     date('Y-m-d')
                 ), $idChange)
-            );
+            ), $idLog, $idChange];
         }
         $idChange = $this->journal?->finish($recording, $context, true);
 
@@ -325,7 +475,7 @@ final class McpServer
             ]);
         }
 
-        $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_OK, null, $startedAt);
+        $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_OK, null, $startedAt, $batchItem);
         $this->journal?->linkLog($idChange, $idLog);
 
         $output = $data instanceof ToolOutput ? $data : ToolOutput::data($data);
@@ -341,22 +491,22 @@ final class McpServer
             )];
         }
 
-        return [
+        return [[
             'content' => $content,
             'structuredContent' => [] === $output->data ? new \stdClass() : $output->data,
             'isError' => false,
-        ];
+        ], $idLog, $idChange];
     }
 
     /**
      * @param array<mixed> $arguments
      */
-    private function rateLimited(AuthContext $context, ToolDefinition $tool, array $arguments, int|float $startedAt): bool
+    private function rateLimited(AuthContext $context, ToolDefinition $tool, array $arguments, int|float $startedAt, ?BatchItem $batchItem = null): bool
     {
         if (!$this->rateLimiter->isExceeded($context->token->id, $context->idShop)) {
             return false;
         }
-        $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_RATE_LIMITED, 'Rate limit exceeded', $startedAt);
+        $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_RATE_LIMITED, 'Rate limit exceeded', $startedAt, $batchItem);
 
         return true;
     }
@@ -511,6 +661,7 @@ final class McpServer
      * Records one audit row per tool call. It must never throw: the row is also the rate-limit budget.
      *
      * @param array<mixed> $arguments
+     * @param BatchItem|null $batchItem names the batch and the item in the message, for the items of shop_run_write_batch
      */
     private function audit(
         AuthContext $context,
@@ -520,7 +671,11 @@ final class McpServer
         string $status,
         ?string $message,
         int|float $startedAt,
+        ?BatchItem $batchItem = null,
     ): ?int {
+        if (null !== $batchItem) {
+            $message = $batchItem->auditMessage($message);
+        }
         if ($logArguments) {
             $encoded = json_encode($arguments, Json::FLAGS | JSON_PARTIAL_OUTPUT_ON_ERROR);
             $logged = false === $encoded ? '(arguments could not be encoded)' : $encoded;
