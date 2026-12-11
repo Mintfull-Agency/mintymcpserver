@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Order;
 
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 
 /**
  * Idempotency keys of order_create (table mintymcpserver_order_key): a client that lost the answer
@@ -23,8 +24,10 @@ class OrderCreationKeys
     public const LIFETIME = 86400;
     public const MAX_LENGTH = 64;
 
-    public function __construct(private readonly \Db $db)
-    {
+    public function __construct(
+        private readonly \Db $db,
+        private readonly ?ModuleLogger $logger = null,
+    ) {
     }
 
     /**
@@ -61,9 +64,12 @@ class OrderCreationKeys
 
     public function complete(int $idShop, int $idEmployee, string $key, int $idOrder): void
     {
-        $this->db->execute(
+        if (!$this->db->execute(
             'UPDATE `' . _DB_PREFIX_ . self::TABLE . '` SET `id_order` = ' . (int) $idOrder . $this->where($idShop, $idEmployee, $key)
-        );
+        )) {
+            // The order exists, but a retry with this key is refused as "in progress" until the row expires.
+            $this->logFailure('The order was created but its idempotency key could not be completed', $idShop, $idEmployee, $idOrder);
+        }
     }
 
     /**
@@ -71,9 +77,22 @@ class OrderCreationKeys
      */
     public function release(int $idShop, int $idEmployee, string $key): void
     {
-        $this->db->execute(
+        if (!$this->db->execute(
             'DELETE FROM `' . _DB_PREFIX_ . self::TABLE . '`' . $this->where($idShop, $idEmployee, $key) . ' AND `id_order` IS NULL'
-        );
+        )) {
+            // Nothing was created, but the key stays refused as "in progress" until the row expires.
+            $this->logFailure('No order was created and the idempotency key could not be released', $idShop, $idEmployee, null);
+        }
+    }
+
+    private function logFailure(string $message, int $idShop, int $idEmployee, ?int $idOrder): void
+    {
+        $this->logger?->error($message, [
+            'id_shop' => $idShop,
+            'id_employee' => $idEmployee,
+            'id_order' => $idOrder,
+            'error' => $this->db->getMsgError(),
+        ], $idEmployee);
     }
 
     /**

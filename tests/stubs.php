@@ -422,11 +422,14 @@ if (!class_exists('Db')) {
             return '';
         }
 
+        /** What execute() returns (false: a database error). */
+        public bool $executeResult = true;
+
         public function execute(string $sql, bool $useCache = true): bool
         {
             $this->queries[] = $sql;
 
-            return true;
+            return $this->executeResult;
         }
 
         /**

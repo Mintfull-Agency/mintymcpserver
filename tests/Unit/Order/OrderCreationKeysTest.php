@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Order\OrderCreationKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -76,6 +77,22 @@ final class OrderCreationKeysTest extends TestCase
         self::assertStringContainsString('SET `id_order` = 31', $db->queries[0]);
         self::assertStringStartsWith('DELETE FROM', $db->queries[1]);
         self::assertStringEndsWith('AND `id_order` IS NULL', $db->queries[1], 'A key that created an order is never released.');
+    }
+
+    public function testCompleteAndRelease_DatabaseError_IsLoggedWithTheIds(): void
+    {
+        $db = new \Db();
+        $db->executeResult = false;
+        $logger = $this->createMock(ModuleLogger::class);
+        $logger->expects(self::exactly(2))->method('error')->with(
+            self::stringContains('idempotency key could not be'),
+            self::callback(static fn (array $context): bool => 1 === $context['id_shop'] && 4 === $context['id_employee']),
+            4
+        );
+        $keys = new OrderCreationKeys($db, $logger);
+
+        $keys->complete(1, 4, 'order-42', 31);
+        $keys->release(1, 4, 'order-42');
     }
 
     /**

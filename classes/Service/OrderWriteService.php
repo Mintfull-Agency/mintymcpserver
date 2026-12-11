@@ -94,6 +94,10 @@ class OrderWriteService
     ): array {
         if (null !== $idempotencyKey) {
             OrderCreationKeys::assertKey($idempotencyKey);
+            if (null === $this->keys) {
+                // A key that cannot be stored would not prevent a second order: refuse it rather than ignore it.
+                throw new \LogicException('OrderWriteService was built without OrderCreationKeys: idempotency_key cannot be honoured.');
+            }
         }
         if (null !== $message && '' !== trim($message)) {
             $this->assertMessage($message);
@@ -137,6 +141,23 @@ class OrderWriteService
             }
         }
 
+        $context = \Context::getContext();
+        $previous = [$context->cart, $context->customer, $context->currency, $context->country, $context->language];
+        $preview = null;
+        $cartRemoved = false;
+
+        $cart = new \Cart();
+        $cart->id_shop = $idShop;
+        $cart->id_shop_group = (int) (new \Shop($idShop))->id_shop_group;
+        $cart->id_customer = $idCustomer;
+        $cart->id_lang = (int) $customer->id_lang ?: (int) \Configuration::get('PS_LANG_DEFAULT', null, null, $idShop);
+        $cart->id_currency = (int) \Configuration::get('PS_CURRENCY_DEFAULT', null, null, $idShop);
+        $cart->id_address_delivery = $idAddressDelivery;
+        $cart->id_address_invoice = $idAddressInvoice;
+        $cart->secure_key = (string) $customer->secure_key;
+        $cart->id_guest = 0;
+
+        // Claimed right before the try, whose catch releases the key: nothing in between can throw.
         $keyed = !$dryRun && null !== $idempotencyKey && null !== $this->keys;
         if ($keyed) {
             $request = OrderCreationKeys::requestHash([
@@ -158,22 +179,6 @@ class OrderWriteService
                 ];
             }
         }
-
-        $context = \Context::getContext();
-        $previous = [$context->cart, $context->customer, $context->currency, $context->country, $context->language];
-        $preview = null;
-        $cartRemoved = false;
-
-        $cart = new \Cart();
-        $cart->id_shop = $idShop;
-        $cart->id_shop_group = (int) (new \Shop($idShop))->id_shop_group;
-        $cart->id_customer = $idCustomer;
-        $cart->id_lang = (int) $customer->id_lang ?: (int) \Configuration::get('PS_LANG_DEFAULT', null, null, $idShop);
-        $cart->id_currency = (int) \Configuration::get('PS_CURRENCY_DEFAULT', null, null, $idShop);
-        $cart->id_address_delivery = $idAddressDelivery;
-        $cart->id_address_invoice = $idAddressInvoice;
-        $cart->secure_key = (string) $customer->secure_key;
-        $cart->id_guest = 0;
 
         try {
             if (!$cart->add()) {
@@ -345,7 +350,7 @@ class OrderWriteService
             'order_state' => $state,
             'customer_emails' => $emails,
             'message' => null !== $message && '' !== trim($message),
-            'note' => 'Nothing was created: PrestaShop priced a temporary cart and removed it. Show this to the user and call again with '
+            'note' => 'No order was created: PrestaShop priced a temporary cart and removed it (modules hooked on cart events saw it). Show this to the user and call again with '
                 . 'dry_run=false once they confirm, with an idempotency_key so that a retry after a lost answer cannot create a second order.',
         ];
     }

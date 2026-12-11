@@ -107,7 +107,7 @@ final class OrderTools implements ToolProviderInterface
                 . 'checks stock and vouchers, computes prices, taxes and shipping, then validates it with the chosen payment method '
                 . '(the customer receives the usual confirmation email). Get payment_module, id_order_state and carriers from order_create_options, '
                 . 'and the addresses from address_list. dry_run is true by default: PrestaShop prices the order (lines, shipping, vouchers, '
-                . 'total) and nothing is created; show it to the user and call again with dry_run=false once they confirm. Not idempotent: '
+                . 'total) on a temporary cart removed right after (modules hooked on cart events still see it), and no order is created; show it to the user and call again with dry_run=false once they confirm. Not idempotent: '
                 . 'pass an idempotency_key (a UUID generated once for this order) so that a retry after a lost answer returns the same '
                 . 'order instead of creating a second one.',
                 [
@@ -132,7 +132,7 @@ final class OrderTools implements ToolProviderInterface
                     'id_carrier' => Schema::id('Carrier. Defaults to the one PrestaShop selects for the cart.'),
                     'cart_rule_codes' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Voucher codes to apply.'],
                     'message' => Schema::string('Message from the customer attached to the order.'),
-                    'dry_run' => Schema::boolean('true (default): price the order and describe it, nothing is created.'),
+                    'dry_run' => Schema::boolean('true (default): price the order and describe it, no order is created.'),
                     'idempotency_key' => Schema::string(
                         'Key of this order, e.g. a UUID (1 to 64 letters, digits and - _ . :). A retry with the same key and arguments within '
                         . '24 hours returns the order already created; a key reused with other arguments is refused.'

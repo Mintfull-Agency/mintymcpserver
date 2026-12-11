@@ -43,6 +43,17 @@ final class OrderWriteServiceTest extends OrderTestCase
         $writer->create(3, [['id_product' => 12, 'id_product_attribute' => 0, 'quantity' => 1]], null, null, null, 'ps_wirepayment', 10, [], null, 1, new \Employee(), false, 'order 42');
     }
 
+    public function testCreate_IdempotencyKeyWithoutKeyStore_IsRefusedRatherThanIgnored(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $writer = new OrderWriteService($this->createMock(OrderRepository::class), $customers, $this->createMock(OrderEditRepository::class));
+
+        $this->expectException(\LogicException::class);
+
+        $writer->create(3, [['id_product' => 12, 'id_product_attribute' => 0, 'quantity' => 1]], null, null, null, 'ps_wirepayment', 10, [], null, 1, new \Employee(), false, 'order-42');
+    }
+
     public function testCancelNote_DryRun_DescribesWhatWouldHappen(): void
     {
         $note = OrderWriteService::cancelNote(true, ['products' => 2, 'shipping' => 0.0], true);
