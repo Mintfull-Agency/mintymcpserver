@@ -43,6 +43,32 @@ final class ToolDefinition
     }
 
     /**
+     * The same tool with another handler, every other property kept. Meant for decorators that
+     * run code around a tool (checks before the call, entries added to the answer) without
+     * changing its contract: a property added to this class later is carried over here, in one place.
+     *
+     * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
+     */
+    public function withHandler(\Closure $handler): self
+    {
+        return new self(
+            $this->name,
+            $this->title,
+            $this->description,
+            $this->properties,
+            $this->required,
+            $this->capability,
+            $handler,
+            $this->readOnly,
+            $this->destructive,
+            $this->idempotent,
+            $this->logArguments,
+            $this->alsoRequires,
+            $this->undoable,
+        );
+    }
+
+    /**
      * Every right the caller needs: the main one plus the complementary ones.
      *
      * @return list<RightInterface>

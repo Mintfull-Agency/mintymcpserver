@@ -20,6 +20,10 @@ use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Exception\TokenIssueException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\ModuleGuard\GuardResult;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleGuard;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleRequirement;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleRequirements;
 use Mintfull\MintyMcpServer\OAuth\LoginCodeMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginCodeTestMailer;
 use Mintfull\MintyMcpServer\OAuth\LoginPageState;
@@ -70,6 +74,7 @@ class McpAdminController extends AbstractAdminController
         private readonly TokenIssuer $tokenIssuer,
         private readonly TranslationGuidelines $guidelines,
         private readonly ModuleLogger $logger,
+        private readonly ModuleGuard $moduleGuard,
     ) {
     }
 
@@ -746,7 +751,7 @@ class McpAdminController extends AbstractAdminController
     /**
      * Checks a shop owner can understand, each with what to do when it fails.
      *
-     * @return list<array{ok: bool, label: string, fix: ?string}>
+     * @return list<array{ok: bool, label: string, fix: ?string, level?: string}>
      */
     private function diagnostics(int $idShop, \Employee $employee): array
     {
@@ -773,7 +778,99 @@ class McpAdminController extends AbstractAdminController
                 'label' => $this->trans('You have rights to give to an AI assistant', [], self::DOMAIN),
                 'fix' => $this->trans('A super administrator allows rights in the Settings tab, and your profile needs the matching permissions.', [], self::DOMAIN),
             ],
-        ], $this->loginPageDiagnostics($idShop));
+        ], $this->loginPageDiagnostics($idShop), $this->moduleDiagnostics($idShop));
+    }
+
+    /**
+     * What the module guard finds for each third-party module the tools write into.
+     *
+     * @return list<array{ok: bool, label: string, fix: ?string, level: string}>
+     */
+    private function moduleDiagnostics(int $idShop): array
+    {
+        $checks = [];
+        foreach (ModuleRequirements::all() as $requirement) {
+            // One module that cannot be checked must not take the Connections page down.
+            try {
+                $checks[] = $this->moduleDiagnostic($requirement, $idShop);
+            } catch (\Throwable $e) {
+                $this->logger->error(sprintf('Checks: the module %s could not be checked: %s', $requirement->module, $e->getMessage()), [
+                    'id_shop' => $idShop,
+                    'module' => $requirement->module,
+                ]);
+                $checks[] = $this->uncheckedModuleDiagnostic($requirement, null);
+            }
+        }
+
+        return $checks;
+    }
+
+    /**
+     * @return array{ok: bool, label: string, fix: ?string, level: string}
+     */
+    private function moduleDiagnostic(ModuleRequirement $requirement, int $idShop): array
+    {
+        $result = $this->moduleGuard->check($requirement, $idShop);
+        if (GuardResult::UNCHECKED === $result->status) {
+            return $this->uncheckedModuleDiagnostic($requirement, $result->installedVersion);
+        }
+        $parameters = [
+            '%module%' => $requirement->label . ' (' . $requirement->module . ')',
+            '%version%' => (string) $result->installedVersion,
+            '%min%' => $requirement->minTestedVersion,
+            '%max%' => $requirement->maxTestedVersion,
+            '%tools%' => $requirement->tools,
+        ];
+
+        return match ($result->status) {
+            GuardResult::OK => [
+                'ok' => true,
+                'level' => 'ok',
+                'label' => $this->trans('%module% %version%: its tables have what the %tools% tools use', $parameters, self::DOMAIN),
+                'fix' => null,
+            ],
+            GuardResult::UNTESTED_VERSION => [
+                'ok' => true,
+                'level' => 'warning',
+                'label' => $this->trans('%module% %version%: the %tools% tools were tested with versions %min% to %max%', $parameters, self::DOMAIN),
+                'fix' => $this->trans('Its tables have what the tools use, so they keep working; their answers carry a warning. Check the result on the shop after a change.', [], self::DOMAIN),
+            ],
+            GuardResult::STRUCTURE_MISSING => [
+                'ok' => false,
+                'level' => 'ko',
+                'label' => $this->trans('%module% %version%: the %tools% tools are refused', $parameters, self::DOMAIN),
+                'fix' => $this->trans('Missing: %missing%. Upgrade or reset the module in Modules > Module Manager so that its tables are complete.', ['%missing%' => $result->describeMissing()], self::DOMAIN),
+            ],
+            GuardResult::INACTIVE => [
+                'ok' => true,
+                'level' => 'info',
+                'label' => $this->trans('%module% %version% is not enabled on this shop: the %tools% tools do not write into it', $parameters, self::DOMAIN),
+                'fix' => null,
+            ],
+            default => [
+                'ok' => true,
+                'level' => 'info',
+                'label' => $this->trans('%module% is not installed: the %tools% tools do not write into it', $parameters, self::DOMAIN),
+                'fix' => null,
+            ],
+        };
+    }
+
+    /**
+     * A module whose state could not be read: shown as a warning, the error is in the module log.
+     *
+     * @return array{ok: bool, label: string, fix: ?string, level: string}
+     */
+    private function uncheckedModuleDiagnostic(ModuleRequirement $requirement, ?string $version): array
+    {
+        $module = $requirement->label . ' (' . $requirement->module . ')' . (null === $version || '' === $version ? '' : ' ' . $version);
+
+        return [
+            'ok' => false,
+            'level' => 'warning',
+            'label' => $this->trans('%module%: could not be checked, the %tools% tools do not write into it', ['%module%' => $module, '%tools%' => $requirement->tools], self::DOMAIN),
+            'fix' => $this->trans('See the module log (var/logs/mintymcpserver-*.log) for the database error.', [], self::DOMAIN),
+        ];
     }
 
     /**
