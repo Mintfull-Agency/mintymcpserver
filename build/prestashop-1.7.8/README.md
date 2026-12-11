@@ -57,7 +57,8 @@ image + MariaDB, in Docker):
   (`ci/core-api.php`; the ones the sources check before use are listed there);
 - checks that the back office still boots (a services.yml that Symfony 3.4 rejects takes the whole
   back office down);
-- issues an access key (`ci/issue-token.php`) and runs `ci/smoke.py`: the tools of
+- issues an access key and runs the MCP smoke test (`tests/Integration/issue-token.php` and
+  `tests/Integration/smoke.py`, shared with the PrestaShop 9 integration tests): the tools of
   `docs/tool-catalog.json` are listed (all but PrettyBlocks, not installed there, and the
   compact-mode ones), every read tool is called with generated arguments, then the writes that
   depend on the 1.7.8 core (order creation, line add, payment, discount, tracking number, cancel
