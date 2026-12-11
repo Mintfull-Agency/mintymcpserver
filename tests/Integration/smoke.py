@@ -8,7 +8,10 @@ or when a tool reports an internal error (an exception inside PrestaShop or the 
 them is not enough to hide a failure. Refusals of the generated arguments ("does not exist",
 "nothing to update"...) are expected and pass.
 """
-import json, re, sys, urllib.request, urllib.error
+import json, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mcp_client  # noqa: E402
 
 BASE, KEY, EXPECTED = sys.argv[1].rstrip('/'), sys.argv[2], int(sys.argv[3])
 # --reads-only: the PrestaShop 9 integration tests check the writes themselves (integration.py).
@@ -17,19 +20,10 @@ failures = []
 
 
 def call(method, params, fail=True):
-    req = urllib.request.Request(
-        BASE + '/module/mintymcpserver/mcp',
-        data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}).encode(),
-        headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json',
-                 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18'})
     try:
-        body = urllib.request.urlopen(req, timeout=120).read().decode()
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
-    try:
-        data = json.loads(body)
-    except ValueError:
-        failures.append(f'{method} {json.dumps(params)[:120]}: not JSON: {body[:300]!r}')
+        data = mcp_client.post(BASE, KEY, method, params)
+    except ValueError as e:
+        failures.append(f'{method} {json.dumps(params)[:120]}: {e}')
         return None
     if 'error' in data:
         failures.append(f'{method} {json.dumps(params)[:120]}: {data["error"]}')
@@ -97,6 +91,11 @@ def run(name, args):
         return {}
 
 
+# GD: an image is a resource on PHP 7, an object on PHP 8; a failed decode only drops the preview.
+previews = call('tools/call', {'name': 'catalog_get_product_images', 'arguments': {'product_ids': [6], 'previews': True}})
+if not previews or not any(c.get('type') == 'image' for c in previews[0].get('content', [])):
+    failures.append('catalog_get_product_images: no preview of the photos of product 6')
+
 # Writes that depend on the PrestaShop version, without checking their effect (the 1.7.8 build).
 if not READS_ONLY:
     # Writes that go through the core order commands and the PrestaShop-version differences.
@@ -117,10 +116,6 @@ if not READS_ONLY:
             run('order_cancel_products', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1}], 'dry_run': False})
             run('order_refund_partial', {'id_order': id_order, 'lines': [{'id_order_detail': detail, 'quantity': 1, 'amount': 1}], 'dry_run': True})
 
-    # GD: an image is a resource on PHP 7, an object on PHP 8; a failed decode only drops the preview.
-    previews = call('tools/call', {'name': 'catalog_get_product_images', 'arguments': {'product_ids': [6], 'previews': True}})
-    if not previews or not any(c.get('type') == 'image' for c in previews[0].get('content', [])):
-        failures.append('catalog_get_product_images: no preview of the photos of product 6')
     run('feature_value_create', {'feature_id': 1, 'value': 'ci'})
     run('attribute_value_create', {'attribute_group_id': 1, 'name': 'ci'})
 
