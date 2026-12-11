@@ -238,6 +238,69 @@ class CombinationGateway
     }
 
     /**
+     * Adds the combination to another shop of its product with the values it has on the source
+     * shop, as the core CombinationRepository::copyToShop() does when a product joins a shop: an
+     * update for the target shop inserts its product_attribute_shop row. It never comes as the
+     * default one (the tool picks one when the shop has none). A stock line at 0 is created when
+     * the shop (or its group) has none, with the out-of-stock behaviour of the product there.
+     */
+    public function copyToShop(int $idProduct, int $idCombination, int $fromShop, int $toShop): void
+    {
+        $combination = $this->load($idCombination, $fromShop);
+        // NULL, not 0: product_attribute_shop has a unique key on (id_product, id_shop, default_on).
+        $combination->default_on = null;
+        // id_product: a value of the main table that does not change, so its UPDATE is never empty;
+        // the row of the new shop is inserted with every shop value read from the source shop.
+        $combination->setFieldsToUpdate(['id_product' => true, 'default_on' => true]);
+        $combination->id_shop_list = [$toShop];
+        if (!$combination->update(true)) {
+            throw new ToolException(sprintf('PrestaShop could not add combination #%d to shop #%d (database error).', $idCombination, $toShop), 'Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
+        }
+        if (0 === (int) \StockAvailable::getStockAvailableIdByProductId($idProduct, $idCombination, $toShop)) {
+            \StockAvailable::setQuantity($idProduct, $idCombination, 0, $toShop, false);
+        }
+        \Cache::clean('objectmodel_Combination_' . $idCombination . '_*');
+    }
+
+    /**
+     * Sets what a supplier gives one combination (product_supplier, global): its reference, price
+     * and currency, only the values given. Creates the row when the combination has none yet for
+     * this supplier of the product, as the core updateMissingProductSuppliers() would. Through the
+     * ProductSupplier ObjectModel, so the core validation runs and the history sees the write.
+     */
+    public function setSupplier(int $idProduct, int $idCombination, int $idSupplier, ?string $reference, ?float $price, ?int $idCurrency, string $argument): void
+    {
+        $id = (int) \ProductSupplier::getIdByProductAndSupplier($idProduct, $idCombination, $idSupplier);
+        $productSupplier = new \ProductSupplier($id > 0 ? $id : null);
+        if (0 === $id) {
+            $productSupplier->id_product = $idProduct;
+            $productSupplier->id_product_attribute = $idCombination;
+            $productSupplier->id_supplier = $idSupplier;
+            $productSupplier->product_supplier_reference = '';
+            $productSupplier->product_supplier_price_te = 0.0;
+            $productSupplier->id_currency = (int) \Configuration::get('PS_CURRENCY_DEFAULT');
+        }
+        $fields = [];
+        if (null !== $reference) {
+            $productSupplier->product_supplier_reference = $reference;
+            $fields['product_supplier_reference'] = $argument . '.reference';
+        }
+        if (null !== $price) {
+            $productSupplier->product_supplier_price_te = $price;
+            $fields['product_supplier_price_te'] = $argument . '.price_tax_excl';
+        }
+        if (null !== $idCurrency) {
+            $productSupplier->id_currency = $idCurrency;
+            $fields['id_currency'] = $argument . '.currency';
+        }
+        ObjectValidator::assertValid($productSupplier, $fields, 'Nothing was changed on this combination.', array_fill_keys(array_keys($fields), true));
+        $saved = 0 === $id ? $productSupplier->add() : $productSupplier->update();
+        if (!$saved) {
+            throw new ToolException(sprintf('PrestaShop could not save the supplier #%d of combination #%d (database error).', $idSupplier, $idCombination), 'Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
+        }
+    }
+
+    /**
      * The combination with the new values, validated.
      *
      * @param array<string, mixed> $fields

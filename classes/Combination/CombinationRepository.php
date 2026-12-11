@@ -19,12 +19,12 @@ class CombinationRepository
     /**
      * The product as the combination tools need it, null when it is not on the shop.
      *
-     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, price: float, name: string}|null
+     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, name: string}|null
      */
     public function product(int $idProduct, int $idShop, int $idLang): ?array
     {
         $row = $this->db->getRow(
-            'SELECT p.`id_product`, p.`product_type`, p.`is_virtual`, p.`cache_is_pack`, p.`id_shop_default`, ps.`price`, pl.`name`'
+            'SELECT p.`id_product`, p.`product_type`, p.`is_virtual`, p.`cache_is_pack`, p.`id_shop_default`, p.`id_supplier`, ps.`price`, pl.`name`'
             . ' FROM `' . _DB_PREFIX_ . 'product` p'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ON (ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . (int) $idShop . ')'
             . ' LEFT JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = p.`id_product` AND pl.`id_shop` = ' . (int) $idShop . ' AND pl.`id_lang` = ' . (int) $idLang . ')'
@@ -41,6 +41,7 @@ class CombinationRepository
             'is_virtual' => (bool) $row['is_virtual'],
             'cache_is_pack' => (bool) $row['cache_is_pack'],
             'id_shop_default' => (int) $row['id_shop_default'],
+            'id_supplier' => (int) $row['id_supplier'],
             'price' => (float) $row['price'],
             'name' => (string) ($row['name'] ?? ''),
         ];
@@ -197,7 +198,8 @@ class CombinationRepository
         $rows = $this->db->executeS(
             'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pa.`upc`, pa.`mpn`, pa.`isbn`, pa.`supplier_reference`,'
             . ' pas.`price`, pas.`weight`, pas.`wholesale_price`, pas.`unit_price_impact`, pas.`ecotax`, pas.`minimal_quantity`,'
-            . ' pas.`low_stock_threshold`, pas.`low_stock_alert`, pas.`available_date`, pas.`default_on`'
+            . ' pas.`low_stock_threshold`, pas.`low_stock_alert`, pas.`available_date`, pas.`default_on`,'
+            . ' (SELECT GROUP_CONCAT(pas2.`id_shop`) FROM `' . _DB_PREFIX_ . 'product_attribute_shop` pas2 WHERE pas2.`id_product_attribute` = pa.`id_product_attribute`) AS shop_ids'
             . ' FROM `' . _DB_PREFIX_ . 'product_attribute` pa'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'product_attribute_shop` pas ON (pas.`id_product_attribute` = pa.`id_product_attribute` AND pas.`id_shop` = ' . (int) $idShop . ')'
             . ' WHERE pa.`id_product` = ' . (int) $idProduct
@@ -213,6 +215,7 @@ class CombinationRepository
         $attributes = $this->attributesOf($ids, $idLang);
         $images = $this->imagesOf($ids);
         $stock = $this->stockOf($idProduct, $ids, $idShop);
+        $suppliers = $this->suppliersOf($idProduct, $ids, $idShop);
 
         $combinations = [];
         foreach ($rows as $row) {
@@ -238,6 +241,8 @@ class CombinationRepository
                 'default' => (bool) $row['default_on'],
                 'quantity' => $stock[$id] ?? 0,
                 'image_ids' => $images[$id] ?? [],
+                'shop_ids' => self::csvIds($row['shop_ids'] ?? null),
+                'suppliers' => $suppliers[$id] ?? [],
             ];
         }
 
@@ -362,6 +367,72 @@ class CombinationRepository
     }
 
     /**
+     * Suppliers associated with the product (its product_supplier rows without combination), with
+     * their name; the ones not on the shop are left out, as on the product page of that shop.
+     *
+     * @return array<int, string> name by supplier id, in id order
+     */
+    public function productSuppliers(int $idProduct, int $idShop): array
+    {
+        $rows = $this->db->executeS(
+            'SELECT s.`id_supplier`, s.`name` FROM `' . _DB_PREFIX_ . 'product_supplier` ps'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier` s ON (s.`id_supplier` = ps.`id_supplier`)'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'supplier_shop` ss ON (ss.`id_supplier` = s.`id_supplier` AND ss.`id_shop` = ' . (int) $idShop . ')'
+            . ' WHERE ps.`id_product` = ' . (int) $idProduct . ' AND ps.`id_product_attribute` = 0'
+            . ' ORDER BY s.`id_supplier`'
+        );
+        $suppliers = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $suppliers[(int) $row['id_supplier']] = (string) $row['name'];
+        }
+
+        return $suppliers;
+    }
+
+    /**
+     * Whether the ecotax is enabled on the shop (International > Taxes, "Use ecotax").
+     */
+    public function ecotaxEnabled(int $idShop): bool
+    {
+        return (bool) \Configuration::get('PS_USE_ECOTAX', null, null, $idShop);
+    }
+
+    /**
+     * Id of an active currency of the shop from its ISO code, 0 when there is none.
+     */
+    public function currencyId(string $isoCode, int $idShop): int
+    {
+        return (int) \Currency::getIdByIsoCode(strtoupper($isoCode), $idShop);
+    }
+
+    /**
+     * Specific prices of these combinations, in any shop: PrestaShop deletes every one of them when
+     * a combination leaves a shop, not only the ones of that shop (Combination::delete()).
+     *
+     * @param list<int> $idCombinations
+     *
+     * @return list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}>
+     */
+    public function specificPricesOf(int $idProduct, array $idCombinations): array
+    {
+        $ids = self::positiveIds($idCombinations);
+        if ([] === $ids) {
+            return [];
+        }
+        $rows = $this->db->executeS(
+            'SELECT `id_specific_price`, `id_product_attribute`, `id_shop` FROM `' . _DB_PREFIX_ . 'specific_price`'
+            . ' WHERE `id_product` = ' . (int) $idProduct . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ')'
+            . ' ORDER BY `id_specific_price` LIMIT 500'
+        );
+
+        return array_values(array_map(static fn (array $row): array => [
+            'id_specific_price' => (int) $row['id_specific_price'],
+            'id_product_attribute' => (int) $row['id_product_attribute'],
+            'id_shop' => (int) $row['id_shop'],
+        ], is_array($rows) ? $rows : []));
+    }
+
+    /**
      * Attribute values of each combination, in the order of the groups.
      *
      * @param list<int> $ids
@@ -422,6 +493,48 @@ class CombinationRepository
         }
 
         return $images;
+    }
+
+    /**
+     * Supplier references of each combination (product_supplier, global), for the suppliers of the
+     * product on the shop: one entry per supplier, empty when the combination has no row for it yet.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, list<array{id_supplier: int, name: string, reference: string, price_tax_excl: float, currency: string}>>
+     */
+    private function suppliersOf(int $idProduct, array $ids, int $idShop): array
+    {
+        $suppliers = $this->productSuppliers($idProduct, $idShop);
+        if ([] === $suppliers) {
+            return [];
+        }
+        $rows = $this->db->executeS(
+            'SELECT ps.`id_product_attribute`, ps.`id_supplier`, ps.`product_supplier_reference`, ps.`product_supplier_price_te`, c.`iso_code`'
+            . ' FROM `' . _DB_PREFIX_ . 'product_supplier` ps'
+            . ' LEFT JOIN `' . _DB_PREFIX_ . 'currency` c ON (c.`id_currency` = ps.`id_currency`)'
+            . ' WHERE ps.`id_product` = ' . (int) $idProduct . ' AND ps.`id_product_attribute` IN (' . implode(',', $ids) . ')'
+            . ' AND ps.`id_supplier` IN (' . implode(',', array_keys($suppliers)) . ')'
+        );
+        $found = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $found[(int) $row['id_product_attribute']][(int) $row['id_supplier']] = $row;
+        }
+        $bySupplier = [];
+        foreach ($ids as $id) {
+            foreach ($suppliers as $idSupplier => $name) {
+                $row = $found[$id][$idSupplier] ?? null;
+                $bySupplier[$id][] = [
+                    'id_supplier' => $idSupplier,
+                    'name' => $name,
+                    'reference' => null === $row ? '' : (string) $row['product_supplier_reference'],
+                    'price_tax_excl' => null === $row ? 0.0 : (float) $row['product_supplier_price_te'],
+                    'currency' => null === $row ? '' : (string) ($row['iso_code'] ?? ''),
+                ];
+            }
+        }
+
+        return $bySupplier;
     }
 
     /**
