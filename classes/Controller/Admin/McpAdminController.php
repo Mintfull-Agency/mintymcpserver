@@ -472,6 +472,11 @@ class McpAdminController extends AbstractAdminController
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
+            $saved = $this->settings->saveWriteConfirmation(
+                $request->request->getBoolean('write_confirmation'),
+                \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
+                \Shop::isFeatureActive() ? $idShop : null
+            ) && $saved;
             $saved = $this->settings->save(
                 $request->request->getBoolean('enabled'),
                 $capabilities,
@@ -515,6 +520,7 @@ class McpAdminController extends AbstractAdminController
             'groups' => array_values($groups),
             'extensionGroups' => array_values($extensionGroups),
             'compactTools' => $this->settings->isCompactToolList($idShop),
+            'writeConfirmation' => $this->settings->requiresWriteConfirmation($idShop),
             'rateLimit' => $this->settings->rateLimitPerMinute($idShop),
             'logRetentionDays' => $this->settings->logRetentionDays(),
             'maxTokenDays' => $this->settings->maxTokenLifetimeDays($idShop),

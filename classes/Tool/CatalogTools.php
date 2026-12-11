@@ -184,7 +184,7 @@ final class CatalogTools implements ToolProviderInterface
                         1,
                         self::MAX_PRODUCTS
                     ),
-                    'dry_run' => Schema::boolean('true (default): count only, nothing is written.'),
+                    'dry_run' => Schema::boolean('true (default): count only, nothing is written.', true),
                 ],
                 ['filter', 'action'],
                 Capability::PRODUCTS_UPDATE,

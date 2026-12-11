@@ -118,7 +118,7 @@ final class FeatureTools implements ToolProviderInterface
                 . 'refused unless all_shops is true.',
                 [
                     'feature_id' => Schema::id('Feature id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => $allShops,
                 ],
                 ['feature_id'],
@@ -168,7 +168,7 @@ final class FeatureTools implements ToolProviderInterface
                 . 'lose it, and wait for their go. Cannot be undone. ' . self::SHARED,
                 [
                     'feature_value_id' => Schema::id('Value id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => $allShops,
                 ],
                 ['feature_value_id'],

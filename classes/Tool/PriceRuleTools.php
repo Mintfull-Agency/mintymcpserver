@@ -55,7 +55,7 @@ final class PriceRuleTools implements ToolProviderInterface
 
     public function getTools(): array
     {
-        $dryRun = Schema::boolean('true (default): report what would be written and how many products it picks, nothing is saved.');
+        $dryRun = Schema::boolean('true (default): report what would be written and how many products it picks, nothing is saved.', true);
 
         return [
             new ToolDefinition(
@@ -114,7 +114,7 @@ final class PriceRuleTools implements ToolProviderInterface
                 . 'A rule of all shops (id_shop 0) needs all_shops.',
                 [
                     'price_rule_id' => Schema::id('Rule id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => Schema::boolean('Allow the deletion of a rule of all shops (ask the user first).'),
                 ],
                 ['price_rule_id'],

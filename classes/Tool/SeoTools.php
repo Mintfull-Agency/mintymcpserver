@@ -137,7 +137,7 @@ final class SeoTools implements ToolProviderInterface, PromptProviderInterface
                 . 'true (default): it returns the current file and the rules the generator writes; show them to the user and wait for their go. '
                 . self::SHARED_FILE_HELP,
                 [
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is written.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is written.', true),
                     'all_shops' => $allShops,
                 ],
                 [],
@@ -168,7 +168,7 @@ final class SeoTools implements ToolProviderInterface, PromptProviderInterface
                     'summary' => Schema::string(sprintf('Paragraph describing the shop, %d characters at most. Defaults to the meta description of the home page.', LlmsTxt::SUMMARY_MAX)),
                     'max_categories' => Schema::integer('Main categories listed (first ones under Home, in their order), 0-100, default 20.', 0, 100),
                     'overwrite' => Schema::boolean('Replace an llms.txt this module did not write (default false).'),
-                    'dry_run' => Schema::boolean('true (default): return the proposed content, nothing is written.'),
+                    'dry_run' => Schema::boolean('true (default): return the proposed content, nothing is written.', true),
                     'all_shops' => $allShops,
                 ],
                 [],

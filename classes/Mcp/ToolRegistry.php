@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Mcp;
 
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
@@ -139,7 +140,8 @@ final class ToolRegistry
         self::assertValidSchema($tool);
         $this->assertKnownRights('Tool', $tool->name, $tool->requiredCapabilities());
 
-        $this->tools[$tool->name] = $tool;
+        // A write that offers a dry run gets the confirmation_token argument its dry_run=false calls need (McpServer).
+        $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
     }
 
     public function get(string $name): ?ToolDefinition

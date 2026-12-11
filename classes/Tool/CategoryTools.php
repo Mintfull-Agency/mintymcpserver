@@ -80,7 +80,7 @@ final class CategoryTools implements ToolProviderInterface
                 . 'dry_run=false once they confirm.',
                 [
                     'id_category' => Schema::id('Category id.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_category'],
                 Capability::CATEGORIES_DELETE,

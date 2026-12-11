@@ -115,7 +115,7 @@ final class ModuleTools implements ToolProviderInterface, PromptProviderInterfac
                     'active' => Schema::boolean('true to enable, false to disable.'),
                     'all_shops' => Schema::boolean('Change it on every shop your account manages, not only this one (default false).'),
                     'acknowledge_impact' => Schema::boolean('Required (true) to disable a payment, carrier or critical module, once the user agreed.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.', true),
                 ],
                 ['name', 'active'],
                 Capability::MODULES_UPDATE,

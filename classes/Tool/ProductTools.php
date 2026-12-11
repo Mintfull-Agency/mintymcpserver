@@ -251,7 +251,7 @@ final class ProductTools implements ToolProviderInterface
                 . 'names, then call again with dry_run=false once they confirm.',
                 [
                     'id_product' => Schema::id('Product id.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_product'],
                 Capability::PRODUCTS_DELETE,

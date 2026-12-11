@@ -86,6 +86,10 @@
         <source>A test e-mail was sent less than a minute ago. Wait a minute, then try again.</source>
         <target state="final">Un e-mail de test est parti il y a moins d'une minute. Attendez une minute, puis réessayez.</target>
       </trans-unit>
+      <trans-unit id="575ee2d31f818b9ccdd11ea846625aff" approved="yes">
+        <source>A tool that offers a simulation (dry_run) only writes with the code its simulation returned, for the same changes, within 10 minutes and once. The code proves that the simulation ran with the same changes, not that a person approved them: the AI assistant can chain both calls, and the approval prompt of the AI client remains the human check.</source>
+        <target state="final">Un outil qui propose une simulation (dry_run) n'écrit qu'avec le code renvoyé par sa simulation, pour les mêmes changements, dans les 10 minutes et une seule fois. Ce code prouve que la simulation a eu lieu avec les mêmes changements, pas qu'une personne les a approuvés : l'assistant IA peut enchaîner les deux appels, et la demande d'approbation du client IA reste le contrôle humain.</target>
+      </trans-unit>
       <trans-unit id="fb69f7eaecbed169c405231ef3405be4" approved="yes">
         <source>A value, or the whole change, is too large to be kept</source>
         <target state="final">Une valeur, ou la modification entière, est trop grande pour être gardée</target>
@@ -437,6 +441,10 @@
       <trans-unit id="8b9d3c6ee502ad5f704a7f5205be7cfe" approved="yes">
         <source>Concerned a customer deleted since: removed from the history (GDPR)</source>
         <target state="final">Concernait un client supprimé depuis : retiré de l'historique (RGPD)</target>
+      </trans-unit>
+      <trans-unit id="26a7789e7057005bdd286ed59ea119ae" approved="yes">
+        <source>Confirm risky writes with their simulation</source>
+        <target state="final">Confirmer les écritures risquées par leur simulation</target>
       </trans-unit>
       <trans-unit id="5ea240f4d785206bb60833549fd05af7" approved="yes">
         <source>Connect an AI assistant</source>

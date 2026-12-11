@@ -175,7 +175,7 @@ class MerchandiseReturnService
                 'what_happens' => $whatHappens,
                 'undo' => 'Not recorded in the history (changes_list). To put the previous status back, call this tool again with it'
                     . (null === $email ? '.' : ': the customer gets another e-mail.'),
-                'next_step' => 'Show this to the user; call again with dry_run=false once they confirm. Not replayable: after a lost answer, '
+                'next_step' => 'Show this to the user; call again with the same arguments, dry_run=false and the confirmation_token of this answer once they confirm. Not replayable: after a lost answer, '
                     . 'read the return with merchandise_return_get before retrying.',
             ];
         }
@@ -276,7 +276,7 @@ class MerchandiseReturnService
                 'would_remove' => $removed,
                 'lines_left' => $linesLeft,
                 'note' => 'The line would leave the return; no e-mail is sent, stock and refunds do not change. It cannot be undone: '
-                    . 'the customer would have to file a new return for this product. Call again with dry_run=false once the user confirmed.',
+                    . 'the customer would have to file a new return for this product. Call again with the same arguments, dry_run=false and the confirmation_token of this answer once the user confirmed.',
             ];
         }
 

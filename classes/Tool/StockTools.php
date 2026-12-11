@@ -103,7 +103,7 @@ final class StockTools implements ToolProviderInterface
                     'quantity' => Schema::integer('New available quantity.', 0, StockWriter::MAX_QUANTITY),
                     'delta' => Schema::integer('Movement to apply instead: positive adds, negative removes.', -StockWriter::MAX_QUANTITY, StockWriter::MAX_QUANTITY),
                     'all_shops' => Schema::boolean('Allow the change of a stock shared with other shops of the group.'),
-                    'dry_run' => Schema::boolean('true (default): report what would change, write nothing.'),
+                    'dry_run' => Schema::boolean('true (default): report what would change, write nothing.', true),
                 ],
                 ['product_id'],
                 Capability::STOCK_UPDATE,

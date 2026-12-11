@@ -106,7 +106,7 @@ final class PrettyBlocksWriteTools implements ToolProviderInterface
                     'source_language' => Schema::string('ISO code of the language to copy from (e.g. "fr").'),
                     'target_language' => Schema::string('ISO code of the language to copy to (e.g. "en").'),
                     'zone_search' => Schema::string('Keep the zones whose name contains this text. Omit it for the whole shop.'),
-                    'dry_run' => Schema::boolean('true to list what would be copied without writing anything. Default false.'),
+                    'dry_run' => Schema::boolean('true to list what would be copied without writing anything. Default false.', false),
                 ],
                 ['source_language', 'target_language'],
                 Capability::CONTENT_UPDATE,

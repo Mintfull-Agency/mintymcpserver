@@ -121,7 +121,7 @@ final class CartRuleTools implements ToolProviderInterface
                 . 'then call again with dry_run=false once they confirm.',
                 [
                     'id_cart_rule' => Schema::id('Cart rule id.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_cart_rule'],
                 Capability::CART_RULES_DELETE,

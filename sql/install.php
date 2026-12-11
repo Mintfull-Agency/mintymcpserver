@@ -204,4 +204,23 @@ return [
         PRIMARY KEY (`id_shop`, `id_employee`, `key_hash`),
         KEY `date_add` (`date_add`)
     ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // Confirmation tokens of the dry runs (Mcp\Confirmation\WriteConfirmationRepository): the hash of
+    // each token, the hash of the arguments it confirms and its connection. Valid 10 minutes, single use.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_write_confirmation` (
+        `id_write_confirmation` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        `token_hash` CHAR(64) NOT NULL,
+        `tool` VARCHAR(64) NOT NULL,
+        `arguments_hash` CHAR(64) NOT NULL,
+        `id_shop` INT UNSIGNED NOT NULL,
+        `id_employee` INT UNSIGNED NOT NULL,
+        `id_mintymcpserver_token` INT UNSIGNED NOT NULL,
+        `used` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+        `used_at` DATETIME NULL DEFAULT NULL,
+        `expires_at` DATETIME NOT NULL,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_write_confirmation`),
+        UNIQUE KEY `token_hash` (`token_hash`),
+        KEY `expires_at` (`expires_at`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
 ];

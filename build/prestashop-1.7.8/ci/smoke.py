@@ -80,12 +80,17 @@ for tool in tools:
     call('tools/call', {'name': tool['name'], 'arguments': args})
 
 
-def run(name, args):
+# The listed tools by name: their input schema says which writes need a confirmation_token.
+listed_tools = {tool['name']: tool for tool in tools}
+
+
+def answer_of(name, args):
+    """The structured answer of a call that must succeed, None (and a failure) otherwise."""
     answer = call('tools/call', {'name': name, 'arguments': args}, fail=False)
     if answer and answer[0].get('isError'):
         failures.append(f'{name}: {answer[1][:300]}')
     if not answer or answer[0].get('isError'):
-        return {}
+        return None
     structured = answer[0].get('structuredContent')
     if isinstance(structured, dict):
         return structured
@@ -93,6 +98,23 @@ def run(name, args):
         return json.loads(answer[0]['content'][0]['text'])
     except (KeyError, IndexError, ValueError):
         return {}
+
+
+def run(name, args):
+    """Runs a tool. A write that takes a confirmation_token goes through its simulation first,
+    whose token confirms the write ("Confirm risky writes with their simulation" is on after a
+    fresh install), as an AI client does; a call that asks for the simulation only stays one call."""
+    schema = listed_tools.get(name, {}).get('inputSchema', {})
+    if 'confirmation_token' in schema.get('properties', {}) and args.get('dry_run') is not True:
+        preview = answer_of(name, {**args, 'dry_run': True})
+        if preview is None:
+            return {}
+        token = preview.get('confirmation_token')
+        if not isinstance(token, str) or not token:
+            failures.append(f'{name}: the dry run returned no confirmation_token: {json.dumps(preview)[:300]}')
+            return {}
+        args = {**args, 'dry_run': False, 'confirmation_token': token}
+    return answer_of(name, args) or {}
 
 
 # Writes that go through the core order commands and the PrestaShop-version differences.

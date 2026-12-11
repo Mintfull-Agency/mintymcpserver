@@ -86,7 +86,7 @@ final class CombinationTools implements ToolProviderInterface
     public function getTools(): array
     {
         $productId = Schema::id('Product id (see products_search).');
-        $dryRun = Schema::boolean('true (default): report what would change, write nothing.');
+        $dryRun = Schema::boolean('true (default): report what would change, write nothing.', true);
 
         return [
             new ToolDefinition(

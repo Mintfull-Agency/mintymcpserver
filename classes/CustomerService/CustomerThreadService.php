@@ -156,7 +156,7 @@ class CustomerThreadService
                     'The e-mail above is sent to the customer: it cannot be taken back.',
                     'Once the e-mail is sent, the thread status becomes "closed", as in the back office.',
                 ],
-                'next_step' => 'Show this e-mail to the user; call again with dry_run=false once they confirm. Not replayable: after a lost '
+                'next_step' => 'Show this e-mail to the user; call again with the same arguments, dry_run=false and the confirmation_token of this answer once they confirm. Not replayable: after a lost '
                     . 'answer, read the thread with customer_thread_get before retrying.',
             ];
         }
