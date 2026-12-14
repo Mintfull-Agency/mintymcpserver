@@ -18,6 +18,9 @@ final class InMemoryWriteConfirmationRepository extends WriteConfirmationReposit
 
     public bool $failInsert = false;
 
+    /** The UPDATE fails as on a lock wait timeout or a lost connection: nothing changes. */
+    public bool $failMarkUsed = false;
+
     public function __construct()
     {
         parent::__construct(new \Db());
@@ -62,6 +65,9 @@ final class InMemoryWriteConfirmationRepository extends WriteConfirmationReposit
 
     public function markUsed(string $tokenHash, \DateTimeImmutable $now): bool
     {
+        if ($this->failMarkUsed) {
+            return false;
+        }
         $row = $this->rows[$tokenHash] ?? null;
         if (null === $row || $row['used'] || $row['expires_at'] <= $now) {
             return false;

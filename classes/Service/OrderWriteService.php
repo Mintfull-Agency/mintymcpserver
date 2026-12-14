@@ -105,8 +105,20 @@ class OrderWriteService
             self::assertIdempotencyKey($idempotencyKey);
             $keyHash = hash('sha256', $idempotencyKey);
             $requestHash = self::requestHash($idCustomer, $lines, $idAddressDelivery, $idAddressInvoice, $idCarrier, $paymentModuleName, $idOrderState, $cartRuleCodes, $message);
-            // A dry run only reads the key (keyPreview): it neither returns an order nor frees a reservation.
-            if (!$dryRun) {
+            if ($dryRun) {
+                // A dry run only reads the key: it neither completes nor frees a reservation. When the
+                // key already created this order, the real call returns it without checking anything
+                // (replay): the dry run says so, without building a cart that stock used by that very
+                // order could now refuse. This is the retry after a lost answer when the shop requires
+                // a confirmation_token: the token of the first try is spent, this dry run issues a new one.
+                $key = $this->keyPreview($idShop, (int) $employee->id, $keyHash, $requestHash);
+                if (isset($key['idempotency_key_used_by'])) {
+                    return ['dry_run' => true] + self::created(new \Order((int) $key['idempotency_key_used_by'])) + $key + [
+                        'note' => 'Nothing was created: this idempotency_key already created this order. The real call with the same '
+                            . 'arguments and key returns it, creates nothing and sends no email. ' . DryRun::CONFIRM,
+                    ];
+                }
+            } else {
                 $replay = $this->replay($idShop, (int) $employee->id, $keyHash, $requestHash);
                 if (null !== $replay) {
                     return $replay;

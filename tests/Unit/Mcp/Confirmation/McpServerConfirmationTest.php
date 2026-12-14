@@ -100,6 +100,28 @@ final class McpServerConfirmationTest extends TestCase
 
         self::assertSame(['confirmation_token' => 'used'], $result['structuredContent']['error']['fields']);
         self::assertCount(2, $this->calls);
+        // The earlier write may have changed the shop: the refusal must not claim otherwise.
+        $error = $result['structuredContent']['error'];
+        self::assertStringNotContainsString('Nothing was changed', $error['message']);
+        self::assertStringContainsString('consumed as soon as a write is attempted', $error['message']);
+        self::assertStringContainsString('new simulation', $error['how_to_fix']);
+    }
+
+    public function testWrite_TokenThatCannotBeConsumed_IsAnInternalErrorWithAReference(): void
+    {
+        $logger = $this->createMock(ModuleLogger::class);
+        $logger->expects(self::once())->method('error')->with(self::stringContains('The confirmation token could not be consumed.'));
+        $server = $this->server(logger: $logger);
+        $token = $this->call($server, 'thing_delete', ['id' => 3])['structuredContent']['confirmation_token'];
+        $this->repository->failMarkUsed = true;
+
+        $result = $this->call($server, 'thing_delete', ['id' => 3, 'dry_run' => false, 'confirmation_token' => $token]);
+
+        self::assertTrue($result['isError']);
+        self::assertSame('internal_error', $result['structuredContent']['error']['code']);
+        self::assertMatchesRegularExpression('/\(reference [0-9a-f]{8}\)/', $result['structuredContent']['error']['message']);
+        self::assertCount(1, $this->calls);
+        self::assertSame(AuditEntry::STATUS_ERROR, $this->audited[1]->status);
     }
 
     public function testWrite_ToolDefaultingToWrite_NeedsTheTokenWhenDryRunIsLeftOut(): void

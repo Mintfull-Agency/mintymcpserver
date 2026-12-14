@@ -115,6 +115,8 @@ class WriteConfirmation
      * Consumes a token atomically: of two parallel calls, only one gets it.
      *
      * @return ConfirmationRefusal|null null when this call consumed the token
+     *
+     * @throws \RuntimeException when the token is valid but could not be marked used (database error)
      */
     public function consume(string $token, AuthContext $context): ?ConfirmationRefusal
     {
@@ -124,8 +126,15 @@ class WriteConfirmation
         }
         // Lost the race, or expired between the check and now.
         $row = $this->repository->find(self::hashToken(trim($token)));
+        if (null !== $row && !$row['used']) {
+            if ($row['expires_at'] <= $now) {
+                return ConfirmationRefusal::EXPIRED;
+            }
+            // Still unused and valid: the UPDATE itself failed (lock wait timeout, lost connection).
+            throw new \RuntimeException('The confirmation token could not be consumed.');
+        }
 
-        return null !== $row && !$row['used'] && $row['expires_at'] <= $now ? ConfirmationRefusal::EXPIRED : ConfirmationRefusal::USED;
+        return ConfirmationRefusal::USED;
     }
 
     /**
@@ -134,6 +143,8 @@ class WriteConfirmation
      * @param array<mixed> $arguments
      *
      * @return ConfirmationRefusal|null null when the write may go on
+     *
+     * @throws \RuntimeException when the token is valid but could not be marked used (database error)
      */
     public function redeem(string $scope, array $arguments, ?string $token, AuthContext $context): ?ConfirmationRefusal
     {

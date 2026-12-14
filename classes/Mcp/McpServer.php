@@ -545,9 +545,14 @@ final class McpServer
                 $arguments[DryRunContract::ARGUMENT] = $dryRun;
             }
 
-            $refusal = false === $dryRun && $this->confirmationRequired
-                ? $this->confirmations?->redeem($tool->name, $arguments, $confirmationToken, $context)
-                : null;
+            try {
+                $refusal = false === $dryRun && $this->confirmationRequired
+                    ? $this->confirmations?->redeem($tool->name, $arguments, $confirmationToken, $context)
+                    : null;
+            } catch (\Throwable $e) {
+                // The token store failed (lock wait timeout, lost connection): the write did not start.
+                return $this->internalError($tool, $context, $arguments, $startedAt, $e, null);
+            }
             if (null !== $refusal) {
                 $message = $refusal->message($tool->name);
                 $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_DENIED, $message, $startedAt);
@@ -568,24 +573,8 @@ final class McpServer
             return [self::toolError($e->getMessage(), $e->errorCode(), self::withUndoHint($e->hint(), $idChange), $e->fields()), $idLog, $idChange];
         } catch (\Throwable $e) {
             $idChange = $this->journal?->finish($recording, $context, false);
-            $reference = bin2hex(random_bytes(4));
-            $this->logger->error(sprintf('Tool %s failed [ref %s]: %s', $tool->name, $reference, $e->getMessage()), [
-                'id_token' => $context->token->id,
-                'id_shop' => $context->idShop,
-                'file' => $e->getFile() . ':' . $e->getLine(),
-            ], (int) $context->employee->id);
-            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_ERROR, 'Internal error, ref ' . $reference, $startedAt, $batchItem);
-            $this->journal?->linkLog($idChange, $idLog);
 
-            return [self::toolError(
-                sprintf('PrestaShop could not complete "%s" because of an unexpected error (reference %s). Nothing should be assumed saved.', $tool->name, $reference),
-                'internal_error',
-                self::withUndoHint(sprintf(
-                    'Check the result in the back office before retrying. If it happens again, give the reference %s to the shop administrator: details are in Advanced Parameters > Logs and in var/logs/mintymcpserver-%s.log.',
-                    $reference,
-                    date('Y-m-d')
-                ), $idChange)
-            ), $idLog, $idChange];
+            return $this->internalError($tool, $context, $arguments, $startedAt, $e, $idChange, $batchItem);
         }
         $idChange = $this->journal?->finish($recording, $context, true);
 
@@ -630,6 +619,36 @@ final class McpServer
             'structuredContent' => [] === $output->data ? new \stdClass() : $output->data,
             'isError' => false,
         ], $idLog, $idChange];
+    }
+
+    /**
+     * An unexpected failure while running a tool: logged with a reference, audited, and answered as
+     * internal_error with that reference.
+     *
+     * @param array<mixed> $arguments
+     *
+     * @return array{0: array<string, mixed>, 1: int|null, 2: int|null} as executeTool()
+     */
+    private function internalError(ToolDefinition $tool, AuthContext $context, array $arguments, int|float $startedAt, \Throwable $e, ?int $idChange, ?BatchItem $batchItem = null): array
+    {
+        $reference = bin2hex(random_bytes(4));
+        $this->logger->error(sprintf('Tool %s failed [ref %s]: %s', $tool->name, $reference, $e->getMessage()), [
+            'id_token' => $context->token->id,
+            'id_shop' => $context->idShop,
+            'file' => $e->getFile() . ':' . $e->getLine(),
+        ], (int) $context->employee->id);
+        $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_ERROR, 'Internal error, ref ' . $reference, $startedAt, $batchItem);
+        $this->journal?->linkLog($idChange, $idLog);
+
+        return [self::toolError(
+            sprintf('PrestaShop could not complete "%s" because of an unexpected error (reference %s). Nothing should be assumed saved.', $tool->name, $reference),
+            'internal_error',
+            self::withUndoHint(sprintf(
+                'Check the result in the back office before retrying. If it happens again, give the reference %s to the shop administrator: details are in Advanced Parameters > Logs and in var/logs/mintymcpserver-%s.log.',
+                $reference,
+                date('Y-m-d')
+            ), $idChange)
+        ), $idLog, $idChange];
     }
 
     /**

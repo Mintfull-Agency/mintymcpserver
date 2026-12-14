@@ -144,6 +144,17 @@ final class WriteConfirmationTest extends TestCase
         self::assertSame(ConfirmationRefusal::USED, $this->service()->consume($issued->token, self::context()));
     }
 
+    public function testConsume_UpdateFailsOnAValidToken_Throws(): void
+    {
+        $issued = $this->service()->issue(self::TOOL, ['id_product' => 3], self::context());
+        $this->repository->failMarkUsed = true;
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('The confirmation token could not be consumed.');
+
+        $this->service()->consume($issued->token, self::context());
+    }
+
     public function testCanonicalArguments_KeyOrderIsIrrelevant(): void
     {
         self::assertSame(

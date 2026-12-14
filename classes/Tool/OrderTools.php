@@ -109,7 +109,10 @@ final class OrderTools implements ToolProviderInterface
                 . 'and the addresses from address_list. Give dry_run=true first to show the user the lines, prices, shipping and total '
                 . 'PrestaShop computes (it builds then deletes a temporary cart, which modules following carts may see), then call again '
                 . 'with dry_run=false once they confirm. Not replayable: pass an idempotency_key '
-                . '(a new UUID per order) and send the same key when retrying after a lost answer, so the order is not created twice.',
+                . '(a new UUID per order) and send the same key when retrying after a lost answer, so the order is not created twice. '
+                . 'When the shop requires a confirmation_token, the token of the lost call is spent: run dry_run=true again with the same '
+                . 'arguments and idempotency key first (it says whether that key already created the order), then the write with its new '
+                . 'confirmation_token returns the order already created instead of a second one.',
                 [
                     'id_customer' => Schema::id('Customer id.'),
                     'products' => [
