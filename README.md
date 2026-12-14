@@ -7,7 +7,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-221 MCP tools declared (197 always offered, 18 with PrettyBlocks, 3 with productcomments, 3 on PrestaShop 8.1 to 9.1 only, so 218 on a PrestaShop 9.2 shop with PrettyBlocks and productcomments), plus 4 compact mode tools and 7 prompts. 99 read, 122 write, 63 accept `dry_run`, 91 record their writes in the history.
+223 MCP tools declared (199 always offered, 18 with PrettyBlocks, 3 with productcomments, 3 on PrestaShop 8.1 to 9.1 only, so 220 on a PrestaShop 9.2 shop with PrettyBlocks and productcomments), plus 4 compact mode tools and 7 prompts. 100 read, 123 write, 64 accept `dry_run`, 91 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
@@ -20,6 +20,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 - **Safe writes**: risky or bulk writes accept `dry_run` (on by default for most of them), and can be required to bring back the `confirmation_token` of their dry run; every write goes through PrestaShop's ObjectModels or core commands, so native validation and `actionObject*` hooks run as in the back office.
 - **Change history with undo**: `changes_list`, `change_revert` and `changes_revert_batch`, plus a **History** screen in the back office.
 - **Order documents in bulk**: `orders_export_documents` zips the PDF invoices, delivery slips and credit slips of up to 50 orders per call (a cursor walks hundreds), with the files other modules add (print files, labels), behind a download link valid one hour.
+- **Thank-you and goodwill e-mails**: `customer_message_send` e-mails up to 20 customers from the shop's own mailbox, with the shop's e-mail theme and the cart rule created for each one. The assistant gives data (title, short message, a button to a shop page), never HTML or links; unsubscribe link, daily cap and delay per customer set in Settings, test to your own address before the real sending. Closed by default (`customer_messages.send`).
 - **Audit log** of every call, with per-token rate limiting.
 - **Compact mode** for clients that struggle with long tool lists.
 - **Extensible**: other modules register tools, prompts and rights of their own.

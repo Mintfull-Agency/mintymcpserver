@@ -101,6 +101,8 @@ enum Capability: string implements RightInterface
     // ---- Product reviews (productcomments module) ----
     case PRODUCT_COMMENTS_READ = 'product_comments.read';
     case PRODUCT_COMMENTS_MODERATE = 'product_comments.moderate';
+    // ---- Messages to customers ----
+    case CUSTOMER_MESSAGES_SEND = 'customer_messages.send';
 
     public function id(): string
     {
@@ -159,6 +161,8 @@ enum Capability: string implements RightInterface
             // productcomments has no tab: its reviews are moderated on its configuration page (Modules >
             // Module Manager > Configure), guarded by the module permissions of the profile (psRole()).
             self::PRODUCT_COMMENTS_READ, self::PRODUCT_COMMENTS_MODERATE => 'AdminModules',
+            // Writing to a customer is what Customers > Customer Service does.
+            self::CUSTOMER_MESSAGES_SEND => 'AdminCustomerThreads',
         };
     }
 
@@ -172,7 +176,7 @@ enum Capability: string implements RightInterface
         return match ($this) {
             self::PRODUCTS_CREATE, self::CATEGORIES_CREATE, self::CUSTOMERS_CREATE, self::ADDRESSES_CREATE,
             self::CART_RULES_CREATE, self::ORDERS_CREATE, self::CMS_CREATE, self::FEATURES_CREATE,
-            self::ATTRIBUTES_CREATE, self::BRANDS_CREATE, self::SUPPLIERS_CREATE, self::TAX_RULES_CREATE, self::PRICE_RULES_CREATE, self::ORDER_STATUSES_CREATE, self::CUSTOMER_SERVICE_REPLY => 'create',
+            self::ATTRIBUTES_CREATE, self::BRANDS_CREATE, self::SUPPLIERS_CREATE, self::TAX_RULES_CREATE, self::PRICE_RULES_CREATE, self::ORDER_STATUSES_CREATE, self::CUSTOMER_SERVICE_REPLY, self::CUSTOMER_MESSAGES_SEND => 'create',
             self::PRODUCTS_UPDATE, self::CATEGORIES_UPDATE, self::CUSTOMERS_UPDATE, self::ADDRESSES_UPDATE,
             self::CART_RULES_UPDATE, self::ORDERS_UPDATE, self::CMS_UPDATE, self::CONTENT_UPDATE, self::TRANSLATIONS_UPDATE,
             self::FEATURES_UPDATE, self::ATTRIBUTES_UPDATE, self::BRANDS_UPDATE, self::SUPPLIERS_UPDATE, self::STOCK_UPDATE, self::PRICE_RULES_UPDATE, self::ORDERS_REFUND, self::ORDER_STATUSES_UPDATE, self::SEO_UPDATE, self::MODULES_UPDATE, self::MENU_UPDATE, self::THEME_UPDATE, self::CUSTOMER_SERVICE_UPDATE, self::MERCHANDISE_RETURNS_UPDATE,
@@ -247,7 +251,7 @@ enum Capability: string implements RightInterface
             self::MERCHANDISE_RETURNS_READ, self::MERCHANDISE_RETURNS_UPDATE, self::MERCHANDISE_RETURNS_DELETE => 'orders',
             self::SEO_READ, self::SEO_UPDATE => 'seo',
             self::MODULES_READ, self::MODULES_UPDATE, self::MENU_READ, self::MENU_UPDATE, self::THEME_READ, self::THEME_UPDATE, self::CACHE_READ, self::CACHE_CLEAR => 'shop',
-            self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY => 'customer_service',
+            self::CUSTOMER_SERVICE_READ, self::CUSTOMER_SERVICE_UPDATE, self::CUSTOMER_SERVICE_REPLY, self::CUSTOMER_MESSAGES_SEND => 'customer_service',
             self::CARRIERS_UPDATE, self::SHIPPING_UPDATE => 'orders',
             self::PRODUCT_COMMENTS_READ, self::PRODUCT_COMMENTS_MODERATE => 'products',
         };
@@ -343,6 +347,7 @@ enum Capability: string implements RightInterface
             self::SHIPPING_UPDATE => 'Update shipping preferences (free shipping, handling, default carrier)',
             self::PRODUCT_COMMENTS_READ => 'Read product reviews (reviewer names need personal data)',
             self::PRODUCT_COMMENTS_MODERATE => 'Moderate product reviews (approve, delete, clear reports; also needs Read installed modules)',
+            self::CUSTOMER_MESSAGES_SEND => 'Send thank-you and goodwill e-mails to customers, with their cart rule',
         };
     }
 

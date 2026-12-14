@@ -630,6 +630,10 @@
         <source>Date</source>
         <target state="final">Date</target>
       </trans-unit>
+      <trans-unit id="10dc245780b8b8991eeb6fa75e774cfc" approved="yes">
+        <source>Days before the same customer can get another one (0 = no delay)</source>
+        <target state="final">Jours avant qu'un même client puisse en recevoir un autre (0 = sans délai)</target>
+      </trans-unit>
       <trans-unit id="f2a6c498fb90ee345d997f888fce3b18" approved="yes">
         <source>Delete</source>
         <target state="final">Supprimer</target>
@@ -1522,6 +1526,10 @@
         <source>Send me a test code</source>
         <target state="final">M'envoyer un code de test</target>
       </trans-unit>
+      <trans-unit id="95fead10e6d4dac1216465818e16f24a" approved="yes">
+        <source>Send thank-you and goodwill e-mails to customers, with their cart rule</source>
+        <target state="final">Envoyer des e-mails de remerciement et de geste commercial aux clients, avec leur bon de réduction</target>
+      </trans-unit>
       <trans-unit id="4d01e82dfb57dcdc8e8c997db4a66219" approved="yes">
         <source>Sending…</source>
         <target state="final">Envoi…</target>
@@ -1641,6 +1649,14 @@
       <trans-unit id="9d770c909c2c69b09eae2372c4cf405d" approved="yes">
         <source>Testing...</source>
         <target state="final">Test en cours...</target>
+      </trans-unit>
+      <trans-unit id="17c6e50d6e497a0314bd12955d48aaca" approved="yes">
+        <source>Thank-you and goodwill e-mails go through the shop mail server, which is not made for bulk sending. Beyond a few dozen a day, use your e-mailing tool.</source>
+        <target state="final">Les e-mails de remerciement et de geste commercial partent par le serveur d'e-mail de la boutique, qui n'est pas fait pour l'envoi en masse. Au-delà de quelques dizaines par jour, utilisez votre outil d'e-mailing.</target>
+      </trans-unit>
+      <trans-unit id="cd61f09fb6a66ed040538f2205fb8f22" approved="yes">
+        <source>Thank-you e-mails to customers per 24 hours (0 = none)</source>
+        <target state="final">E-mails de remerciement aux clients par 24 heures (0 = aucun)</target>
       </trans-unit>
       <trans-unit id="0de13a832865291c6131c55265bdadd8" approved="yes">
         <source>The AI assistant can look at products, customers (without personal data), orders, vouchers, sales figures and the site content. It cannot change anything.</source>

@@ -34,6 +34,8 @@ class ModuleSettings
     public const KEY_MAX_DISCOUNT_PERCENT = 'MINTYMCPSERVER_MAX_DISCOUNT_PERCENT';
     public const KEY_MAX_PRICE_CHANGE_PERCENT = 'MINTYMCPSERVER_MAX_PRICE_CHANGE_PERCENT';
     public const KEY_WRITE_CONFIRMATION = 'MINTYMCPSERVER_WRITE_CONFIRMATION';
+    public const KEY_MESSAGES_DAILY_CAP = 'MINTYMCPSERVER_MESSAGES_DAILY_CAP';
+    public const KEY_MESSAGES_COOLDOWN_DAYS = 'MINTYMCPSERVER_MESSAGES_COOLDOWN_DAYS';
 
     public const DEFAULT_RATE_LIMIT = 60;
     public const DEFAULT_LOG_RETENTION_DAYS = 90;
@@ -43,6 +45,12 @@ class ModuleSettings
     /** A discount above 100 % means nothing; a price may be raised more than that. */
     public const MAX_DISCOUNT_PERCENT_BOUND = 100;
     public const MAX_PRICE_CHANGE_PERCENT_BOUND = 1000;
+    /** Thank-you and goodwill e-mails a shop may send to customers in 24 hours. */
+    public const DEFAULT_MESSAGES_DAILY_CAP = 50;
+    public const MESSAGES_DAILY_CAP_BOUND = 500;
+    /** Days before the same customer may get another thank-you or goodwill e-mail. */
+    public const DEFAULT_MESSAGES_COOLDOWN_DAYS = 7;
+    public const MESSAGES_COOLDOWN_DAYS_BOUND = 365;
 
     private const ALL_KEYS = [
         self::KEY_ENABLED,
@@ -337,6 +345,44 @@ class ModuleSettings
     }
 
     /**
+     * Thank-you and goodwill e-mails (customer_message_send) the shop may send in 24 hours, test
+     * e-mails excluded. 0 stops them. No stored value (installed or upgraded before the setting
+     * existed): the default. The shop mail server is not made for bulk sending: past this, it is a
+     * campaign for the shop's e-mailing tool.
+     */
+    public function messagesDailyCap(int $idShop): int
+    {
+        return self::boundedSetting(self::KEY_MESSAGES_DAILY_CAP, $idShop, self::DEFAULT_MESSAGES_DAILY_CAP, 0, self::MESSAGES_DAILY_CAP_BOUND);
+    }
+
+    /**
+     * Days before the same customer may get another thank-you or goodwill e-mail. 0: no delay.
+     */
+    public function messagesCooldownDays(int $idShop): int
+    {
+        return self::boundedSetting(self::KEY_MESSAGES_COOLDOWN_DAYS, $idShop, self::DEFAULT_MESSAGES_COOLDOWN_DAYS, 0, self::MESSAGES_COOLDOWN_DAYS_BOUND);
+    }
+
+    public function saveMessageLimits(int $dailyCap, int $cooldownDays, ?int $idShopGroup, ?int $idShop): bool
+    {
+        $result = \Configuration::updateValue(
+            self::KEY_MESSAGES_DAILY_CAP,
+            max(0, min(self::MESSAGES_DAILY_CAP_BOUND, $dailyCap)),
+            false,
+            $idShopGroup,
+            $idShop
+        );
+
+        return \Configuration::updateValue(
+            self::KEY_MESSAGES_COOLDOWN_DAYS,
+            max(0, min(self::MESSAGES_COOLDOWN_DAYS_BOUND, $cooldownDays)),
+            false,
+            $idShopGroup,
+            $idShop
+        ) && $result;
+    }
+
+    /**
      * A limit typed in the Settings form: a whole number from 0 to $bound, spaces around allowed.
      * null for anything else (empty, decimal, text, out of range): the form refuses it rather than
      * saving 0, which would switch the limit off.
@@ -428,6 +474,16 @@ class ModuleSettings
             && $this->saveOAuthEmailCode(true, null, null)
             && $this->savePriceLimits(self::DEFAULT_MAX_DISCOUNT_PERCENT, self::DEFAULT_MAX_PRICE_CHANGE_PERCENT, null, null)
             && $this->saveWriteConfirmation(true, null, null);
+    }
+
+    private static function boundedSetting(string $key, int $idShop, int $default, int $min, int $max): int
+    {
+        $value = \Configuration::get($key, null, null, $idShop);
+        if (false === $value || null === $value || '' === $value || !is_numeric($value)) {
+            return $default;
+        }
+
+        return max($min, min($max, (int) $value));
     }
 
     public function uninstall(): bool

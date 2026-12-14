@@ -2,6 +2,14 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file original="modules/mintymcpserver" source-language="en" target-language="fr" datatype="plaintext">
     <body>
+      <trans-unit id="1d9294c18397621f04681f266e769c96" approved="yes">
+        <source>%amount% off (tax excl.)</source>
+        <target state="final">%amount% HT de réduction</target>
+      </trans-unit>
+      <trans-unit id="5fc347d0541761e95a465403979b77b2" approved="yes">
+        <source>%amount% off (tax incl.)</source>
+        <target state="final">%amount% TTC de réduction</target>
+      </trans-unit>
       <trans-unit id="74a02dbf02c8844cf7cc3a1a61fef1b8" approved="yes">
         <source>%client% (%host%) asks to access your shop on your behalf.</source>
         <target state="final">%client% (%host%) demande à accéder à votre boutique en votre nom.</target>
@@ -10,9 +18,17 @@
         <source>%client% can never do more than your PrestaShop account allows.</source>
         <target state="final">%client% ne pourra jamais faire plus que ce que permet votre compte PrestaShop.</target>
       </trans-unit>
+      <trans-unit id="e2c80f30db6fbb047ea87be5c01e573e" approved="yes">
+        <source>%percent% off</source>
+        <target state="final">%percent% de réduction</target>
+      </trans-unit>
       <trans-unit id="331e29aae856843f3f3efc435ef14da5" approved="yes">
         <source>A 6-digit code has just been sent to %email%. It works for %minutes% minutes, once.</source>
         <target state="final">Nous venons d'envoyer un code à 6 chiffres à %email%. Il est valable %minutes% minutes, une seule fois.</target>
+      </trans-unit>
+      <trans-unit id="5d1eaf0436efd29b453576a7123d33ef" approved="yes">
+        <source>A gift: %product%</source>
+        <target state="final">Un cadeau : %product%</target>
       </trans-unit>
       <trans-unit id="67185b215fa126907fc20bf2301366ba" approved="yes">
         <source>A new code has been sent. The previous one no longer works.</source>
@@ -46,6 +62,10 @@
         <source>Choose precisely</source>
         <target state="final">Choisir précisément</target>
       </trans-unit>
+      <trans-unit id="fb0307c0792aec18fd5ba6b0c0fbc83e" approved="yes">
+        <source>Code: [1]{voucher_code}[/1]</source>
+        <target state="final">Code : [1]{voucher_code}[/1]</target>
+      </trans-unit>
       <trans-unit id="8932883943f1c13df6e7a75171a15206" approved="yes">
         <source>Connect %client% to %shop%</source>
         <target state="final">Connecter %client% à %shop%</target>
@@ -53,6 +73,10 @@
       <trans-unit id="abfb5ced20d8c560fa91ff4f44f62500" approved="yes">
         <source>Connecting an AI assistant is switched off on this shop. A super administrator can switch it on in Advanced Parameters &gt; MCP server &gt; Settings.</source>
         <target state="final">La connexion d'un assistant IA est désactivée sur cette boutique. Un super administrateur peut l'activer dans Paramètres avancés &gt; Serveur MCP &gt; Réglages.</target>
+      </trans-unit>
+      <trans-unit id="02d4482d332e1aef3437cd61c9bcc624" approved="yes">
+        <source>Contact us</source>
+        <target state="final">Nous contacter</target>
       </trans-unit>
       <trans-unit id="a0bfb8e59e6c13fc8d990781f77694fe" approved="yes">
         <source>Continue</source>
@@ -62,9 +86,25 @@
         <source>Did not try to connect an application? Someone knows your password: change it now in the back office.</source>
         <target state="final">Vous n'avez pas demandé à connecter une application ? Quelqu'un connaît votre mot de passe : changez-le dès maintenant dans le back-office.</target>
       </trans-unit>
+      <trans-unit id="0beb41132ac52ed4d3eaac0229d2c4f9" approved="yes">
+        <source>Done: you will no longer get these e-mails. E-mails about your orders and your account still reach you.</source>
+        <target state="final">C'est fait : vous ne recevrez plus ces e-mails. Les e-mails concernant vos commandes et votre compte vous parviennent toujours.</target>
+      </trans-unit>
       <trans-unit id="8629eb326680d2181d89fb921554d70b" approved="yes">
         <source>Everything I am allowed to do</source>
         <target state="final">Tout ce que mon compte permet</target>
+      </trans-unit>
+      <trans-unit id="29aa46cc3d2677c7e0f216910df600ff" approved="yes">
+        <source>Free shipping</source>
+        <target state="final">Livraison offerte</target>
+      </trans-unit>
+      <trans-unit id="54aed7fbf9bf41410155ad9c64512452" approved="yes">
+        <source>From %amount% of purchases</source>
+        <target state="final">Dès %amount% d'achat</target>
+      </trans-unit>
+      <trans-unit id="af4a9762622ee0bbcb91c3d98a0ecf29" approved="yes">
+        <source>Hello {firstname},</source>
+        <target state="final">Bonjour {firstname},</target>
       </trans-unit>
       <trans-unit id="bffe9a3c9a7e00ba00a11749e022d911" approved="yes">
         <source>Log in</source>
@@ -86,6 +126,10 @@
         <source>Manage the catalog, content and promotions</source>
         <target state="final">Gérer le catalogue, le contenu et les promotions</target>
       </trans-unit>
+      <trans-unit id="dabc92cfaa5af7785ad004756aee97cb" approved="yes">
+        <source>No code needed: it applies by itself in your cart</source>
+        <target state="final">Aucun code à saisir : la réduction s'applique toute seule dans votre panier</target>
+      </trans-unit>
       <trans-unit id="d8ca3cfd29e48ddb9924a8e367052b2c" approved="yes">
         <source>No more codes can be sent for this login. Log in again to receive a new one.</source>
         <target state="final">Plus aucun code ne peut être envoyé pour cette connexion. Reconnectez-vous pour en recevoir un nouveau.</target>
@@ -93,6 +137,10 @@
       <trans-unit id="e44d34afa2de844e6e565bfe2afd334a" approved="yes">
         <source>Not you?</source>
         <target state="final">Ce n'est pas vous ?</target>
+      </trans-unit>
+      <trans-unit id="c30215a601db3d438f4408cff2ed1508" approved="yes">
+        <source>On some products only</source>
+        <target state="final">Sur certains produits seulement</target>
       </trans-unit>
       <trans-unit id="d7ec5076c92dc512c40c68c9c9992ee0" approved="yes">
         <source>Only continue if you have just started this connection yourself.</source>
@@ -110,6 +158,14 @@
         <source>Refuse</source>
         <target state="final">Refuser</target>
       </trans-unit>
+      <trans-unit id="4364aeb52845e2f901c1bdd4410e71c5" approved="yes">
+        <source>See my vouchers</source>
+        <target state="final">Voir mes bons de réduction</target>
+      </trans-unit>
+      <trans-unit id="014e524379f443a49fc597ed39998882" approved="yes">
+        <source>See the product</source>
+        <target state="final">Voir le produit</target>
+      </trans-unit>
       <trans-unit id="af0f9d1d9dc31145d44cf18a811fac91" approved="yes">
         <source>Send a new code</source>
         <target state="final">Recevoir un nouveau code</target>
@@ -117,6 +173,10 @@
       <trans-unit id="d6ac5a678a491da36b77d4b246865e33" approved="yes">
         <source>Start again</source>
         <target state="final">Recommencer</target>
+      </trans-unit>
+      <trans-unit id="dbb78564e3f93397c71ae3f6c606a7c4" approved="yes">
+        <source>Stop these e-mails</source>
+        <target state="final">Ne plus recevoir ces e-mails</target>
       </trans-unit>
       <trans-unit id="5eac2b5e5a2a5074dfac1b07afe3cc9a" approved="yes">
         <source>The connection lasts %days% days at most. You can cut it at any time in Advanced Parameters &gt; MCP server.</source>
@@ -146,6 +206,10 @@
         <source>This connection cannot continue</source>
         <target state="final">Cette connexion ne peut pas aboutir</target>
       </trans-unit>
+      <trans-unit id="963c561ede05bda375b6d8c4c41bfd53" approved="yes">
+        <source>This link is not valid. Copy the whole link from the e-mail, or contact us.</source>
+        <target state="final">Ce lien n'est pas valide. Copiez le lien complet depuis l'e-mail, ou contactez-nous.</target>
+      </trans-unit>
       <trans-unit id="0dde8b19260f2fb05670a582d04de68a" approved="yes">
         <source>Too many codes were sent to your e-mail. Wait %minutes% minutes, then try again.</source>
         <target state="final">Trop de codes ont été envoyés à votre adresse. Attendez %minutes% minutes, puis réessayez.</target>
@@ -158,9 +222,21 @@
         <source>Too many wrong codes. Ask for a new one.</source>
         <target state="final">Trop de codes incorrects. Demandez-en un nouveau.</target>
       </trans-unit>
+      <trans-unit id="67fc0022672189bf01139a7a2266a0d8" approved="yes">
+        <source>Usable %count% times</source>
+        <target state="final">Utilisable %count% fois</target>
+      </trans-unit>
+      <trans-unit id="58b79aec0999fff4de91c5d5b007e168" approved="yes">
+        <source>Valid until {voucher_valid_until}</source>
+        <target state="final">Valable jusqu'au {voucher_valid_until}</target>
+      </trans-unit>
       <trans-unit id="943769b205da24c9b0fe9808370b97b1" approved="yes">
         <source>Verification code</source>
         <target state="final">Code de vérification</target>
+      </trans-unit>
+      <trans-unit id="f0929274fba226675cbe8ccc8277ea3e" approved="yes">
+        <source>Visit the shop</source>
+        <target state="final">Découvrir la boutique</target>
       </trans-unit>
       <trans-unit id="d0e240e1bc5a5e7c5f03aabfa6c64260" approved="yes">
         <source>Wait %seconds% seconds before asking for a new code.</source>
@@ -186,9 +262,21 @@
         <source>You can cut the connection at any time in Advanced Parameters &gt; MCP server.</source>
         <target state="final">Vous pouvez couper la connexion à tout moment dans Paramètres avancés &gt; Serveur MCP.</target>
       </trans-unit>
+      <trans-unit id="225dac5de24a90b98264cbfe4fb4af3f" approved="yes">
+        <source>You get this e-mail as a customer of {shop_name}. [1]Stop these e-mails[/1]</source>
+        <target state="final">Vous recevez cet e-mail en tant que client de {shop_name}. [1]Ne plus recevoir ces e-mails[/1]</target>
+      </trans-unit>
+      <trans-unit id="551efe7a3c758b46083e8bebf325b9d7" approved="yes">
+        <source>You will no longer get thank-you and goodwill e-mails from %shop%. E-mails about your orders and your account still reach you.</source>
+        <target state="final">Vous ne recevrez plus les e-mails de remerciement et de geste commercial de %shop%. Les e-mails concernant vos commandes et votre compte vous parviendront toujours.</target>
+      </trans-unit>
       <trans-unit id="6efe44535c5d93323fd570aa1135f5da" approved="yes">
         <source>Your account has no access to this shop.</source>
         <target state="final">Votre compte n'a pas accès à cette boutique.</target>
+      </trans-unit>
+      <trans-unit id="f3aefe539f03e8fbf04b22c8c42c97da" approved="yes">
+        <source>Your choice could not be saved. Please try again in a moment, or contact us.</source>
+        <target state="final">Votre choix n'a pas pu être enregistré. Réessayez dans un instant, ou contactez-nous.</target>
       </trans-unit>
       <trans-unit id="da52bedae09a8ffeb80dea5773a536e0" approved="yes">
         <source>Your code to connect an application to the shop</source>
