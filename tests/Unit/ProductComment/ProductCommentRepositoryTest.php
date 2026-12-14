@@ -105,10 +105,33 @@ final class ProductCommentRepositoryTest extends TestCase
 
         foreach ($this->db->queries as $where) {
             self::assertStringContainsString(' AND pc.`id_product` = 12', $where);
-            self::assertStringContainsString(' AND pc.`grade` >= 1.50', $where);
-            self::assertStringContainsString(' AND pc.`grade` <= 4.00', $where);
+            self::assertStringContainsString(' AND pc.`grade` >= 1.5', $where);
+            self::assertMatchesRegularExpression('/ AND pc\.`grade` <= 4(?: |$)/', $where);
             self::assertStringContainsString(" AND pc.`date_add` >= '2026-11-01 00:00:00'", $where);
             self::assertStringContainsString(" AND pc.`date_add` <= '2026-11-30 23:59:59'", $where);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{float, string}>
+     */
+    public static function grades(): iterable
+    {
+        yield 'more precise than the shown grade' => [4.334, '4.334'];
+        yield 'six decimals' => [4.3333333, '4.333333'];
+        yield 'whole number' => [3.0, '3'];
+        yield 'zero' => [0.0, '0'];
+    }
+
+    #[DataProvider('grades')]
+    public function testSearch_GradeMin_KeepsItsPrecision(float $grade, string $literal): void
+    {
+        $this->db->row = ['pending' => '1', 'validated' => '0', 'reported' => '0'];
+
+        (new ProductCommentRepository($this->db))->search(new ReviewFilter(null, null, $grade), 1, 1, 20, 0);
+
+        foreach ($this->db->queries as $sql) {
+            self::assertMatchesRegularExpression('/ AND pc\.`grade` >= ' . preg_quote($literal, '/') . '(?: |$)/', $sql);
         }
     }
 

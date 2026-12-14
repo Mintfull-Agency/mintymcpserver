@@ -247,10 +247,11 @@ class ProductCommentRepository
     }
 
     /**
-     * A float as SQL, whatever the locale.
+     * A float as SQL, whatever the locale, without rounding it to the grade shown: pc.grade keeps the
+     * unrounded average (4.3333...), so grade_min 4.334 must leave that review out.
      */
     private static function number(float $value): string
     {
-        return number_format($value, 2, '.', '');
+        return rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
     }
 }
