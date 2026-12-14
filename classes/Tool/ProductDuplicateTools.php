@@ -48,10 +48,10 @@ final class ProductDuplicateTools implements ToolProviderInterface
                 'product_duplicate',
                 'Duplicate a product',
                 'Copies a product as the "Duplicate" action of the back office does: texts, prices, categories, combinations (always copied, '
-                . 'the core has no option to leave them out), images, specific prices, features, attachments, related products, tags, '
+                . 'the core has no option to leave them out), the images this shop shows, specific prices, features, attachments, related products, tags, '
                 . 'customization fields, carriers, suppliers, pack items and the file of a virtual product. The copy is always created DISABLED, '
                 . 'on this shop only, named "copy of <name>" in each language unless name is given, and without stock. '
-                . 'The reference, EAN-13, UPC and MPN of the product and its combinations are kept: warnings lists those that will exist twice. '
+                . 'The reference, EAN-13, UPC, ISBN and MPN of the product and its combinations are kept: warnings lists those that will exist twice. '
                 . 'Runs as a dry run by default: show the user what will be copied and the warnings, then call again with dry_run=false once they confirm. '
                 . 'change_revert deletes the copy.',
                 [

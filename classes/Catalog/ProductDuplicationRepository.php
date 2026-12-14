@@ -21,17 +21,17 @@ class ProductDuplicationRepository extends SqlReader
     ];
 
     /** Identifiers that are not unique in PrestaShop: a copy keeps them, so they exist twice. */
-    public const IDENTIFIERS = ['reference', 'ean13', 'upc', 'mpn'];
+    public const IDENTIFIERS = ['reference', 'ean13', 'upc', 'isbn', 'mpn'];
 
     /**
      * The product on this shop, or null when it is not on it.
      *
-     * @return array{id_product: int, reference: string, ean13: string, upc: string, mpn: string, product_type: string, active: bool, visibility: string}|null
+     * @return array{id_product: int, reference: string, ean13: string, upc: string, isbn: string, mpn: string, product_type: string, active: bool, visibility: string}|null
      */
     public function source(int $idProduct, int $idShop): ?array
     {
         $row = $this->row(
-            'SELECT p.`id_product`, p.`reference`, p.`ean13`, p.`upc`, p.`mpn`, p.`product_type`, ps.`active`, ps.`visibility`'
+            'SELECT p.`id_product`, p.`reference`, p.`ean13`, p.`upc`, p.`isbn`, p.`mpn`, p.`product_type`, ps.`active`, ps.`visibility`'
             . ' FROM ' . self::table('product') . ' p'
             . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
             . ' WHERE p.`id_product` = ' . $idProduct
@@ -45,6 +45,7 @@ class ProductDuplicationRepository extends SqlReader
             'reference' => (string) $row['reference'],
             'ean13' => (string) $row['ean13'],
             'upc' => (string) $row['upc'],
+            'isbn' => (string) $row['isbn'],
             'mpn' => (string) $row['mpn'],
             'product_type' => (string) $row['product_type'],
             'active' => (bool) $row['active'],
@@ -72,8 +73,9 @@ class ProductDuplicationRepository extends SqlReader
 
     /**
      * What the core duplication copies from the product, counted as its helpers read it: the
-     * combinations of this shop (Product::duplicateAttributes() reads them in the shop context),
-     * every image, specific price, feature, attachment... of the product.
+     * combinations and images of this shop (the copy only gets those: ProductDuplicationGateway
+     * drops the clones of images other shops show), the specific prices of this shop or of every
+     * shop, every feature, attachment... of the product.
      *
      * @return array<string, int> keyed as self::CONTENTS
      */
@@ -84,8 +86,8 @@ class ProductDuplicationRepository extends SqlReader
             'SELECT'
             . ' (SELECT COUNT(*) FROM ' . self::table('product_attribute') . ' pa INNER JOIN ' . self::table('product_attribute_shop') . ' pas'
             . ' ON pas.`id_product_attribute` = pa.`id_product_attribute` AND pas.`id_shop` = ' . $idShop . ' WHERE pa.`id_product` = ' . $id . ') AS combinations,'
-            . ' (SELECT COUNT(*) FROM ' . self::table('image') . ' WHERE `id_product` = ' . $id . ') AS images,'
-            . ' (SELECT COUNT(*) FROM ' . self::table('specific_price') . ' WHERE `id_product` = ' . $id . ' AND `id_cart` = 0) AS specific_prices,'
+            . ' (SELECT COUNT(*) FROM ' . self::table('image_shop') . ' WHERE `id_product` = ' . $id . ' AND `id_shop` = ' . $idShop . ') AS images,'
+            . ' (SELECT COUNT(*) FROM ' . self::table('specific_price') . ' WHERE `id_product` = ' . $id . ' AND `id_cart` = 0 AND `id_shop` IN (0, ' . $idShop . ')) AS specific_prices,'
             . ' (SELECT COUNT(*) FROM ' . self::table('feature_product') . ' WHERE `id_product` = ' . $id . ') AS features,'
             . ' (SELECT COUNT(*) FROM ' . self::table('product_attachment') . ' WHERE `id_product` = ' . $id . ') AS attachments,'
             . ' (SELECT COUNT(*) FROM ' . self::table('category_product') . ' WHERE `id_product` = ' . $id . ') AS categories,'
@@ -107,6 +109,15 @@ class ProductDuplicationRepository extends SqlReader
     }
 
     /**
+     * Every image of the product, whatever its shops: Image::duplicateProductImages() copies them all before
+     * the clones of images other shops show are deleted, so the time and the history of the call count them all.
+     */
+    public function allImageCount(int $idProduct): int
+    {
+        return $this->count('SELECT COUNT(*) FROM ' . self::table('image') . ' WHERE `id_product` = ' . $idProduct);
+    }
+
+    /**
      * Identifiers the combinations of this shop hold, all of them (combinationIdentifiers() is a sample).
      */
     public function combinationIdentifierCount(int $idProduct, int $idShop): int
@@ -123,7 +134,7 @@ class ProductDuplicationRepository extends SqlReader
     /**
      * Combinations of this shop that hold an identifier, the ones the copy gets too.
      *
-     * @return list<array{id_product_attribute: int, reference: string, ean13: string, upc: string, mpn: string}>
+     * @return list<array{id_product_attribute: int, reference: string, ean13: string, upc: string, isbn: string, mpn: string}>
      */
     public function combinationIdentifiers(int $idProduct, int $idShop, int $limit): array
     {
@@ -134,9 +145,10 @@ class ProductDuplicationRepository extends SqlReader
             'reference' => (string) $row['reference'],
             'ean13' => (string) $row['ean13'],
             'upc' => (string) $row['upc'],
+            'isbn' => (string) $row['isbn'],
             'mpn' => (string) $row['mpn'],
         ], $this->rows(
-            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pa.`upc`, pa.`mpn`'
+            'SELECT pa.`id_product_attribute`, pa.`reference`, pa.`ean13`, pa.`upc`, pa.`isbn`, pa.`mpn`'
             . ' FROM ' . self::table('product_attribute') . ' pa'
             . ' INNER JOIN ' . self::table('product_attribute_shop') . ' pas ON pas.`id_product_attribute` = pa.`id_product_attribute` AND pas.`id_shop` = ' . $idShop
             . ' WHERE pa.`id_product` = ' . $idProduct . ' AND (' . $filled . ')'

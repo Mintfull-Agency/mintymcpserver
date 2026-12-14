@@ -39,6 +39,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         'reference' => 'PULL-1',
         'ean13' => '3700000000017',
         'upc' => '',
+        'isbn' => '',
         'mpn' => '',
         'product_type' => 'combinations',
         'active' => true,
@@ -53,6 +54,10 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
 
     private int $combinationIdentifierCount = 1;
     private int $imageFormats = 8;
+    private ?int $allImages = null;
+
+    /** @var list<string> */
+    private array $extraFormats = [];
 
     /** @var list<array<string, mixed>> calls of the gateway duplicate() */
     private array $duplicated = [];
@@ -72,9 +77,11 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         ]);
         $this->repository->method('contents')->willReturnCallback(fn (int $id): array => $this->contents);
         $this->repository->method('combinationIdentifiers')->willReturn([
-            ['id_product_attribute' => 21, 'reference' => 'PULL-1-S', 'ean13' => '', 'upc' => '', 'mpn' => ''],
+            ['id_product_attribute' => 21, 'reference' => 'PULL-1-S', 'ean13' => '', 'upc' => '', 'isbn' => '', 'mpn' => ''],
         ]);
         $this->repository->method('combinationIdentifierCount')->willReturnCallback(fn (): int => $this->combinationIdentifierCount);
+        $this->repository->method('allImageCount')->willReturnCallback(fn (): int => $this->allImages ?? $this->contents['images']);
+        $this->gateway->method('extraImageFormats')->willReturnCallback(fn (): array => $this->extraFormats);
         $this->gateway->method('productImageFormats')->willReturnCallback(fn (): int => $this->imageFormats);
         $this->gateway->method('copyNamePattern')->willReturnCallback(static fn (int $idLang): string => 1 === $idLang ? 'copie de %s' : 'copy of %s');
         $this->gateway->method('linkRewrite')->willReturnCallback(static fn (string $text): string => strtolower(str_replace(' ', '-', $text)));
@@ -278,7 +285,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         $db->value = '57';
 
         self::assertSame(57, (new ProductDuplicationRepository($db))->combinationIdentifierCount(7, 1));
-        self::assertStringContainsString('SUM((pa.`reference` <> \'\') + (pa.`ean13` <> \'\') + (pa.`upc` <> \'\') + (pa.`mpn` <> \'\'))', $db->queries[0]);
+        self::assertStringContainsString('SUM((pa.`reference` <> \'\') + (pa.`ean13` <> \'\') + (pa.`upc` <> \'\') + (pa.`isbn` <> \'\') + (pa.`mpn` <> \'\'))', $db->queries[0]);
         self::assertStringContainsString('pas.`id_shop` = 1 WHERE pa.`id_product` = 7', $db->queries[0]);
         self::assertStringNotContainsString('LIMIT', $db->queries[0]);
     }
@@ -293,6 +300,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         self::assertSame([
             'DELETE product_carrier WHERE `id_product` = 42 AND `id_shop` <> 1',
             'DELETE image_shop WHERE `id_product` = 42 AND `id_shop` <> 1',
+            'DELETE specific_price WHERE `id_product` = 42 AND `id_shop` NOT IN (0, 1)',
         ], $db->queries);
     }
 
@@ -337,5 +345,119 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         self::assertTrue($response['result']['isError']);
         self::assertSame('permission_denied', $response['result']['structuredContent']['error']['code']);
         self::assertStringContainsString('products.create', $response['result']['content'][0]['text']);
+    }
+
+    public function testImagesOfOtherShops_CountTowardsTheGuardAsTheCoreClonesThem(): void
+    {
+        $this->contents['images'] = 10;
+        $this->allImages = 120;
+        $this->imageFormats = 12;
+
+        $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
+
+        self::assertSame(10, $result['will_copy']['images']);
+        self::assertTrue($result['too_large']);
+        self::assertStringContainsString('1560 image files', (string) $result['too_large_reason']);
+
+        // Without images nothing is cloned.
+        self::assertFalse($this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'with_images' => false])['too_large']);
+    }
+
+    public function testImagePlan_DropsTheClonesOfImagesNotOnTheShopAndKeepsItsCover(): void
+    {
+        $plan = ProductDuplicationGateway::imagePlan(
+            [
+                ['id_image' => 3, 'position' => 2, 'on_shop' => 1, 'cover' => 1],
+                ['id_image' => 1, 'position' => 1, 'on_shop' => 0, 'cover' => 0],
+                ['id_image' => 5, 'position' => 3, 'on_shop' => 0, 'cover' => 0],
+            ],
+            [['id_image' => 12, 'position' => 2], ['id_image' => 13, 'position' => 3], ['id_image' => 11, 'position' => 1]]
+        );
+
+        self::assertSame(['drop' => [11, 13], 'cover' => 12], $plan);
+    }
+
+    public function testImagePlan_ClonesMissing_Fails(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        ProductDuplicationGateway::imagePlan([['id_image' => 1, 'position' => 1, 'on_shop' => 1, 'cover' => 1]], []);
+    }
+
+    public function testGateway_SingleShop_KeepsEveryImage(): void
+    {
+        $db = new \Db();
+
+        (new ProductDuplicationGateway($this->createStub(ModuleLogger::class), $db))->dropImagesNotOnShop(7, 42, 1);
+
+        self::assertSame([], $db->queries);
+    }
+
+    public function testCutSlug_LongSlug_IsCutAtTheLastHyphen(): void
+    {
+        $slug = str_repeat('abcd-', 30);
+
+        $cut = ProductDuplicator::cutSlug($slug);
+
+        self::assertLessThanOrEqual(ProductDuplicator::NAME_MAX_LENGTH, strlen($cut));
+        self::assertSame(str_repeat('abcd-', 24) . 'abcd', $cut);
+        self::assertSame(str_repeat('x', 128), ProductDuplicator::cutSlug(str_repeat('x', 200)));
+        self::assertSame('short-slug', ProductDuplicator::cutSlug('short-slug'));
+    }
+
+    public function testTransliteratedName_LongerSlugIsCutAndTheNameAccepted(): void
+    {
+        $gateway = $this->createMock(ProductDuplicationGateway::class);
+        // A transliteration that doubles each character (ß => ss, æ => ae...).
+        $gateway->method('linkRewrite')->willReturnCallback(static fn (string $text): string => str_repeat('s', 2 * mb_strlen($text)));
+        $gateway->method('isValidName')->willReturn(true);
+        $gateway->method('copyNamePattern')->willReturn('copy of %s');
+        $gateway->method('extraImageFormats')->willReturn([]);
+        $gateway->method('productImageFormats')->willReturn(8);
+        $links = [];
+        $gateway->method('duplicate')->willReturnCallback(static function (int $idSource, int $idShop, array $names, array $linkRewrites) use (&$links): int {
+            $links = $linkRewrites;
+
+            return 42;
+        });
+        $tools = new ProductDuplicateTools(new ProductDuplicator($this->repository, $gateway, $this->scope(), $this->languages()), $this->languages());
+
+        $this->call($tools, 'product_duplicate', ['id_product' => 7, 'dry_run' => false, 'name' => str_repeat('ß', 100)]);
+
+        self::assertSame(128, strlen($links[1]));
+        self::assertSame(128, strlen($links[2]));
+    }
+
+    public function testNameForALanguageWithoutText_IsReportedInTheNotes(): void
+    {
+        $this->repository = $this->createMock(ProductDuplicationRepository::class);
+        $this->repository->method('source')->willReturn($this->source);
+        $this->repository->method('texts')->willReturn([1 => ['name' => 'Pull', 'link_rewrite' => 'pull']]);
+        $this->repository->method('contents')->willReturn($this->contents);
+        $tools = new ProductDuplicateTools(new ProductDuplicator($this->repository, $this->gateway, $this->scope(), $this->languages()), $this->languages());
+
+        $result = $this->call($tools, 'product_duplicate', ['id_product' => 7, 'name' => ['fr' => 'Pull bleu', 'en' => 'Blue sweater']]);
+
+        self::assertSame(['fr' => 'Pull bleu'], $result['name']);
+        self::assertStringContainsString('The name given for en was not used', implode(' ', $result['notes']));
+    }
+
+    public function testOtherImageFormats_AreToBeRegenerated(): void
+    {
+        $this->extraFormats = ['webp', 'avif'];
+
+        $notes = implode(' ', $this->call($this->tools, 'product_duplicate', ['id_product' => 7])['notes']);
+        self::assertStringContainsString('regenerate the WEBP and AVIF thumbnails', $notes);
+
+        $notes = implode(' ', $this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'with_images' => false])['notes']);
+        self::assertStringNotContainsString('thumbnails', $notes);
+    }
+
+    public function testIsbn_IsWarnedToo(): void
+    {
+        $this->source['isbn'] = '978-2-07-036822-8';
+
+        $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
+
+        self::assertContains('isbn', array_column($result['warnings'], 'field'));
     }
 }

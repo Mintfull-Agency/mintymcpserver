@@ -54,16 +54,32 @@ class ProductDuplicator
             throw new NotFoundException(sprintf('Product #%d does not exist in this shop.', $idSource), 'Find the product with products_search. Nothing was created.');
         }
         $texts = $this->repository->texts($idSource, $idShop);
-        [$copyNames, $linkRewrites] = $this->copyTexts($texts, $names ?? []);
+        $given = $names ?? [];
+        [$copyNames, $linkRewrites] = $this->copyTexts($texts, $given);
 
         $contents = $this->repository->contents($idSource, $idShop);
         if (!$withImages) {
             $contents['images'] = 0;
         }
         $warnings = $this->identifierWarnings($source, $idSource, $idShop);
-        $notes = $this->notes($idSource, $idShop);
-        $tooLarge = $this->tooLarge($contents);
         $isoCodes = $this->isoCodes($idShop);
+        $notes = $this->notes($idSource, $idShop);
+        $ignored = array_values(array_diff(array_keys($given), array_keys($texts)));
+        if ([] !== $ignored) {
+            $notes[] = sprintf(
+                'The name given for %s was not used: the product has no text in that language on this shop, so the copy has none either.',
+                implode(', ', array_map(static fn (int $id): string => $isoCodes[$id] ?? ('#' . $id), $ignored))
+            );
+        }
+        $extraFormats = $this->gateway->extraImageFormats();
+        if ($withImages && $contents['images'] > 0 && [] !== $extraFormats) {
+            $notes[] = sprintf(
+                'Only the JPEG files of the images are copied, as the back office does: regenerate the %s thumbnails of the copy '
+                . '(Design > Image settings > Regenerate thumbnails, products) for the shop to serve them.',
+                implode(' and ', array_map('strtoupper', $extraFormats))
+            );
+        }
+        $tooLarge = $this->tooLarge($contents, $withImages ? $this->repository->allImageCount($idSource) : 0);
         $sourceName = (string) ($texts[$idLang]['name'] ?? '');
 
         $answer = [
@@ -146,22 +162,37 @@ class ProductDuplicator
         foreach ($texts as $id => $text) {
             if (isset($given[$id])) {
                 $names[$id] = $given[$id];
-                $linkRewrites[$id] = $this->gateway->linkRewrite($given[$id]);
+                $linkRewrites[$id] = self::cutSlug($this->gateway->linkRewrite($given[$id]));
                 continue;
             }
             $pattern = $this->gateway->copyNamePattern($id);
             $names[$id] = mb_substr(sprintf($pattern, $text['name']), 0, self::NAME_MAX_LENGTH);
-            $linkRewrites[$id] = $this->gateway->linkRewrite(mb_substr(sprintf($pattern, $text['link_rewrite']), 0, self::NAME_MAX_LENGTH));
+            $linkRewrites[$id] = self::cutSlug($this->gateway->linkRewrite(sprintf($pattern, $text['link_rewrite'])));
         }
 
         return [$names, $linkRewrites];
     }
 
     /**
+     * A friendly URL within the length of the field, cut at the last hyphen when there is one: transliteration
+     * (PS_ALLOW_ACCENTED_CHARS_URL off) can make the slug of a valid name longer than the name.
+     */
+    public static function cutSlug(string $slug): string
+    {
+        if (mb_strlen($slug) <= self::NAME_MAX_LENGTH) {
+            return $slug;
+        }
+        $cut = mb_substr($slug, 0, self::NAME_MAX_LENGTH);
+        $hyphen = mb_strrpos($cut, '-');
+
+        return false !== $hyphen && $hyphen > 0 ? mb_substr($cut, 0, $hyphen) : $cut;
+    }
+
+    /**
      * The identifiers the copy keeps: PrestaShop does not require them to be unique, but feeds,
      * marketplaces and ERP links usually do.
      *
-     * @param array{reference: string, ean13: string, upc: string, mpn: string} $source
+     * @param array{reference: string, ean13: string, upc: string, isbn: string, mpn: string} $source
      *
      * @return array{list: list<array{field: string, value: string, combination_id: int|null, message: string}>, count: int}
      */
@@ -230,27 +261,28 @@ class ProductDuplicator
      * the copy is always recorded whole, so change_revert can delete it.
      *
      * @param array<string, int> $contents
+     * @param int $copiedImages images the core clones, those of other shops included (deleted again afterwards)
      */
-    private function tooLarge(array $contents): ?string
+    private function tooLarge(array $contents, int $copiedImages): ?string
     {
         // Each combination, image and specific price is an object of the history, and so is the stock line of each combination.
-        $objects = 1 + 2 * $contents['combinations'] + $contents['images'] + $contents['specific_prices'];
+        $objects = 1 + 2 * $contents['combinations'] + $copiedImages + $contents['specific_prices'];
         if ($objects >= ChangeRecording::MAX_OBJECTS) {
             return sprintf(
                 'Product too large to duplicate here: its %d combinations, %d images and %d specific prices make about %d objects, '
                 . 'more than one change of the history holds (%d), so the copy could not be undone.',
                 $contents['combinations'],
-                $contents['images'],
+                $copiedImages,
                 $contents['specific_prices'],
                 $objects,
                 ChangeRecording::MAX_OBJECTS
             );
         }
-        $files = $contents['images'] * ($this->gateway->productImageFormats() + 1);
+        $files = $copiedImages * ($this->gateway->productImageFormats() + 1);
         if ($files > self::MAX_IMAGE_FILES) {
             return sprintf(
                 'Product too large to duplicate here: its %d images make %d image files to copy (every product format), more than %d in one call.',
-                $contents['images'],
+                $copiedImages,
                 $files,
                 self::MAX_IMAGE_FILES
             );

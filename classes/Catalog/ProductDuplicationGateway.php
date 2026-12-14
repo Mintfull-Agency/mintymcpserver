@@ -8,6 +8,8 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Support\ObjectValidator;
+use PrestaShop\PrestaShop\Adapter\Configuration as ConfigurationAdapter;
+use PrestaShop\PrestaShop\Core\Image\ImageFormatConfiguration;
 
 /**
  * The core calls behind product_duplicate.
@@ -69,6 +71,27 @@ class ProductDuplicationGateway
 
         // Used with sprintf(): one %s and no other placeholder, or a broken translation would throw.
         return 1 === substr_count($pattern, '%s') && 1 === substr_count($pattern, '%') ? $pattern : self::COPY_PATTERN;
+    }
+
+    /**
+     * Image formats the shop generates besides JPEG (WebP, AVIF: Design > Image settings). Image::duplicateProductImages()
+     * copies the .jpg files only.
+     *
+     * @return list<string>
+     */
+    public function extraImageFormats(): array
+    {
+        try {
+            $formats = class_exists(ImageFormatConfiguration::class)
+                ? (new ImageFormatConfiguration(new ConfigurationAdapter()))->getGenerationFormats()
+                : [];
+        } catch (\Throwable $e) {
+            $this->logger->warning('product_duplicate: the image formats of the shop could not be read', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        return array_values(array_filter(array_map('strval', $formats), static fn (string $format): bool => 'jpg' !== $format));
     }
 
     public function linkRewrite(string $text): string
@@ -155,6 +178,10 @@ class ProductDuplicationGateway
             }
             $step = 'shop associations';
             $this->removeRowsOfOtherShops($idCopy, $idShop);
+            if ($withImages) {
+                $step = 'images of other shops';
+                $this->dropImagesNotOnShop($idSource, $idCopy, $idShop);
+            }
 
             $step = 'out-of-stock behaviour';
             \StockAvailable::setProductOutOfStock($idCopy, (int) \StockAvailable::outOfStock($idSource, $idShop), $idShop);
@@ -168,14 +195,14 @@ class ProductDuplicationGateway
                 'Nothing was created. The administrator will find the error in Advanced Parameters > Logs; duplicate it from the back office to see the reason.'
             );
         }
-
-        $this->hook('actionProductAdd', ['id_product_old' => $idSource, 'id_product' => $idCopy, 'product' => $copy]);
-        $this->hook('actionAdminDuplicateAfter', ['id_product' => $idSource, 'id_product_new' => $idCopy]);
-
-        if (in_array($visibility, ['both', 'search'], true) && \Configuration::get('PS_SEARCH_INDEXATION')) {
-            \Search::indexation(false, $idCopy);
-        }
+        // The copy is complete and the history records it: from here on, nothing may delete it.
         $progress['finished'] = true;
+
+        $this->afterCopy('actionProductAdd hook', $context, $idEmployee, fn () => $this->hook('actionProductAdd', ['id_product_old' => $idSource, 'id_product' => $idCopy, 'product' => $copy]));
+        $this->afterCopy('actionAdminDuplicateAfter hook', $context, $idEmployee, fn () => $this->hook('actionAdminDuplicateAfter', ['id_product' => $idSource, 'id_product_new' => $idCopy]));
+        if (in_array($visibility, ['both', 'search'], true) && \Configuration::get('PS_SEARCH_INDEXATION')) {
+            $this->afterCopy('search indexation', $context, $idEmployee, static fn () => \Search::indexation(false, $idCopy));
+        }
 
         return $idCopy;
     }
@@ -223,10 +250,11 @@ class ProductDuplicationGateway
     }
 
     /**
-     * The copy is on this shop only, but two core helpers write other shops too: duplicateCarriers()
-     * copies the carriers of every shop, and duplicateProductImages() calls duplicateShops() with the
-     * product id as an image id (core bug), which can put the images on other shops. Those rows would
-     * survive a rollback or change_revert (removed from this shop only): they are dropped here.
+     * The copy is on this shop only, but three core helpers write other shops too: duplicateCarriers()
+     * copies the carriers of every shop, duplicateSpecificPrices() the specific prices of every shop, and
+     * duplicateProductImages() calls duplicateShops() with the product id as an image id (core bug), which
+     * can put the images on other shops. Those rows would survive a rollback or change_revert (removed from
+     * this shop only): they are dropped here. Specific prices of every shop (id_shop 0) stay.
      */
     public function removeRowsOfOtherShops(int $idCopy, int $idShop): void
     {
@@ -237,6 +265,93 @@ class ProductDuplicationGateway
         $otherShop = ' AND `id_shop` <> ' . (int) $idShop;
         $this->assertDone($db->delete('product_carrier', '`id_product` = ' . (int) $idCopy . $otherShop), 'carriers of other shops');
         $this->assertDone($db->delete('image_shop', '`id_product` = ' . (int) $idCopy . $otherShop), 'images of other shops');
+        $this->assertDone(
+            $db->delete('specific_price', '`id_product` = ' . (int) $idCopy . ' AND `id_shop` NOT IN (0, ' . (int) $idShop . ')'),
+            'specific prices of other shops'
+        );
+    }
+
+    /**
+     * Image::duplicateProductImages() clones every image of the product and Image::add() puts each clone on
+     * this shop, even the images the source only shows on other shops: those clones are deleted again
+     * (Image::delete() removes their files and combination links too), and the cover of the source on
+     * this shop becomes the cover of the copy. Runs after removeRowsOfOtherShops(), so each clone is on
+     * this shop only and its delete is complete.
+     */
+    public function dropImagesNotOnShop(int $idSource, int $idCopy, int $idShop): void
+    {
+        if (!\Shop::isFeatureActive()) {
+            return;
+        }
+        $db = $this->db ?? \Db::getInstance();
+        $sourceImages = $db->executeS(
+            'SELECT i.`id_image`, i.`position`, IF(ish.`id_image` IS NULL, 0, 1) AS on_shop, COALESCE(ish.`cover`, 0) AS cover'
+            . ' FROM `' . _DB_PREFIX_ . 'image` i'
+            . ' LEFT JOIN `' . _DB_PREFIX_ . 'image_shop` ish ON ish.`id_image` = i.`id_image` AND ish.`id_shop` = ' . (int) $idShop
+            . ' WHERE i.`id_product` = ' . (int) $idSource
+        );
+        $copyImages = $db->executeS(
+            'SELECT `id_image`, `position` FROM `' . _DB_PREFIX_ . 'image` WHERE `id_product` = ' . (int) $idCopy
+        );
+        $plan = self::imagePlan(is_array($sourceImages) ? $sourceImages : [], is_array($copyImages) ? $copyImages : []);
+
+        foreach ($plan['drop'] as $idImage) {
+            $image = new \Image($idImage);
+            $this->assertDone(\Validate::isLoadedObject($image) && (bool) $image->delete(), 'images of other shops');
+        }
+        if (null !== $plan['cover']) {
+            \Image::deleteCover($idCopy);
+            $cover = new \Image($plan['cover']);
+            $cover->cover = true;
+            $this->assertDone(\Validate::isLoadedObject($cover) && (bool) $cover->update(), 'cover image');
+        }
+    }
+
+    /**
+     * Pairs each image of the source with its clone (the clone keeps the position of the original), then
+     * names the clones to delete (originals not on the shop) and the clone to make the cover (the cover of
+     * the source on the shop), null when the source has none there.
+     *
+     * @param list<array<string, mixed>> $sourceImages id_image, position, on_shop, cover
+     * @param list<array<string, mixed>> $copyImages id_image, position
+     *
+     * @return array{drop: list<int>, cover: int|null}
+     */
+    public static function imagePlan(array $sourceImages, array $copyImages): array
+    {
+        if (count($sourceImages) !== count($copyImages)) {
+            throw new \RuntimeException(sprintf('%d images were copied for %d images of the product', count($copyImages), count($sourceImages)));
+        }
+        $order = static fn (array $a, array $b): int => [(int) $a['position'], (int) $a['id_image']] <=> [(int) $b['position'], (int) $b['id_image']];
+        usort($sourceImages, $order);
+        usort($copyImages, $order);
+
+        $drop = [];
+        $cover = null;
+        foreach ($sourceImages as $index => $original) {
+            $clone = (int) $copyImages[$index]['id_image'];
+            if (!(bool) $original['on_shop']) {
+                $drop[] = $clone;
+            } elseif ((bool) $original['cover']) {
+                $cover = $clone;
+            }
+        }
+
+        return ['drop' => $drop, 'cover' => $cover];
+    }
+
+    /**
+     * A step run once the copy is complete: its failure is logged, the copy stays (the history records it).
+     *
+     * @param array<string, int> $context
+     */
+    private function afterCopy(string $step, array $context, int $idEmployee, \Closure $run): void
+    {
+        try {
+            $run();
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('product_duplicate: the %s failed after the copy was made, the copy is kept: %s', $step, $e->getMessage()), $context, $idEmployee);
+        }
     }
 
     private function assertDone(mixed $result, string $step): void
