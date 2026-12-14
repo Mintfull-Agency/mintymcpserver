@@ -70,6 +70,12 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     private bool $leavesShopsAlone = true;
     /** Supplier ids whose row the core refuses (ObjectModel validation). */
     private array $invalidSupplierRows = [];
+    /** The multistore feature is on. */
+    private bool $multistoreActive = true;
+    /** @var array<int, list<int>> attribute values missing from a shop, by shop */
+    private array $attributesOffShop = [];
+    /** A gateway delete fails with this message. */
+    private ?string $deleteFails = null;
 
     /** @var list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}> */
     private array $specificPrices = [];
@@ -92,6 +98,8 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $this->repository->method('specificPricesOf')->willReturnCallback(fn (int $idProduct, array $ids, int $limit = 100): array => array_slice($this->specificPrices, 0, $limit));
         $this->repository->method('countSpecificPricesOf')->willReturnCallback(fn (): int => count($this->specificPrices));
         $this->gateway->method('canLeaveSomeShops')->willReturnCallback(fn (): bool => $this->leavesShopsAlone);
+        $this->gateway->method('multistoreActive')->willReturnCallback(fn (): bool => $this->multistoreActive);
+        $this->repository->method('specificPriceShopsOf')->willReturnCallback(fn (): array => array_values(array_unique(array_column($this->specificPrices, 'id_shop'))));
         $this->repository->method('combinationShops')->willReturnCallback(fn (int $id): array => $this->shops['product_attribute:' . $id] ?? [1]);
         $this->repository->method('combinations')->willReturnCallback(
             fn (int $idProduct, int $idShop, int $idLang, int $limit, int $offset, ?array $only = null): array => null === $only ? $this->rows : $this->rowsOf($only)
@@ -110,13 +118,16 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             return $groups;
         });
         $this->repository->method('combinationIdsOnShop')->willReturnCallback(fn (): array => array_column($this->rows, 'id_product_attribute'));
-        $this->repository->method('attributeValues')->willReturnCallback(static fn (array $ids): array => array_intersect_key([
+        $this->repository->method('attributeValues')->willReturnCallback(fn (array $ids, int $idShop = 1): array => array_map(
+            fn (array $value): array => ['on_shop' => $value['on_shop'] && !in_array($value['id_attribute'], $this->attributesOffShop[$idShop] ?? [], true)] + $value,
+            array_intersect_key([
             1 => ['id_attribute' => 1, 'id_attribute_group' => 1, 'name' => 'S', 'group_name' => 'Size', 'group_position' => 0, 'position' => 0, 'on_shop' => true],
             2 => ['id_attribute' => 2, 'id_attribute_group' => 1, 'name' => 'M', 'group_name' => 'Size', 'group_position' => 0, 'position' => 1, 'on_shop' => true],
             8 => ['id_attribute' => 8, 'id_attribute_group' => 2, 'name' => 'Red', 'group_name' => 'Colour', 'group_position' => 1, 'position' => 0, 'on_shop' => true],
             11 => ['id_attribute' => 11, 'id_attribute_group' => 2, 'name' => 'Blue', 'group_name' => 'Colour', 'group_position' => 1, 'position' => 1, 'on_shop' => true],
             12 => ['id_attribute' => 12, 'id_attribute_group' => 2, 'name' => 'Green', 'group_name' => 'Colour', 'group_position' => 1, 'position' => 2, 'on_shop' => false],
-        ], array_flip($ids)));
+            ], array_flip($ids))
+        ));
 
         foreach (['setProductType', 'generate', 'setDefault', 'assertValid', 'update', 'setImages', 'delete', 'syncDefaultCache', 'copyToShop', 'setSupplier', 'assertSupplierValid'] as $method) {
             $this->gateway->method($method)->willReturnCallback(function (mixed ...$args) use ($method): mixed {
@@ -126,6 +137,9 @@ final class CombinationToolsTest extends CatalogStructureTestCase
                 }
                 if ('assertSupplierValid' === $method && in_array($args[2], $this->invalidSupplierRows, true)) {
                     throw new InvalidArgumentsException('Field "suppliers" is invalid.', 'Nothing was changed on this combination.');
+                }
+                if ('delete' === $method && null !== $this->deleteFails) {
+                    throw new ToolException($this->deleteFails);
                 }
                 if ('delete' === $method) {
                     // The combination goes from the shops given, and with it their default flag.
@@ -897,6 +911,82 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         $this->expectExceptionMessage(sprintf('at most %d are taken in one call', CombinationTools::MAX_BATCH));
 
         $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2]]);
+    }
+
+    public function testSetShops_SpecificPriceOfAShopNotManaged_IsForbiddenEvenInDryRun(): void
+    {
+        \Shop::$multistore = true;
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]]];
+        // The employee manages shop 1 only; Combination::delete() would also delete this price of shop 2.
+        $this->specificPrices = [['id_specific_price' => 5, 'id_product_attribute' => 40, 'id_shop' => 2, 'id_specific_price_rule' => 0]];
+
+        $this->expectException(ForbiddenException::class);
+
+        $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [1]]);
+    }
+
+    public function testSetShops_RemoveWithTheMultistoreFeatureOff_IsRefused(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 2]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 2]]];
+        $this->multistoreActive = false;
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('The multistore feature is off');
+
+        $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'remove_shop_ids' => [2]]);
+    }
+
+    public function testSetShops_AttributeValueNotOnTheShopAdded_IsRefused(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2];
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 11])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]], 41 => ['attribute_ids' => [2, 11], 'shops' => [1]]];
+        $this->attributesOffShop = [2 => [11]];
+
+        try {
+            $this->call($this->tools, 'combinations_set_shops', ['product_id' => 7, 'all' => true, 'add_shop_ids' => [2], 'dry_run' => false]);
+            self::fail('The addition should be refused.');
+        } catch (InvalidArgumentsException $e) {
+            self::assertStringContainsString('attribute value #11 (or its group) is not on shop #2', $e->getMessage());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    public function testSetShops_ErrorHalfWay_SaysWhatWasDoneAndLeavesTheShopsWithADefault(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2, 3];
+        $this->rows = [self::row(40, [1, 8]), self::row(41, [2, 8], ['shop_ids' => [1, 3]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1]], 41 => ['attribute_ids' => [2, 8], 'shops' => [1, 3]]];
+        $this->defaults = [1 => 40, 3 => 41];
+        $this->deleteFails = 'PrestaShop refused to delete combination #41.';
+
+        try {
+            $this->call($this->tools, 'combinations_set_shops', [
+                'product_id' => 7, 'all' => true, 'add_shop_ids' => [2], 'remove_shop_ids' => [3], 'dry_run' => false,
+            ]);
+            self::fail('The error should come back.');
+        } catch (ToolException $e) {
+            self::assertSame(
+                'PrestaShop refused to delete combination #41. Already done before it: combination #40 added to shop #2, combination #41 added to shop #2.',
+                $e->getMessage()
+            );
+        }
+        self::assertSame([
+            'copyToShop(7, 40, 1, 2)',
+            'copyToShop(7, 41, 1, 2)',
+            'delete(41, [3], [1,2,3], 1)',
+            // Shop 2 had no combination: it gets a default even though the call stopped.
+            'setDefault(7, 40, 2, 1)',
+            'syncDefaultCache(7, 1)',
+        ], $this->calls);
     }
 
     public function testSetShops_RemoveFromTheLastShopsOfTheProduct_TellsTheShopKeepsNoCombination(): void

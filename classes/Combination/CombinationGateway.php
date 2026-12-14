@@ -251,13 +251,16 @@ class CombinationGateway
         // NULL, not 0: product_attribute_shop has a unique key on (id_product, id_shop, default_on).
         $combination->default_on = null;
         // Two core facts this relies on (checked on 8.1 to 9.2):
-        // - default_on is a shop-only field ('shop' => true): it is not written to product_attribute;
-        // - ObjectModel::update() inserts the missing _shop row of a shop of id_shop_list, with every
-        //   shop value of the object (here those read from the source shop), not only the fields to update.
-        //   Before 8.1 (1.7.8 build) it does so in shop context only, not for a forced id_shop_list: it
-        //   works because McpServerFactory runs every call in the shop context of the token.
-        // id_product is a value of the main table that does not change, so its UPDATE is never empty.
-        $combination->setFieldsToUpdate(['id_product' => true, 'default_on' => true]);
+        // - ObjectModel::update() inserts the missing _shop row of a shop of id_shop_list with every
+        //   shop value of the object (here those read from the source shop, and default_on NULL, as
+        //   Combination::update() sets it), whatever the fields to update. Before 8.1 (1.7.8 build) it
+        //   does so in shop context only, not for a forced id_shop_list: it works because
+        //   McpServerFactory runs every call in the shop context of the token.
+        // - ObjectModel::getFields() also writes the shop fields to update to the main table ("for retro
+        //   compatibility"), and product_attribute has its own default_on: listing it here would clear
+        //   the default flag of the product there. Only id_product, which does not change, so the
+        //   UPDATE of the main table is never empty and changes nothing.
+        $combination->setFieldsToUpdate(['id_product' => true]);
         $combination->id_shop_list = [$toShop];
         if (!$combination->update(true)) {
             throw new ToolException(sprintf('PrestaShop could not add combination #%d to shop #%d (database error).', $idCombination, $toShop), 'Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
@@ -275,6 +278,16 @@ class CombinationGateway
     public function canLeaveSomeShops(): bool
     {
         return CoreFeatures::combinationLeavesShopsAlone();
+    }
+
+    /**
+     * Whether the multistore feature is on. Off, PrestaShop treats a combination as on no other shop
+     * (ObjectModel::hasMultishopEntries() answers false before counting its _shop rows): taking it out
+     * of one shop would delete it with its attributes, supplier references and pack lines.
+     */
+    public function multistoreActive(): bool
+    {
+        return (bool) \Shop::isFeatureActive();
     }
 
     /**

@@ -13,6 +13,7 @@ use Mintfull\MintyMcpServer\Combination\GenerationFailed;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
+use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
@@ -183,7 +184,7 @@ final class CombinationTools implements ToolProviderInterface
                 'combinations_bulk_update',
                 'Combinations: edit several',
                 'Set the same values on several combinations of a product on this shop: the combinations given, or those holding every attribute value '
-                . 'given (all "Red" combinations), or all of them. Same fields as combination_update except the reference, barcodes, default and images. '
+                . 'given (all "Red" combinations), or all of them. Same fields as combination_update except the reference, barcodes, default, images and supplier references. '
                 . sprintf('At most %d combinations per call. ', self::MAX_BATCH)
                 . 'Always run it first with dry_run true (the default), show the user the current and new values, and wait for their go. '
                 . 'change_revert puts the former values back.',
@@ -736,6 +737,12 @@ final class CombinationTools implements ToolProviderInterface
                 'Only add_shop_ids is offered here. To take a combination out of a shop, delete it with combinations_delete and generate it again where it belongs, or update PrestaShop. Nothing was changed.'
             );
         }
+        if ([] !== $remove && !$this->gateway->multistoreActive()) {
+            throw new ConflictException(
+                'The multistore feature is off: PrestaShop then treats a combination as on no other shop, and taking it out of one shop would delete it with its attributes, supplier references and pack lines.',
+                'Turn the multistore feature on first (Shop Parameters > General), or delete the combination with combinations_delete. Nothing was changed.'
+            );
+        }
         if (in_array($ctx->idShop, $add, true)) {
             throw new InvalidArgumentsException('add_shop_ids holds this shop: the combinations given are already on it.', 'Nothing was changed.');
         }
@@ -773,6 +780,14 @@ final class CombinationTools implements ToolProviderInterface
         }
         $changing = array_filter($plan, static fn (array $step): bool => [] !== $step['add'] || [] !== $step['remove']);
         $removedIds = array_keys(array_filter($changing, static fn (array $step): bool => [] !== $step['remove']));
+        $this->assertAttributesOnShops($rows, $changing, $idLang);
+        // Combination::delete() deletes the specific prices of every shop: the employee must manage those shops too.
+        $priceShops = [] === $removedIds ? [] : $this->combinations->specificPriceShopsOf($idProduct, $removedIds);
+        if (in_array(0, $priceShops, true)) {
+            $this->scope->creationShops($ctx, true, self::LABEL . ' (a specific price of every shop it has)');
+        } elseif ([] !== $priceShops) {
+            ShopAuthority::assertManagesAll($priceShops, $ctx->employee, self::LABEL . ' (its specific prices)');
+        }
 
         // Per shop: what is left there once the combinations go, to give it a default again.
         $existing = $this->combinations->existingCombinations($idProduct);
@@ -800,7 +815,9 @@ final class CombinationTools implements ToolProviderInterface
         $specificPrices = [] === $removedIds ? [] : $this->combinations->specificPricesOf($idProduct, $removedIds, self::SAMPLE_PRICES);
         $specificPriceCount = [] === $specificPrices ? 0 : $this->combinations->countSpecificPricesOf($idProduct, $removedIds);
         if ([] !== $specificPrices) {
-            $notes[] = 'PrestaShop deletes every specific price of a combination taken out of a shop, on every shop (as the back office): re-create the ones of the other shops after, with specific_price_create.';
+            $notes[] = 'PrestaShop deletes every specific price of a combination taken out of a shop, on every shop (as the back office): re-create the ones of '
+                . 'the other shops after, with specific_price_create, except those of a catalog price rule (id_specific_price_rule above 0), which the rule '
+                . 'writes again. Prices attached to a cart are kept.';
         }
 
         $report = [
@@ -834,39 +851,130 @@ final class CombinationTools implements ToolProviderInterface
         foreach (array_merge($add, $remove) as $idShop) {
             $defaultsBefore[$idShop] = $this->combinations->defaultCombination($idProduct, $idShop);
         }
-        foreach ($changing as $id => $step) {
-            foreach ($step['add'] as $idShop) {
-                $this->gateway->copyToShop($idProduct, $id, $ctx->idShop, $idShop);
+        // What was really done, so that an error half way leaves every shop touched with a default.
+        $done = [];
+        try {
+            foreach ($changing as $id => $step) {
+                foreach ($step['add'] as $idShop) {
+                    $this->gateway->copyToShop($idProduct, $id, $ctx->idShop, $idShop);
+                    $done[$id]['add'][] = $idShop;
+                }
             }
-        }
-        foreach ($changing as $id => $step) {
-            if ([] !== $step['remove']) {
-                // Its shops now: the ones it was on and the ones it was just added to.
-                $this->gateway->delete($id, $step['remove'], self::sortedIds(array_merge($step['on'], $step['add'])), $ctx->idShop);
+            foreach ($changing as $id => $step) {
+                if ([] !== $step['remove']) {
+                    // Its shops now: the ones it was on and the ones it was just added to.
+                    $this->gateway->delete($id, $step['remove'], self::sortedIds(array_merge($step['on'], $step['add'])), $ctx->idShop);
+                    $done[$id]['remove'] = $step['remove'];
+                }
             }
-        }
-        foreach ($add as $idShop) {
-            $added = array_keys(array_filter($changing, static fn (array $step): bool => in_array($idShop, $step['add'], true)));
-            if (0 === $defaultsBefore[$idShop] && [] !== $added) {
-                // As the core ProductShopUpdater: a shop that had no combination gets its first one as the default.
-                $this->gateway->setDefault($idProduct, (int) min($added), $idShop, $product['id_shop_default']);
+        } catch (\Throwable $e) {
+            if ([] === $done) {
+                throw $e;
             }
+            $this->settleDefaults($product, $done, $existing, $defaultsBefore);
+            $this->log(sprintf('Shops of %d combinations of product %d changed, then stopped by an error', count($done), $idProduct), $ctx, $idProduct);
+
+            throw new ToolException(
+                $e->getMessage() . ' Already done before it: ' . self::describeDone($done) . '.',
+                'These changes stay (they cannot be undone with change_revert). Check the combinations with combinations_list, then call again for the rest.'
+            );
         }
-        foreach ($remove as $idShop) {
-            $leftThere = array_keys(array_filter(
-                $existing,
-                static fn (array $combination, int $id): bool => in_array($idShop, $combination['shops'], true) && !in_array($idShop, $changing[$id]['remove'] ?? [], true),
-                ARRAY_FILTER_USE_BOTH
-            ));
-            if (in_array($defaultsBefore[$idShop], $removedIds, true) && [] !== $leftThere && 0 === $this->combinations->defaultCombination($idProduct, $idShop)) {
-                // As combinations_delete: the first combination left there becomes the default one.
-                $this->gateway->setDefault($idProduct, (int) min($leftThere), $idShop, $product['id_shop_default']);
-            }
-        }
-        $this->gateway->syncDefaultCache($idProduct, $product['id_shop_default']);
+        $this->settleDefaults($product, $done, $existing, $defaultsBefore);
         $this->log(sprintf('Shops of %d combinations of product %d changed', count($changing), $idProduct), $ctx, $idProduct);
 
         return $report + ['changed' => count($changing)];
+    }
+
+    /**
+     * Gives a default combination back to the shops a change of shops touched, as the core does,
+     * then syncs the cached defaults.
+     *
+     * @param array<string, mixed> $product
+     * @param array<int, array{add?: list<int>, remove?: list<int>}> $done what was done, by combination
+     * @param array<int, array{attribute_ids: list<int>, shops: list<int>}> $existing combinations before the change
+     * @param array<int, int> $defaultsBefore default combination of each shop given, before the change
+     */
+    private function settleDefaults(array $product, array $done, array $existing, array $defaultsBefore): void
+    {
+        $idProduct = (int) $product['id_product'];
+        $added = [];
+        $removed = [];
+        foreach ($done as $id => $step) {
+            foreach ($step['add'] ?? [] as $idShop) {
+                $added[$idShop][] = $id;
+            }
+            foreach ($step['remove'] ?? [] as $idShop) {
+                $removed[$idShop][] = $id;
+            }
+        }
+        foreach ($added as $idShop => $ids) {
+            if (0 === ($defaultsBefore[$idShop] ?? 0)) {
+                // As the core ProductShopUpdater: a shop that had no combination gets its first one as the default.
+                $this->gateway->setDefault($idProduct, (int) min($ids), $idShop, (int) $product['id_shop_default']);
+            }
+        }
+        foreach ($removed as $idShop => $ids) {
+            $leftThere = array_keys(array_filter(
+                $existing,
+                static fn (array $combination, int $id): bool => in_array($idShop, $combination['shops'], true) && !in_array($id, $ids, true),
+                ARRAY_FILTER_USE_BOTH
+            ));
+            if (in_array($defaultsBefore[$idShop] ?? 0, $ids, true) && [] !== $leftThere && 0 === $this->combinations->defaultCombination($idProduct, $idShop)) {
+                // As combinations_delete: the first combination left there becomes the default one.
+                $this->gateway->setDefault($idProduct, (int) min($leftThere), $idShop, (int) $product['id_shop_default']);
+            }
+        }
+        $this->gateway->syncDefaultCache($idProduct, (int) $product['id_shop_default']);
+    }
+
+    /**
+     * @param array<int, array{add?: list<int>, remove?: list<int>}> $done
+     */
+    private static function describeDone(array $done): string
+    {
+        $parts = [];
+        foreach ($done as $id => $step) {
+            if ([] !== ($step['add'] ?? [])) {
+                $parts[] = sprintf('combination #%d added to shop %s', $id, self::ids($step['add']));
+            }
+            if ([] !== ($step['remove'] ?? [])) {
+                $parts[] = sprintf('combination #%d taken out of shop %s', $id, self::ids($step['remove']));
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * A combination added to a shop must find its attribute values (and their groups) there: the
+     * core reads them for that shop only, it would show without them and could not be picked.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<int, array{on: list<int>, add: list<int>, remove: list<int>, after: list<int>}> $changing
+     */
+    private function assertAttributesOnShops(array $rows, array $changing, int $idLang): void
+    {
+        $byShop = [];
+        foreach ($rows as $row) {
+            foreach ($changing[$row['id_product_attribute']]['add'] ?? [] as $idShop) {
+                foreach ((array) $row['attributes'] as $attribute) {
+                    $byShop[$idShop][] = (int) $attribute['id_attribute'];
+                }
+            }
+        }
+        foreach ($byShop as $idShop => $ids) {
+            $ids = self::sortedIds($ids);
+            $offShop = array_keys(array_filter(
+                $this->combinations->attributeValues($ids, $idShop, $idLang),
+                static fn (array $value): bool => !$value['on_shop']
+            ));
+            if ([] !== $offShop) {
+                throw new InvalidArgumentsException(
+                    sprintf('The attribute value %s (or its group) is not on shop #%d: the combinations would show there without it.', self::ids($offShop), $idShop),
+                    'Add the attribute values to that shop in the back office (Catalog > Attributes & Features) first. Nothing was changed.'
+                );
+            }
+        }
     }
 
     /**

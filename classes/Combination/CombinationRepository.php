@@ -406,7 +406,8 @@ class CombinationRepository
     }
 
     /**
-     * How many specific prices these combinations have, in any shop (see specificPricesOf()).
+     * How many specific prices of these combinations a combination leaving a shop deletes (see
+     * specificPricesOf()).
      *
      * @param list<int> $idCombinations
      */
@@ -414,20 +415,35 @@ class CombinationRepository
     {
         $ids = self::positiveIds($idCombinations);
 
-        return [] === $ids ? 0 : (int) $this->db->getValue(
-            'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'specific_price`'
-            . ' WHERE `id_product` = ' . (int) $idProduct . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ')',
-            false
-        );
+        return [] === $ids ? 0 : (int) $this->db->getValue('SELECT COUNT(*) ' . self::deletedPrices($idProduct, $ids), false);
     }
 
     /**
-     * Specific prices of these combinations, in any shop, the first $limit of them: PrestaShop deletes
-     * every one of them when a combination leaves a shop, not only the ones of that shop (Combination::delete()).
+     * Shops of the specific prices a combination leaving a shop deletes, 0 for a price of every shop.
      *
      * @param list<int> $idCombinations
      *
-     * @return list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}>
+     * @return list<int>
+     */
+    public function specificPriceShopsOf(int $idProduct, array $idCombinations): array
+    {
+        $ids = self::positiveIds($idCombinations);
+        if ([] === $ids) {
+            return [];
+        }
+        $rows = $this->db->executeS('SELECT DISTINCT `id_shop` ' . self::deletedPrices($idProduct, $ids) . ' ORDER BY `id_shop`');
+
+        return array_values(array_map(static fn (array $row): int => (int) $row['id_shop'], is_array($rows) ? $rows : []));
+    }
+
+    /**
+     * The first $limit specific prices a combination leaving a shop deletes: Combination::delete()
+     * deletes every one of the combination not attached to a cart, on every shop, not only the ones
+     * of that shop. Those of a catalog price rule are listed with their rule.
+     *
+     * @param list<int> $idCombinations
+     *
+     * @return list<array{id_specific_price: int, id_product_attribute: int, id_shop: int, id_specific_price_rule: int}>
      */
     public function specificPricesOf(int $idProduct, array $idCombinations, int $limit = 100): array
     {
@@ -436,8 +452,8 @@ class CombinationRepository
             return [];
         }
         $rows = $this->db->executeS(
-            'SELECT `id_specific_price`, `id_product_attribute`, `id_shop` FROM `' . _DB_PREFIX_ . 'specific_price`'
-            . ' WHERE `id_product` = ' . (int) $idProduct . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ')'
+            'SELECT `id_specific_price`, `id_product_attribute`, `id_shop`, `id_specific_price_rule` '
+            . self::deletedPrices($idProduct, $ids)
             . ' ORDER BY `id_specific_price` LIMIT ' . max(1, $limit)
         );
 
@@ -445,7 +461,20 @@ class CombinationRepository
             'id_specific_price' => (int) $row['id_specific_price'],
             'id_product_attribute' => (int) $row['id_product_attribute'],
             'id_shop' => (int) $row['id_shop'],
+            'id_specific_price_rule' => (int) $row['id_specific_price_rule'],
         ], is_array($rows) ? $rows : []));
+    }
+
+    /**
+     * FROM and WHERE of the specific prices Combination::delete() deletes: SpecificPrice::getByProductId()
+     * with id_cart = 0, any shop, any rule.
+     *
+     * @param non-empty-list<int> $ids
+     */
+    private static function deletedPrices(int $idProduct, array $ids): string
+    {
+        return 'FROM `' . _DB_PREFIX_ . 'specific_price` WHERE `id_product` = ' . $idProduct
+            . ' AND `id_product_attribute` IN (' . implode(',', $ids) . ') AND `id_cart` = 0';
     }
 
     /**

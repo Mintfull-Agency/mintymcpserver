@@ -114,6 +114,19 @@ final class PrestaShopObjects implements ShopObjects
                 ));
             case 'SpecificPrice':
                 return $single($db->getValue('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'specific_price` WHERE `id_specific_price` = ' . $id, false));
+            case 'ProductSupplier':
+                // Global, but written for a combination (or a product): the shops it is on, as combination_update asks.
+                $row = $db->getRow('SELECT `id_product`, `id_product_attribute` FROM `' . _DB_PREFIX_ . 'product_supplier` WHERE `id_product_supplier` = ' . $id, false);
+                if (!is_array($row)) {
+                    return [];
+                }
+                $rows = (int) $row['id_product_attribute'] > 0
+                    ? $db->executeS('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'product_attribute_shop` WHERE `id_product_attribute` = ' . (int) $row['id_product_attribute'])
+                    : $db->executeS('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'product_shop` WHERE `id_product` = ' . (int) $row['id_product']);
+                $shops = array_values(array_map(static fn (array $shop): int => (int) $shop['id_shop'], is_array($rows) ? $rows : []));
+
+                // No shop left (the combination is gone): every shop, as for an unknown scope.
+                return $shops;
             case 'SpecificPriceRule':
                 return $single($db->getValue('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'specific_price_rule` WHERE `id_specific_price_rule` = ' . $id, false));
             default:

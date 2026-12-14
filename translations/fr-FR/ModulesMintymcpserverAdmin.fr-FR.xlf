@@ -1514,6 +1514,10 @@
         <source>Supplier</source>
         <target state="final">Fournisseur</target>
       </trans-unit>
+      <trans-unit id="8284ae5df53e6e7ffc1f2cc67ae68765" approved="yes">
+        <source>Supplier reference</source>
+        <target state="final">Référence fournisseur</target>
+      </trans-unit>
       <trans-unit id="c7455daa0656a41deca238476814aa6b" approved="yes">
         <source>Switching this module back needs an explicit confirmation: do it in Modules &gt; Module Manager</source>
         <target state="final">Remettre ce module dans son état précédent demande une confirmation explicite : faites-le dans Modules &gt; Gestionnaire de modules</target>
