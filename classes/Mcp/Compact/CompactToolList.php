@@ -200,9 +200,9 @@ final class CompactToolList
             self::BATCH_TOOL,
             'Run one write tool on several items',
             'Run the same shop tool that changes data on 1 to ' . WriteBatch::MAX_ITEMS . ' items in one call, e.g. the same price change on 20 products, so that the user confirms once. '
-            . 'dry_run is true by default: when the tool offers dry_run, every item runs as a dry run and its preview is returned; otherwise nothing runs and only the declared rights and the argument schema are checked (the checks on the objects and the shop run only for real). '
+            . 'dry_run is true by default: when the tool offers dry_run, every item runs as a dry run and its preview is returned (each preview reads the shop as it is now, so several items on the same object do not add up: two "+10 %" on a price of 10 each preview 11, the real run gives 12.10); otherwise nothing runs and only the declared rights and the argument schema are checked (the checks on the objects and the shop run only for real). '
             . 'Show the previews, get the user\'s confirmation, then call again with dry_run false: every item runs, a failing item does not stop the others, and each item is its own change of the history (the answer gives the change_ids to undo with changes_revert_batch, and says which items cannot be undone). '
-            . 'Each item counts as one call for the rate limit: the batch stops at the rate limit or when the request runs out of time, and returns the items not run, to send again. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
+            . 'A dry run counts as one call for the rate limit; in a real run each item counts as one call, and the batch stops at the rate limit or when the request runs out of time, returning the positions of the items not run, to send again. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
             [
                 'name' => ['type' => 'string', 'description' => 'Exact name of a write tool, as returned by ' . self::SEARCH_TOOL . '.', 'maxLength' => 64],
                 'items' => [

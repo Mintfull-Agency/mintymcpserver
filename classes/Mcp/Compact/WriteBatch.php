@@ -124,37 +124,59 @@ final class WriteBatch
      * type of each argument, as leniently as Support\Args reads it (a numeric string is a number).
      * Unknown arguments and non-finite numbers are checked by McpServer for every call.
      *
+     * null reads as Support\Args reads it: an optional argument sent as null is absent (clients
+     * in strict mode send every optional field as null), and a required one is missing unless its
+     * schema type includes "null" (a required nullable parameter such as ?string $note).
+     *
      * @param array<mixed> $arguments
      */
     public static function schemaProblem(array $arguments, ToolDefinition $tool): ?string
     {
         foreach ($tool->required as $required) {
-            if (!array_key_exists($required, $arguments) || null === $arguments[$required]) {
+            if (!array_key_exists($required, $arguments)
+                || (null === $arguments[$required] && !in_array('null', self::typesOf($tool, $required), true))
+            ) {
                 return sprintf('Argument "%s" is required.', $required);
             }
         }
         foreach ($arguments as $key => $value) {
-            $schema = $tool->properties[(string) $key] ?? null;
-            $types = is_array($schema) ? ($schema['type'] ?? null) : null;
-            if (is_string($types)) {
-                $types = [$types];
+            $key = (string) $key;
+            if (null === $value && !in_array($key, $tool->required, true)) {
+                continue;
             }
-            if (!is_array($types) || [] === $types) {
+            $types = self::typesOf($tool, $key);
+            if ([] === $types) {
                 continue;
             }
             $matches = false;
             foreach ($types as $type) {
-                if (is_string($type) && self::hasType($value, $type)) {
+                if (self::hasType($value, $type)) {
                     $matches = true;
                     break;
                 }
             }
             if (!$matches) {
-                return sprintf('Argument "%s" must be of type %s.', (string) $key, implode(' or ', array_map('strval', $types)));
+                return sprintf('Argument "%s" must be of type %s.', $key, implode(' or ', $types));
             }
         }
 
         return null;
+    }
+
+    /**
+     * The JSON types the schema of one argument declares, none when it declares no type.
+     *
+     * @return list<string>
+     */
+    private static function typesOf(ToolDefinition $tool, string $key): array
+    {
+        $schema = $tool->properties[$key] ?? null;
+        $types = is_array($schema) ? ($schema['type'] ?? null) : null;
+        if (is_string($types)) {
+            return [$types];
+        }
+
+        return is_array($types) ? array_values(array_filter($types, 'is_string')) : [];
     }
 
     /**
@@ -212,7 +234,8 @@ final class WriteBatch
         }
 
         $steps = [match ($mode) {
-            self::MODE_DRY_RUN => 'Nothing was changed: these are previews. Show them to the user, get their confirmation, then call again with dry_run false (fix or drop the failed items first).',
+            self::MODE_DRY_RUN => 'Nothing was changed: these are previews. Each item is previewed against the shop as it is now: several items on the same object do not add up '
+                . '(two "+10 %" on a price of 10 each preview 11, the real run gives 12.10). Show them to the user, get their confirmation, then call again with dry_run false (fix or drop the failed items first).',
             self::MODE_CHECK_ONLY => sprintf(
                 '"%s" offers no dry run: it did not run and nothing was changed. Only the declared rights of the tool and its argument schema (names, required, types) were checked; '
                 . 'the checks on the objects and the shop (ids that exist, allowed values, shop context) run only on the real call, with dry_run false. Get the user\'s confirmation first.',
@@ -237,11 +260,11 @@ final class WriteBatch
         if ([] !== $notRun) {
             $answer['not_run'] = [
                 'reason' => $notRunReason,
+                // Positions only: the client holds the items, and the answer stays bounded.
                 'positions' => array_map(static fn (int $index): int => $index + 1, $notRun),
-                'items' => array_map(fn (int $index): array => $this->items[$index], $notRun),
             ];
             $steps[] = sprintf(
-                '%d item(s) were not run (%s) and changed nothing: call %s again with the items of not_run%s.',
+                '%d item(s) were not run (%s) and changed nothing: call %s again with the items at the positions of not_run (1 = first item sent)%s.',
                 count($notRun),
                 self::NOT_RUN_RATE_LIMITED === $notRunReason ? 'rate limit reached, wait one minute' : 'time budget of the request reached',
                 CompactToolList::BATCH_TOOL,

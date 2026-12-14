@@ -310,6 +310,9 @@ final class McpServer
         $checkOnly = WriteBatch::MODE_CHECK_ONLY === $mode;
         $reference = bin2hex(random_bytes(4));
         $total = count($batch->items);
+        // A dry run changes nothing: its items are audited as previews, which the rate limit does
+        // not count, and the batch counts once (its own audit row below). A real run counts each item.
+        $preview = WriteBatch::MODE_RUN !== $mode;
         $batchStartedAt = ($this->clock)();
         $results = [];
         $failed = 0;
@@ -329,9 +332,10 @@ final class McpServer
                 $batch->argumentsFor($tool, $item),
                 $context,
                 hrtime(true),
-                // The batch call itself has just been checked: the first item needs no second count.
-                $index > 0,
-                new BatchItem($reference, $index + 1, $total, $checkOnly)
+                // The batch call itself has just been checked: the first item needs no second count,
+                // and the items of a dry run are not counted.
+                !$preview && $index > 0,
+                new BatchItem($reference, $index + 1, $total, $checkOnly, $preview)
             );
             $error = true === $result['isError'] ? ($result['structuredContent']['error'] ?? ['code' => 'tool_error', 'message' => 'The item failed.']) : null;
             if (is_array($error) && 'rate_limited' === ($error['code'] ?? null)) {
@@ -357,6 +361,15 @@ final class McpServer
             'id_shop' => $context->idShop,
         ]);
 
+        if ($preview) {
+            $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_OK, sprintf(
+                'Batch %s: dry run of %s on %d items (%d failed), nothing changed',
+                $reference,
+                $tool->name,
+                count($results),
+                $failed
+            ), $startedAt);
+        }
         $answer = $batch->answer($tool, $results, $notRun, $notRunReason);
 
         return [
@@ -428,7 +441,7 @@ final class McpServer
 
                 return [self::toolError($problem, 'invalid_argument', 'Fix the arguments of this item following the inputSchema of the tool. Nothing was changed.'), $idLog, null];
             }
-            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_OK, 'not run (no dry_run): only the declared rights and the schema were checked', $startedAt, $batchItem);
+            $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_PREVIEW, 'not run (no dry_run): only the declared rights and the schema were checked', $startedAt, $batchItem);
             $checked = ['checked' => true, 'ran' => false, 'checked_what' => 'declared rights and argument schema only'];
 
             return [['content' => [['type' => 'text', 'text' => Json::encode($checked)]], 'structuredContent' => $checked, 'isError' => false], $idLog, null];
@@ -475,7 +488,8 @@ final class McpServer
             ]);
         }
 
-        $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, AuditEntry::STATUS_OK, null, $startedAt, $batchItem);
+        $status = true === $batchItem?->preview ? AuditEntry::STATUS_PREVIEW : AuditEntry::STATUS_OK;
+        $idLog = $this->audit($context, $tool->name, $tool->logArguments, $arguments, $status, null, $startedAt, $batchItem);
         $this->journal?->linkLog($idChange, $idLog);
 
         $output = $data instanceof ToolOutput ? $data : ToolOutput::data($data);

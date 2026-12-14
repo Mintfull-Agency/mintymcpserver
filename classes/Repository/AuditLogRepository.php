@@ -53,6 +53,8 @@ class AuditLogRepository
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_mintymcpserver_token` = ' . (int) $idToken
             . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)'
+            // The items of a batch dry run: the batch itself leaves one counted row.
+            . ' AND `status` <> \'' . AuditEntry::STATUS_PREVIEW . '\''
         );
     }
 

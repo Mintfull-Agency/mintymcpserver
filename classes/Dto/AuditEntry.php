@@ -11,6 +11,12 @@ final class AuditEntry
     public const STATUS_INVALID = 'invalid';
     public const STATUS_ERROR = 'error';
     public const STATUS_RATE_LIMITED = 'rate_limited';
+    /**
+     * An item of a shop_run_write_batch dry run that went through: previewed or checked only,
+     * nothing changed. Not counted by the rate limit: the preview batch counts once, under
+     * shop_run_write_batch.
+     */
+    public const STATUS_PREVIEW = 'preview';
 
     public function __construct(
         public readonly ?int $idToken,

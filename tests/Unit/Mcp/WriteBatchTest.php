@@ -63,6 +63,9 @@ final class WriteBatchTest extends TestCase
 
     private int $rateChecks = 0;
 
+    /** When set, the rate limiter counts the audit rows like the real one, up to this limit. */
+    private ?int $countingLimit = null;
+
     protected function tearDown(): void
     {
         self::assertNull(ChangeCapture::active(), 'No recording may outlive a batch.');
@@ -166,6 +169,29 @@ final class WriteBatchTest extends TestCase
         self::assertArrayNotHasKey('change_id', $answer['items'][0]);
         self::assertSame([null, null], array_column($this->finished, 'id'), 'A dry run saves no change set.');
         self::assertStringContainsString('Nothing was changed', $answer['next_step']);
+        self::assertStringContainsString('do not add up', $answer['next_step']);
+        // Items audited as previews, then one row for the batch: the only one the rate limit counts.
+        self::assertSame(
+            [['product_update', AuditEntry::STATUS_PREVIEW], ['product_update', AuditEntry::STATUS_PREVIEW], [CompactToolList::BATCH_TOOL, AuditEntry::STATUS_OK]],
+            array_map(static fn (AuditEntry $entry): array => [$entry->tool, $entry->status], $this->audited)
+        );
+        self::assertSame(1, $this->rateChecks, 'Only the batch call is checked against the rate limit.');
+    }
+
+    public function testRunBatch_PreviewSearchAndConfirmedRunOf30Items_FitTheDefaultRateLimit(): void
+    {
+        // A rate limiter that counts like AuditLogRepository::countRecentForToken(): every row but the previews.
+        $this->countingLimit = 60;
+        $items = array_map(static fn (int $id): array => ['id' => $id], range(101, 100 + WriteBatch::MAX_ITEMS));
+
+        $preview = $this->batch(['name' => 'product_update', 'items' => $items]);
+        $this->audited[] = new AuditEntry(1, 1, 1, CompactToolList::SEARCH_TOOL, AuditEntry::STATUS_OK, null, null, 1, null);
+        $run = $this->batch(['name' => 'product_update', 'items' => $items, 'dry_run' => false]);
+
+        self::assertSame(WriteBatch::MAX_ITEMS, $preview['structuredContent']['summary']['ok']);
+        self::assertSame(WriteBatch::MAX_ITEMS, $run['structuredContent']['summary']['ok']);
+        self::assertArrayNotHasKey('not_run', $run['structuredContent']);
+        self::assertSame(32, $this->countedRows(), '1 for the preview, 1 for the search, 30 for the run.');
     }
 
     public function testRunBatch_DryRun_ToolWithoutDryRun_ChecksOnlyAndNeverRunsTheTool(): void
@@ -185,8 +211,27 @@ final class WriteBatchTest extends TestCase
         self::assertStringContainsString('offers no dry run', $answer['next_step']);
         self::assertStringContainsString('Only the declared rights of the tool and its argument schema', $answer['next_step']);
         self::assertStringContainsString('run only on the real call', $answer['next_step']);
-        self::assertCount(3, $this->audited);
+        self::assertCount(4, $this->audited);
+        self::assertSame(AuditEntry::STATUS_PREVIEW, $this->audited[0]->status, 'A check is not a successful write.');
         self::assertStringContainsString('only the declared rights and the schema were checked', (string) $this->audited[0]->message);
+        self::assertSame([AuditEntry::STATUS_INVALID, AuditEntry::STATUS_INVALID], [$this->audited[1]->status, $this->audited[2]->status]);
+        self::assertSame(CompactToolList::BATCH_TOOL, $this->audited[3]->tool);
+    }
+
+    public function testRunBatch_CheckOnly_NullForOptionalArgumentsAndNullableRequiredOnes(): void
+    {
+        $response = $this->batch(['name' => 'product_note', 'items' => [
+            ['id' => 1, 'note' => null, 'position' => null],
+            ['id' => null, 'note' => 'x'],
+            ['id' => 2],
+        ]]);
+
+        $items = $response['structuredContent']['items'];
+        self::assertTrue($items[0]['ok'], 'An optional argument sent as null is absent, a required nullable one accepts null.');
+        self::assertFalse($items[1]['ok']);
+        self::assertStringContainsString('"id" is required', $items[1]['error']['message']);
+        self::assertFalse($items[2]['ok']);
+        self::assertStringContainsString('"note" is required', $items[2]['error']['message'], 'Required nullable: null is fine, absent is not.');
     }
 
     public function testRunBatch_ItemSettingDryRun_IsRefused(): void
@@ -251,8 +296,8 @@ final class WriteBatchTest extends TestCase
         self::assertSame(['items' => 4, 'ok' => 2, 'failed' => 0, 'not_run' => 2], $answer['summary']);
         self::assertSame(WriteBatch::NOT_RUN_TIME_BUDGET, $answer['not_run']['reason']);
         self::assertSame([3, 4], $answer['not_run']['positions']);
-        self::assertSame([['id' => 3], ['id' => 4]], $answer['not_run']['items']);
-        self::assertStringContainsString('call ' . CompactToolList::BATCH_TOOL . ' again with the items of not_run', $answer['next_step']);
+        self::assertArrayNotHasKey('items', $answer['not_run'], 'Positions only: the answer stays bounded.');
+        self::assertStringContainsString('call ' . CompactToolList::BATCH_TOOL . ' again with the items at the positions of not_run', $answer['next_step']);
         self::assertCount(2, $this->audited, 'The items not run leave no audit row.');
     }
 
@@ -340,6 +385,9 @@ final class WriteBatchTest extends TestCase
         self::assertNotNull(WriteBatch::schemaProblem(['id' => 1.5], $tool));
         self::assertNotNull(WriteBatch::schemaProblem(['id' => 1, 'ids' => ['a' => 1]], $tool));
         self::assertNotNull(WriteBatch::schemaProblem(['price' => 1], $tool));
+        // Optional arguments sent as null are absent, as Args::has() reads them.
+        self::assertNull(WriteBatch::schemaProblem(['id' => 1, 'price' => null, 'active' => null, 'ids' => null], $tool));
+        self::assertSame('Argument "id" is required.', WriteBatch::schemaProblem(['id' => null], $tool));
     }
 
     public function testTimeBudget_HalfOfMaxExecutionTimeWithinBounds(): void
@@ -372,7 +420,21 @@ final class WriteBatchTest extends TestCase
 
     public function rateLimitReached(): bool
     {
+        if (null !== $this->countingLimit) {
+            ++$this->rateChecks;
+
+            return $this->countedRows() >= $this->countingLimit;
+        }
+
         return $this->rateChecks++ >= $this->rateBudget;
+    }
+
+    /**
+     * Audit rows the rate limit counts: every status but the previews.
+     */
+    private function countedRows(): int
+    {
+        return count(array_filter($this->audited, static fn (AuditEntry $entry): bool => AuditEntry::STATUS_PREVIEW !== $entry->status));
     }
 
     /**
@@ -439,6 +501,20 @@ final class WriteBatchTest extends TestCase
                 $this->ran[] = ['tool' => 'product_describe', 'arguments' => $args->all()];
 
                 return ['id' => $args->requireInt('id'), 'description' => str_repeat('x', 120_000)];
+            },
+            readOnly: false
+        ));
+        $registry->add(new ToolDefinition(
+            'product_note',
+            'Set the note of a product',
+            'No dry run; the note is required but may be null (?string $note).',
+            ['id' => ['type' => 'integer'], 'note' => ['type' => ['string', 'null']], 'position' => ['type' => 'integer']],
+            ['id', 'note'],
+            Capability::PRODUCTS_UPDATE,
+            function (Args $args): array {
+                $this->ran[] = ['tool' => 'product_note', 'arguments' => $args->all()];
+
+                return [];
             },
             readOnly: false
         ));

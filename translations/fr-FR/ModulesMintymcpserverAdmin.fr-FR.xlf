@@ -1182,6 +1182,10 @@
         <source>PrestaShop permission: %permission%</source>
         <target state="final">Permission PrestaShop : %permission%</target>
       </trans-unit>
+      <trans-unit id="737313b34d04ca65a72e1bbc328ff53e" approved="yes">
+        <source>Preview (nothing changed)</source>
+        <target state="final">Aperçu (rien n'a été modifié)</target>
+      </trans-unit>
       <trans-unit id="16ded2dc32322d80ce2362a47f4d7ef4" approved="yes">
         <source>Previous page</source>
         <target state="final">Page précédente</target>

@@ -14,12 +14,15 @@ final class BatchItem
      * @param string $reference random reference shared by every audit row of the batch
      * @param bool $checkOnly true when the tool offers no dry_run and the batch is a dry run:
      *                        arguments and rights are checked, the handler does not run
+     * @param bool $preview true when the batch is a dry run (previews or checks only): an item
+     *                      that goes through is audited as AuditEntry::STATUS_PREVIEW
      */
     public function __construct(
         public readonly string $reference,
         public readonly int $position,
         public readonly int $total,
         public readonly bool $checkOnly,
+        public readonly bool $preview = false,
     ) {
     }
 

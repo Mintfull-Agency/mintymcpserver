@@ -33,6 +33,15 @@ final class AuditLogRepositoryTest extends TestCase
         self::assertStringEndsWith('LIMIT 50, 50', $this->db->queries[1]);
     }
 
+    public function testCountRecentForToken_LeavesOutTheItemsOfABatchDryRun(): void
+    {
+        $this->db->value = '4';
+
+        self::assertSame(4, $this->repository()->countRecentForToken(9, 60));
+        self::assertStringContainsString('`id_mintymcpserver_token` = 9', $this->db->queries[0]);
+        self::assertStringContainsString("`status` <> 'preview'", $this->db->queries[0]);
+    }
+
     public function testSearch_NoToolFilter_NoToolCondition(): void
     {
         $this->repository()->search(3, null, '', 1, 50);
