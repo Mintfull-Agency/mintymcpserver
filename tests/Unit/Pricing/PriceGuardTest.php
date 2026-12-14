@@ -281,4 +281,28 @@ final class PriceGuardTest extends TestCase
             self::assertStringContainsString('It needs confirm_over_limit.', PriceGuard::refusal([$result])->getMessage());
         }
     }
+
+    public function testAuditDetails_ManyLongBreaches_StaysValidJsonWithinTheColumn(): void
+    {
+        $breaches = [];
+        for ($i = 1; $i <= 40; ++$i) {
+            $breaches[] = new LimitBreach(LimitBreach::DISCOUNT, str_repeat('combination of a long product name ', 4) . '#' . $i, 60.0, 50);
+        }
+
+        $json = (string) PriceGuard::auditDetails('specific_prices_bulk_create', $breaches);
+        $details = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertLessThanOrEqual(AuditLogRepository::MAX_ARGUMENTS_LENGTH, mb_strlen($json));
+        self::assertSame(40, $details['count']);
+        self::assertNotEmpty($details['breaches']);
+        self::assertSame(40 - count($details['breaches']), $details['not_listed']);
+    }
+
+    public function testAuditDetails_FewBreaches_ListsThemAll(): void
+    {
+        $details = json_decode((string) PriceGuard::auditDetails('cart_rule_create', [new LimitBreach(LimitBreach::DISCOUNT, 'product #3', 60.0, 50)]), true);
+
+        self::assertCount(1, $details['breaches']);
+        self::assertSame(0, $details['not_listed']);
+    }
 }

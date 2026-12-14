@@ -8,6 +8,10 @@ use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\LimitBreach;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
 use Mintfull\MintyMcpServer\Support\DryRun;
 use Mintfull\MintyMcpServer\Support\Money;
 
@@ -25,6 +29,8 @@ class OrderEditor
         private readonly OrderEditRepository $repository,
         private readonly CoreOrderCommands $core,
         private readonly OrderTextValidator $texts,
+        private readonly PriceGuard $guard,
+        private readonly PriceReader $prices,
     ) {
     }
 
@@ -217,6 +223,7 @@ class OrderEditor
         bool $freeShipping,
         int $idShop,
         \Employee $employee,
+        ?GuardedCall $call = null,
     ): array {
         $this->assertLinesEditable();
         $facts = $this->locator->forWrite($idOrder, $idShop, $employee);
@@ -257,6 +264,14 @@ class OrderEditor
         }
 
         [$excl, $incl] = $this->prices($priceTaxExcl, $priceTaxIncl, fn (): float => $this->locator->inspector()->productTaxRate($idProduct, self::taxAddress($facts)));
+        $breaches = array_values(array_filter([$this->unitPriceBreach(
+            $facts,
+            $idProduct,
+            $idProductAttribute,
+            $excl,
+            sprintf('the unit price of product #%d%s on order #%d', $idProduct, $idProductAttribute > 0 ? sprintf(' (combination #%d)', $idProductAttribute) : '', $idOrder)
+        )]));
+        $this->enforceLimits($breaches, $call);
         $this->core->addProduct($idOrder, $idProduct, $idProductAttribute, $incl, $excl, $quantity, $idOrderInvoice, $freeShipping);
 
         $added = null;
@@ -273,7 +288,7 @@ class OrderEditor
             'previous_totals' => $facts['totals'],
             'totals' => $this->totalsAfter($idOrder),
             'currency' => $facts['currency'],
-        ];
+        ] + PriceGuard::report($breaches, true);
     }
 
     /**
@@ -288,6 +303,7 @@ class OrderEditor
         ?int $idOrderInvoice,
         int $idShop,
         \Employee $employee,
+        ?GuardedCall $call = null,
     ): array {
         if (null === $quantity && null === $priceTaxExcl && null === $priceTaxIncl && null === $idOrderInvoice) {
             throw new InvalidArgumentsException('Nothing to change.', 'Pass quantity, unit_price_tax_excl, unit_price_tax_incl or id_order_invoice.');
@@ -328,6 +344,17 @@ class OrderEditor
             return ['changed' => false, 'reason' => 'The line already has these values.', 'id_order' => $idOrder, 'line' => OrderDetailsReader::line($line)];
         }
 
+        $breaches = [];
+        if (abs($excl - (float) $line['unit_price_tax_excl']) > 0.000001) {
+            $breaches = array_values(array_filter([$this->unitPriceBreach(
+                $facts,
+                (int) $line['product_id'],
+                (int) $line['product_attribute_id'],
+                $excl,
+                sprintf('the unit price of line #%d of order #%d', $idOrderDetail, $idOrder)
+            )]));
+        }
+        $this->enforceLimits($breaches, $call);
         $this->core->updateProduct($idOrder, $idOrderDetail, $incl, $excl, $newQuantity, $idOrderInvoice ?? $currentInvoice);
 
         return [
@@ -338,7 +365,7 @@ class OrderEditor
             'previous_totals' => $facts['totals'],
             'totals' => $this->totalsAfter($idOrder),
             'currency' => $facts['currency'],
-        ];
+        ] + PriceGuard::report($breaches, true);
     }
 
     /**
@@ -382,7 +409,7 @@ class OrderEditor
      *
      * @return array<string, mixed>
      */
-    public function addDiscount(int $idOrder, string $name, string $type, ?float $value, ?int $idOrderInvoice, int $idShop, \Employee $employee, bool $dryRun = false): array
+    public function addDiscount(int $idOrder, string $name, string $type, ?float $value, ?int $idOrderInvoice, int $idShop, \Employee $employee, bool $dryRun = false, ?GuardedCall $call = null): array
     {
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 254 || !$this->texts->isName($name)) {
@@ -405,8 +432,10 @@ class OrderEditor
             }
             $this->assertInvoiceOfOrder($idOrder, $idOrderInvoice);
         }
+        $breaches = $this->orderDiscountBreaches($facts, $type, $value, sprintf('the new discount "%s" of order #%d', $name, $idOrder));
+        $confirmed = null !== $call && $call->confirmed;
         if ($dryRun) {
-            return [
+            return PriceGuard::report($breaches, $confirmed) + ([] !== $breaches && !$confirmed ? ['would_be_refused' => true] : []) + [
                 'dry_run' => true,
                 'id_order' => $idOrder,
                 'name' => $name,
@@ -420,6 +449,7 @@ class OrderEditor
             ];
         }
 
+        $this->enforceLimits($breaches, $call);
         $before = $this->repository->lastOrderCartRuleId($idOrder);
         $coreType = match ($type) {
             'percent' => 'percent',
@@ -442,7 +472,7 @@ class OrderEditor
             'previous_totals' => $facts['totals'],
             'totals' => $this->totalsAfter($idOrder),
             'currency' => $facts['currency'],
-        ];
+        ] + PriceGuard::report($breaches, true);
     }
 
     /**
@@ -642,6 +672,68 @@ class OrderEditor
      *
      * @return array{float, float} tax excluded, tax included
      */
+    /**
+     * A discount of an order against "Maximum discount (%)" of the shop of the order: a percentage as
+     * is, an amount tax included against the products total tax included of the order (100 % at most;
+     * an order without products total cannot be measured). Free shipping is not a discount on prices.
+     *
+     * @param array<string, mixed> $facts
+     *
+     * @return list<LimitBreach>
+     */
+    private function orderDiscountBreaches(array $facts, string $type, ?float $value, string $subject): array
+    {
+        $idShop = (int) $facts['id_shop'];
+        if ('percent' === $type) {
+            return array_values(array_filter([$this->guard->discount($idShop, $subject, (float) $value)]));
+        }
+        if ('amount_tax_incl' !== $type) {
+            return [];
+        }
+        $total = (float) ($facts['totals']['products_tax_incl'] ?? 0.0);
+        $breach = $total > 0
+            ? $this->guard->discount($idShop, $subject, min(100.0, (float) $value / $total * 100))
+            : $this->guard->unmeasured($idShop, $subject, 'the order has no products total to compare the amount with');
+
+        return null === $breach ? [] : [$breach];
+    }
+
+    /**
+     * A unit price tax excluded, in the order currency, against the regular price of the product
+     * (converted with the rate of that currency): a price below it is a discount. A product at 0 has
+     * nothing to discount; a currency without a rate cannot be measured.
+     *
+     * @param array<string, mixed> $facts
+     */
+    private function unitPriceBreach(array $facts, int $idProduct, int $idProductAttribute, float $priceTaxExcl, string $subject): ?LimitBreach
+    {
+        $idShop = (int) $facts['id_shop'];
+        $rate = $this->prices->conversionRate((int) $facts['id_currency'], $idShop);
+        if (null === $rate) {
+            return $this->guard->unmeasured($idShop, $subject, 'the currency of the order has no conversion rate on its shop');
+        }
+        $regular = $this->prices->regularPrice($idProduct, false, $idProductAttribute);
+
+        return null === $regular ? null : $this->guard->discount($idShop, $subject, PriceGuard::percentOff($regular * $rate, $priceTaxExcl));
+    }
+
+    /**
+     * Right before the write, every other check passed: refuses the breaches the call did not confirm,
+     * records those it did.
+     *
+     * @param list<LimitBreach> $breaches
+     */
+    private function enforceLimits(array $breaches, ?GuardedCall $call): void
+    {
+        if ([] === $breaches) {
+            return;
+        }
+        if (null === $call) {
+            throw PriceGuard::refusal($breaches);
+        }
+        $this->guard->enforce($breaches, $call);
+    }
+
     private function prices(?float $priceTaxExcl, ?float $priceTaxIncl, \Closure $taxRate): array
     {
         if (null === $priceTaxExcl && null === $priceTaxIncl) {

@@ -173,6 +173,34 @@ final class CartRuleServiceTest extends TestCase
         self::assertSame(70.0, $result['over_limit'][0]['value_percent']);
     }
 
+    public function testCreate_ConfirmedOverrideThatCannotBeAudited_RollsTheRuleBack(): void
+    {
+        $audit = $this->createMock(AuditLogRepository::class);
+        $audit->expects(self::once())->method('add')->willReturn(null);
+
+        try {
+            $this->service(auditLog: $audit)->create(new CartRuleChanges(['reduction_percent' => 70.0], [1 => 'Promo'], false), 1, 1, $this->call(true));
+            self::fail('A ToolException was expected.');
+        } catch (ToolException $e) {
+            self::assertStringContainsString('could not be recorded in the audit log', $e->getMessage());
+        }
+
+        // Audited only once the rule existed, and removed again since the override is not traced.
+        self::assertCount(1, \CartRule::$deleted);
+    }
+
+    public function testCreate_ConfirmedButRefusedByTheMultistoreLink_LeavesNoOverride(): void
+    {
+        \Shop::$multistore = true;
+        $audit = $this->createMock(AuditLogRepository::class);
+        $audit->expects(self::never())->method('add');
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('nothing was created');
+
+        $this->service(restrictToShopSucceeds: false, auditLog: $audit)->create(new CartRuleChanges(['reduction_percent' => 70.0], [1 => 'Promo'], false), 1, 1, $this->call(true));
+    }
+
     public function testUpdate_NewPercentAboveTheLimit_IsRefused(): void
     {
         $this->expectException(ConflictException::class);

@@ -330,9 +330,9 @@
         <source>Cart rule conditions on it were removed with it</source>
         <target state="final">Les conditions de bons de réduction qui le visaient ont été effacées avec lui</target>
       </trans-unit>
-      <trans-unit id="3d55816e164b561d3983a87ad54ac73f" approved="yes">
-        <source>Cart rules, specific prices and catalog price rules. 0 = no limit.</source>
-        <target state="final">Règles panier, prix spécifiques et règles de prix catalogue. 0 = pas de limite.</target>
+      <trans-unit id="197aec85daba6bcee283120d25c3baa8" approved="yes">
+        <source>Cart rules, specific prices, catalog price rules, order discounts and unit prices of order lines. 0 = no limit.</source>
+        <target state="final">Règles panier, prix spécifiques, règles de prix catalogue, réductions sur commande et prix unitaires des lignes de commande. 0 = aucune limite.</target>
       </trans-unit>
       <trans-unit id="ddba569c6307c3020f3ed965c4e4bd16" approved="yes">
         <source>Carts not yet ordered that used this address do not get it back</source>

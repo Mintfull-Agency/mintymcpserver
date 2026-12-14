@@ -15,9 +15,13 @@ use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\OrderInspector;
 use Mintfull\MintyMcpServer\Order\OrderLocator;
 use Mintfull\MintyMcpServer\Order\OrderTextValidator;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Service\TaxRateResolver;
 use Mintfull\MintyMcpServer\Support\Args;
 use Mintfull\MintyMcpServer\Support\DryRun;
 
@@ -41,7 +45,7 @@ final class OrderEditTools implements ToolProviderInterface
 
         return new self(
             new OrderDetailsReader($locator, $repository, $core),
-            new OrderEditor($locator, $repository, $core, new OrderTextValidator())
+            new OrderEditor($locator, $repository, $core, new OrderTextValidator(), PriceGuard::create($db, $logger), new PriceReader(new TaxRateResolver()))
         );
     }
 
@@ -167,7 +171,9 @@ final class OrderEditTools implements ToolProviderInterface
                 'Order: add a discount',
                 'Adds a discount to an order (percentage, amount tax included or free shipping), as "Add a discount" of the order page: '
                 . 'it lowers what the customer owes and the totals are recomputed. Not replayable: two identical calls apply two discounts. '
-                . 'Confirm with the user first (dry_run=true checks the call without adding anything).',
+                . 'Confirm with the user first (dry_run=true checks the call without adding anything). A discount above the shop "Maximum discount (%)" '
+                . '(a percentage as is, an amount against the products total tax included of the order) is refused unless confirm_over_limit is true, '
+                . 'which the user must confirm first (recorded in the audit log).',
                 [
                     'id_order' => $order,
                     'name' => Schema::string('Name the customer reads on the invoice.'),
@@ -175,6 +181,7 @@ final class OrderEditTools implements ToolProviderInterface
                     'value' => Schema::number('Percentage (up to 100) or amount tax included; not for free_shipping.', 0.01),
                     'id_order_invoice' => Schema::id('Invoice the discount applies to, when the order has invoices.'),
                     'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_FALSE),
+                    PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema(),
                 ],
                 ['id_order', 'name', 'type'],
                 Capability::ORDERS_UPDATE,
@@ -186,7 +193,8 @@ final class OrderEditTools implements ToolProviderInterface
                     $args->int('id_order_invoice', null, 1),
                     $ctx->idShop,
                     $ctx->employee,
-                    (bool) $args->bool('dry_run', false)
+                    (bool) $args->bool('dry_run', false),
+                    GuardedCall::of('order_add_discount', $args, $ctx)
                 ),
                 readOnly: false,
                 idempotent: false

@@ -131,7 +131,7 @@ class CartRuleService
 
         $this->validate($rule, $idShop, null);
         // Restricted to this shop in multistore, the only shop otherwise.
-        $breaches = $this->guardDiscount($rule, $idShop, 'the new cart rule', $call, $idShop);
+        $breaches = $this->refuseUnconfirmed($rule, $idShop, 'the new cart rule', $call, $idShop);
 
         if (!$rule->add()) {
             throw new ToolException('PrestaShop could not save the new cart rule (database error).', 'Nothing was created. Retry in a moment; if it fails again, the administrator will find the error in Advanced Parameters > Logs.');
@@ -141,6 +141,15 @@ class CartRuleService
             // A restricted rule without its shop link would apply nowhere and be unmanageable: roll it back.
             $rule->delete();
             throw new ToolException('PrestaShop refused to attach the cart rule to this shop; nothing was created.');
+        }
+        if ([] !== $breaches && null !== $call) {
+            // Recorded once the rule really exists; an override that cannot be traced is rolled back.
+            try {
+                $this->priceGuard->recordOverride($breaches, $call);
+            } catch (ToolException $e) {
+                $rule->delete();
+                throw $e;
+            }
         }
 
         return $this->get((int) $rule->id, $idShop, $idLang) + PriceGuard::report($breaches, true);
@@ -162,7 +171,11 @@ class CartRuleService
         // Only a change of the discount is measured again: ending a rule confirmed above the limit is never refused.
         $breaches = [] === array_intersect(self::DISCOUNT_FIELDS, array_keys($changes->scalarFields))
             ? []
-            : $this->guardDiscount($rule, $idShop, sprintf('cart rule #%d', $idCartRule), $call, $this->shopsOf($rule, $idCartRule, $idShop));
+            : $this->refuseUnconfirmed($rule, $idShop, sprintf('cart rule #%d', $idCartRule), $call, $this->shopsOf($rule, $idCartRule, $idShop));
+        if ([] !== $breaches && null !== $call) {
+            // Every check has passed: the override is recorded right before the write, as product_update does.
+            $this->priceGuard->recordOverride($breaches, $call);
+        }
 
         if (!$rule->update()) {
             throw new ToolException('PrestaShop could not save the cart rule changes (database error).', 'The cart rule was not changed. Retry in a moment.');
@@ -207,23 +220,20 @@ class CartRuleService
     }
 
     /**
-     * Refuses a discount above "Maximum discount (%)" of the shops the rule applies to unless the call
-     * confirmed it, and records the override when it did.
+     * Refuses, before any write, a discount above "Maximum discount (%)" of the shops the rule applies
+     * to unless the call confirmed it. The override itself is recorded by the caller once the write is
+     * certain to happen.
      *
      * @param int|list<int> $shops
      *
      * @return list<LimitBreach> the breaches confirmed, [] when the rule is within the limit
      */
-    private function guardDiscount(\CartRule $rule, int $idShop, string $subject, ?GuardedCall $call, int|array $shops): array
+    private function refuseUnconfirmed(\CartRule $rule, int $idShop, string $subject, ?GuardedCall $call, int|array $shops): array
     {
         $breaches = $this->discountBreaches($rule, $idShop, $subject, $shops);
-        if ([] === $breaches) {
-            return [];
-        }
-        if (null === $call) {
+        if ([] !== $breaches && (null === $call || !$call->confirmed)) {
             throw PriceGuard::refusal($breaches);
         }
-        $this->priceGuard->enforce($breaches, $call);
 
         return $breaches;
     }

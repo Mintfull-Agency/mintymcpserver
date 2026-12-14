@@ -9,6 +9,9 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 
 class AuditLogRepository
 {
+    /** Characters of the arguments column kept: longer JSON is cut there. */
+    public const MAX_ARGUMENTS_LENGTH = 4000;
+
     public const TABLE = 'mintymcpserver_log';
 
     /** Choices of the tool filter: more than the tools of the module, so that rights of other modules fit. */
@@ -33,7 +36,7 @@ class AuditLogRepository
         $log->tool = mb_substr($entry->tool, 0, 64);
         $log->status = $entry->status;
         $log->message = null === $entry->message ? null : mb_substr($entry->message, 0, 255);
-        $log->arguments = null === $entry->arguments ? null : mb_substr($entry->arguments, 0, 4000);
+        $log->arguments = null === $entry->arguments ? null : mb_substr($entry->arguments, 0, self::MAX_ARGUMENTS_LENGTH);
         $log->duration_ms = max(0, $entry->durationMs);
         $log->ip = null === $entry->ip ? null : substr($entry->ip, 0, 45);
 

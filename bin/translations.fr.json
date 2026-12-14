@@ -75,7 +75,7 @@
 "Carriers": "Transporteurs",
 "Cart rule": "Bon de réduction",
 "Cart rule conditions on it were removed with it": "Les conditions de bons de réduction qui le visaient ont été effacées avec lui",
-"Cart rules, specific prices and catalog price rules. 0 = no limit.": "Règles panier, prix spécifiques et règles de prix catalogue. 0 = pas de limite.",
+"Cart rules, specific prices, catalog price rules, order discounts and unit prices of order lines. 0 = no limit.": "Règles panier, prix spécifiques, règles de prix catalogue, réductions sur commande et prix unitaires des lignes de commande. 0 = aucune limite.",
 "Carts not yet ordered that used this address do not get it back": "Les paniers pas encore commandés qui utilisaient cette adresse ne la retrouvent pas",
 "Catalog price rule": "Règle de prix catalogue",
 "Categories": "Catégories",

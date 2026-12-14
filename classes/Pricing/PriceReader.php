@@ -40,12 +40,30 @@ class PriceReader
     }
 
     /**
-     * The price of a product before any reduction (specific prices and price rules left out), on its
-     * default combination. null when it is 0: there is nothing to measure a discount against.
+     * The price of a product before any reduction (specific prices, price rules and group reductions
+     * left out, ecotax excluded as PriceCalculator does), on the given combination or the default one.
+     * null when it is 0: there is nothing to measure a discount against.
      */
-    public function regularPrice(int $idProduct, bool $withTax): ?float
+    public function regularPrice(int $idProduct, bool $withTax, int $idProductAttribute = 0): ?float
     {
-        $price = (float) \Product::getPriceStatic($idProduct, $withTax, null, 6, null, false, false);
+        $specificPrice = null;
+        $price = (float) \Product::getPriceStatic(
+            $idProduct,
+            $withTax,
+            0 === $idProductAttribute ? null : $idProductAttribute,
+            6,
+            null,
+            false,
+            false,
+            1,
+            false,
+            null,
+            null,
+            null,
+            $specificPrice,
+            false,
+            false
+        );
 
         return $price > 0 ? $price : null;
     }

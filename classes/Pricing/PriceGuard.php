@@ -179,11 +179,7 @@ final class PriceGuard
             return;
         }
         $message = sprintf('%s: confirm_over_limit on %d write(s) above the limits. %s', $call->tool, count($breaches), $breaches[0]->describe());
-        $details = json_encode([
-            'tool' => $call->tool,
-            'count' => count($breaches),
-            'breaches' => array_map(static fn (LimitBreach $breach): array => $breach->toArray(), array_slice($breaches, 0, self::AUDITED)),
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        $details = self::auditDetails($call->tool, $breaches);
         $context = $call->context;
 
         try {
@@ -194,7 +190,7 @@ final class PriceGuard
                 self::AUDIT_EVENT,
                 AuditEntry::STATUS_OK,
                 $message,
-                false === $details ? null : $details,
+                $details,
                 0,
                 $context->clientIp
             ));
@@ -209,6 +205,32 @@ final class PriceGuard
             );
         }
         $this->logger->warning($message, ['id_shop' => $context->idShop, 'id_mintymcpserver_log' => $id], (int) $context->employee->id);
+    }
+
+    /**
+     * The breaches as JSON for the arguments column, as many as fit in it (the column keeps its
+     * first characters only, which would break the JSON), then the count of those left out.
+     *
+     * @param list<LimitBreach> $breaches
+     */
+    public static function auditDetails(string $tool, array $breaches): ?string
+    {
+        $listed = array_map(static fn (LimitBreach $breach): array => $breach->toArray(), array_slice($breaches, 0, self::AUDITED));
+        do {
+            $json = json_encode([
+                'tool' => $tool,
+                'count' => count($breaches),
+                'breaches' => $listed,
+                'not_listed' => count($breaches) - count($listed),
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+            if (false === $json) {
+                return null;
+            }
+            if (mb_strlen($json) <= AuditLogRepository::MAX_ARGUMENTS_LENGTH || [] === $listed) {
+                return $json;
+            }
+            array_pop($listed);
+        } while (true);
     }
 
     /**

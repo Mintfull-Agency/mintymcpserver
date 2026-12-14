@@ -146,24 +146,27 @@ class PriceRuleRepository extends SqlReader
 
     /**
      * Lowest and highest price tax excluded (product_shop, default currency) of the products the
-     * conditions pick on the shop, products at 0 left out; null when none is picked. One aggregated
-     * query: what an amount or a fixed price of a rule is compared with.
+     * conditions pick on the shop, products at 0 left out, with the tax rules groups of those
+     * products; null when none is picked. One aggregated query: what an amount or a fixed price of a
+     * rule is compared with.
      *
      * @param list<list<array{type: string, id: int}>> $conditionGroups
      *
-     * @return array{min: float, max: float}|null
+     * @return array{min: float, max: float, tax_rules_groups: list<int>}|null
      */
     public function priceRange(array $conditionGroups, int $idShop): ?array
     {
         $where = [] === self::conditionClauses($conditionGroups) ? ' WHERE ' : ' AND ';
         $row = $this->row(
-            'SELECT MIN(ps.`price`) AS min_price, MAX(ps.`price`) AS max_price' . self::selection($conditionGroups, $idShop) . $where . 'ps.`price` > 0'
+            'SELECT MIN(ps.`price`) AS min_price, MAX(ps.`price`) AS max_price, GROUP_CONCAT(DISTINCT ps.`id_tax_rules_group`) AS tax_rules_groups'
+            . self::selection($conditionGroups, $idShop) . $where . 'ps.`price` > 0'
         );
         if (null === $row || null === $row['min_price'] || null === $row['max_price']) {
             return null;
         }
+        $groups = '' === (string) $row['tax_rules_groups'] ? [] : array_map('intval', explode(',', (string) $row['tax_rules_groups']));
 
-        return ['min' => (float) $row['min_price'], 'max' => (float) $row['max_price']];
+        return ['min' => (float) $row['min_price'], 'max' => (float) $row['max_price'], 'tax_rules_groups' => array_values(array_unique($groups))];
     }
 
     /**

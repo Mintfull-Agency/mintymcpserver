@@ -549,6 +549,7 @@ final class SpecificPriceTools implements ToolProviderInterface
         $impacts = $idCombination > 0 ? $this->prices->impacts([$idCombination], $ctx->idShop) : [];
         foreach ($productIds as $idProduct) {
             if (!isset($products[$idProduct])) {
+                $breaches[$idProduct] = $this->guard->unmeasured($shops, $subject($idProduct), 'the product has no price on this shop');
                 continue;
             }
             $product = $products[$idProduct];

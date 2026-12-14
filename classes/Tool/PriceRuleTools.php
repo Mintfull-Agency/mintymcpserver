@@ -20,6 +20,7 @@ use Mintfull\MintyMcpServer\Pricing\LimitBreach;
 use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Service\TaxRateResolver;
 use Mintfull\MintyMcpServer\Support\Args;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 
@@ -38,10 +39,14 @@ final class PriceRuleTools implements ToolProviderInterface
     public const LARGE_APPLY = 5000;
     private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (the dry run '
         . 'reports it in over_limit; ask the user before confirming): a percentage as is, a fixed price against the highest price of the products '
-        . 'picked (0 = 100 %), an amount against their lowest price; with nothing to compare (no priced product picked) confirmation is '
+        . 'picked (0 = 100 %), an amount against their lowest price (tax included: brought to tax excluded with their lowest tax rate); with nothing to compare (no priced product picked) confirmation is '
         . 'needed too. A rule for every shop gets the lowest limit of the shops.';
-    /** Arguments of price_rule_update that change the reduction: only then is it measured again. */
-    private const DISCOUNT_ARGUMENTS = ['reduction_type', 'reduction', 'price'];
+    /**
+     * Arguments of price_rule_update the measure depends on: when one is given, the merged rule is
+     * measured again (the products it picks and its currency change what an amount or a fixed price
+     * takes off).
+     */
+    private const DISCOUNT_ARGUMENTS = ['reduction_type', 'reduction', 'reduction_tax', 'price', 'currency', 'conditions'];
     private const CONDITIONS_HELP = 'conditions is a list of groups, each a list of {"type": category|manufacturer|supplier|attribute|feature, "id": ...}: '
         . 'all the conditions of a group must hold, one group is enough; no group = every product. An attribute condition picks combinations.';
 
@@ -53,6 +58,7 @@ final class PriceRuleTools implements ToolProviderInterface
         private readonly LanguageResolver $languages,
         private readonly ModuleLogger $logger,
         private readonly PriceGuard $guard,
+        private readonly TaxRateResolver $taxRates,
     ) {
     }
 
@@ -67,7 +73,8 @@ final class PriceRuleTools implements ToolProviderInterface
             new ShopScope(new ShopLinks($db)),
             new LanguageResolver(),
             $logger,
-            PriceGuard::create($db, $logger)
+            PriceGuard::create($db, $logger),
+            new TaxRateResolver()
         );
     }
 
@@ -264,7 +271,9 @@ final class PriceRuleTools implements ToolProviderInterface
      * fixed price is compared with the highest regular price (product_shop, tax excluded) of the
      * products the rule picks on the shop of the call, where it takes the most off, and a fixed price
      * of 0 is 100 %. An amount is compared with their lowest price, where it weighs the most (100 % when
-     * it reaches it). Both are converted into the currency of the rule. When nothing can be compared
+     * it reaches it); an amount tax included is first brought to tax excluded with the lowest tax rate
+     * of those products, the safe side (the largest amount tax excluded). Prices are converted into the
+     * currency of the rule. When nothing can be compared
      * (no product picked has a price, a currency without a rate) the discount needs confirm_over_limit.
      *
      * @return list<LimitBreach>
@@ -295,7 +304,11 @@ final class PriceRuleTools implements ToolProviderInterface
             }
             $regular = ($fixed ? $range['max'] : $range['min']) * $rate;
             $base = $fixed ? $input->price : $regular;
-            $final = $percentage ? $base * (1 - $input->reduction / 100) : max(0.0, $base - $input->reduction);
+            $amount = $input->reduction;
+            if (!$percentage && $input->reductionTax) {
+                $amount /= 1 + $this->lowestTaxRate($range['tax_rules_groups'], $ctx->idShop) / 100;
+            }
+            $final = $percentage ? $base * (1 - $input->reduction / 100) : max(0.0, $base - $amount);
             $values[] = PriceGuard::percentOff($regular, $final) ?? 0.0;
         }
         if ([] === $values) {
@@ -304,6 +317,18 @@ final class PriceRuleTools implements ToolProviderInterface
         $breach = $this->guard->discount($shops, $subject, max($values));
 
         return null === $breach ? [] : [$breach];
+    }
+
+    /**
+     * Lowest rate, in the shop default country, of these tax rules groups; 0 without any.
+     *
+     * @param list<int> $groups
+     */
+    private function lowestTaxRate(array $groups, int $idShop): float
+    {
+        $rates = array_map(fn (int $group): float => $this->taxRates->rateForGroup($group, $idShop), $groups);
+
+        return [] === $rates ? 0.0 : max(0.0, min($rates));
     }
 
     /**

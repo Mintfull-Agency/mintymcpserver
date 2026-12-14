@@ -488,6 +488,19 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         self::assertEqualsWithDelta(84.03, $result['over_limit'][0]['value_percent'], 0.01);
     }
 
+    public function testBulk_ProductWithoutPriceOnTheShop_IsNotMeasuredButSkipped(): void
+    {
+        $this->finder->method('page')->willReturn([3, 9]);
+        $this->writer->expects(self::once())->method('create')->with(3)->willReturn(50);
+
+        $result = $this->call($this->tools, 'specific_prices_bulk_create', [
+            'filter' => ['product_ids' => [3, 9]], 'reduction_type' => 'amount', 'reduction' => 1, 'reduction_tax' => false, 'dry_run' => false,
+        ]);
+
+        self::assertSame([9], $result['skipped_over_limit']);
+        self::assertSame('the product has no price on this shop', $result['over_limit'][0]['not_measured']);
+    }
+
     public function testBulk_SomeProductsAboveTheLimitConfirmed_WritesThemAllAndAuditsOnce(): void
     {
         $this->finder->method('page')->willReturn([3, 7]);
