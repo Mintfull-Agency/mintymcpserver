@@ -678,6 +678,19 @@ final class CombinationToolsTest extends CatalogStructureTestCase
         self::assertSame(['ecotax_tax_excl' => ['now' => 0.0, 'new' => 0.5]], $result['combinations'][0]['changes']);
     }
 
+    public function testBulkUpdate_EcotaxOffAndNothingToChange_HasNoEcotaxNote(): void
+    {
+        $this->rows = [self::row(40, [1, 8], ['ecotax' => 0.5])];
+        $this->ecotaxEnabled = false;
+
+        $unchanged = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'ecotax_tax_excl' => 0.5]);
+        $changed = $this->call($this->tools, 'combinations_bulk_update', ['product_id' => 7, 'ecotax_tax_excl' => 0.7]);
+
+        self::assertSame(0, $unchanged['to_change']);
+        self::assertArrayNotHasKey('note', $unchanged);
+        self::assertStringContainsString('disabled on this shop', $changed['note']);
+    }
+
     public function testUpdate_Suppliers_WritesEachOneAndCopiesTheDefaultSupplierReference(): void
     {
         $this->rows = [self::row(46, [1, 8])];

@@ -602,7 +602,8 @@ final class CombinationTools implements ToolProviderInterface
             'combinations' => array_map(static fn (array $change): array => array_diff_key($change, ['fields' => true]), $changes),
             'dry_run' => $dryRun,
         ];
-        $note = $this->ecotaxNote($fields, $ctx);
+        // Only when something is saved: an ecotax already at that value is not written again.
+        $note = [] === $changes ? null : $this->ecotaxNote($fields, $ctx);
         if (null !== $note) {
             $report['note'] = $note;
         }
