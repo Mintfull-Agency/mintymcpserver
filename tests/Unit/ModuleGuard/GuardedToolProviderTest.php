@@ -21,6 +21,7 @@ use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\ShopAdmin\ModuleRepository;
 use Mintfull\MintyMcpServer\Support\Args;
+use Mintfull\MintyMcpServer\Tool\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -127,6 +128,84 @@ final class GuardedToolProviderTest extends TestCase
         self::assertCount(1, $result->images);
     }
 
+    /**
+     * @param array<string, mixed> $properties
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('provideCalls')]
+    public function testWrites_Call_FollowsReadOnlyAndTheDeclaredDryRunDefault(bool $readOnly, array $properties, array $arguments, bool $expected): void
+    {
+        $tool = new ToolDefinition('demo_tool', 'Demo', 'Demo tool.', $properties, [], Capability::CONTENT_UPDATE, static fn (): array => [], readOnly: $readOnly);
+
+        self::assertSame($expected, GuardedToolProvider::writes($tool, new Args($arguments)));
+    }
+
+    /**
+     * @return array<string, array{bool, array<string, mixed>, array<string, mixed>, bool}>
+     */
+    public static function provideCalls(): array
+    {
+        $previewByDefault = ['dry_run' => Schema::boolean('true (default): preview.', true)];
+        $writeByDefault = ['dry_run' => Schema::boolean('true: preview (default false).', false)];
+        $noDeclaredDefault = ['dry_run' => Schema::boolean('true: preview.')];
+
+        return [
+            'read-only tool' => [true, [], [], false],
+            'writing tool without dry_run' => [false, [], [], true],
+            'dry_run omitted, default true' => [false, $previewByDefault, [], false],
+            'dry_run false, default true' => [false, $previewByDefault, ['dry_run' => false], true],
+            'dry_run omitted, default false' => [false, $writeByDefault, [], true],
+            'dry_run true, default false' => [false, $writeByDefault, ['dry_run' => true], false],
+            'dry_run omitted, no declared default' => [false, $noDeclaredDefault, [], true],
+            'dry_run "true" as a string' => [false, $noDeclaredDefault, ['dry_run' => 'true'], false],
+        ];
+    }
+
+    public function testDryRun_DefaultTrueAndModuleAbsent_TakesTheReadRuleAndIsLeftToTheTool(): void
+    {
+        $result = $this->call($this->provider(null, []), 'demo_add');
+
+        self::assertSame(['dry_run' => true], $result);
+        self::assertSame(0, $this->writes);
+    }
+
+    public function testDryRun_FalseAndModuleAbsent_Refused(): void
+    {
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('demo_add refused: the module demomodule is not installed');
+
+        $this->call($this->provider(null, []), 'demo_add', ['dry_run' => false]);
+    }
+
+    public function testDryRun_StructureMissing_StillRefused(): void
+    {
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('ps_demo_item.label missing');
+
+        $this->call($this->provider(self::module('1.2.0'), ['demo_item' => ['id_demo_item']]), 'demo_add');
+    }
+
+    public function testDryRun_VersionAboveRange_WarnsWithoutWriting(): void
+    {
+        $result = $this->call($this->provider(self::module('9.0.0'), self::STRUCTURE), 'demo_add', ['dry_run' => true]);
+
+        self::assertTrue($result['dry_run']);
+        self::assertCount(1, $result['warnings']);
+        self::assertSame(0, $this->writes);
+    }
+
+    public function testExemptTool_StructureMissing_RunsUnguarded(): void
+    {
+        $provider = $this->provider(self::module('1.2.0'), ['demo_item' => ['id_demo_item']], ['demo_read']);
+        $inner = $this->inner()->getTools();
+
+        self::assertSame(['read' => true, 'warnings' => ['own warning']], $this->call($provider, 'demo_read'));
+        // The exempt tool is the provider's own definition; the others stay guarded.
+        self::assertSame($inner[0]->name, $provider->getTools()[0]->name);
+        $this->expectException(ConflictException::class);
+        $this->call($provider, 'demo_write');
+    }
+
     public function testGetPrompts_InnerProvider_PromptsKept(): void
     {
         $prompts = $this->provider(null, [])->getPrompts();
@@ -138,8 +217,9 @@ final class GuardedToolProviderTest extends TestCase
     /**
      * @param array{id: int, name: string, version: string, active: bool}|null $module
      * @param array<string, list<string>> $columns
+     * @param list<string> $exempt
      */
-    private function provider(?array $module, array $columns): GuardedToolProvider
+    private function provider(?array $module, array $columns, array $exempt = []): GuardedToolProvider
     {
         $modules = $this->createMock(ModuleRepository::class);
         $modules->method('find')->willReturn($module);
@@ -149,7 +229,7 @@ final class GuardedToolProviderTest extends TestCase
 
         return new GuardedToolProvider(
             $this->inner(),
-            new ModuleRequirement('demomodule', 'Demo module', '1.0.0', '1.5.0', self::STRUCTURE, 'demo_*'),
+            new ModuleRequirement('demomodule', 'Demo module', '1.0.0', '1.5.0', self::STRUCTURE, 'demo_*', $exempt),
             $guard
         );
     }
@@ -191,6 +271,24 @@ final class GuardedToolProviderTest extends TestCase
                         logArguments: false,
                         undoable: false
                     ),
+                    new ToolDefinition(
+                        'demo_add',
+                        'Demo: add',
+                        'Adds a demo item, as a preview unless dry_run is false.',
+                        ['dry_run' => Schema::boolean('true (default): preview only.', true)],
+                        [],
+                        Capability::CONTENT_UPDATE,
+                        function (Args $args, AuthContext $ctx): array {
+                            $dryRun = (bool) $args->bool('dry_run', true);
+                            if (!$dryRun) {
+                                ($this->onWrite)();
+                            }
+
+                            return ['dry_run' => $dryRun];
+                        },
+                        readOnly: false,
+                        idempotent: false
+                    ),
                 ];
             }
 
@@ -204,11 +302,14 @@ final class GuardedToolProviderTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function call(ToolProviderInterface $provider, string $name): array
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function call(ToolProviderInterface $provider, string $name, array $arguments = []): array
     {
         foreach ($provider->getTools() as $tool) {
             if ($name === $tool->name) {
-                $result = ($tool->handler)(new Args([]), $this->context());
+                $result = ($tool->handler)(new Args($arguments), $this->context());
                 self::assertIsArray($result);
 
                 return $result;

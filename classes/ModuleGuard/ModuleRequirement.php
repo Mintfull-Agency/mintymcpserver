@@ -17,6 +17,7 @@ final class ModuleRequirement
      * @param string $maxTestedVersion newest version the tools were tested with
      * @param array<string, list<string>> $tables columns read or written, by table name without the shop prefix
      * @param string $tools the tools concerned, for messages ("menu_*")
+     * @param list<string> $exemptTools tools of the group that never touch the declared tables: not guarded
      */
     public function __construct(
         public readonly string $module,
@@ -25,6 +26,7 @@ final class ModuleRequirement
         public readonly string $maxTestedVersion,
         public readonly array $tables,
         public readonly string $tools,
+        public readonly array $exemptTools = [],
     ) {
     }
 

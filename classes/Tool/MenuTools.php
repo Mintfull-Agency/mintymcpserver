@@ -29,6 +29,8 @@ use Mintfull\MintyMcpServer\Support\LanguageResolver;
  */
 final class MenuTools implements ToolProviderInterface, PromptProviderInterface
 {
+    /** menu_add_item previews unless dry_run=false is passed. */
+    private const ADD_ITEM_DRY_RUN_DEFAULT = true;
     private const NOT_AVAILABLE = 'The main menu module (ps_mainmenu) is not installed or not enabled on this shop: its theme may build the menu another way.';
     private const LIST_TOOLS = [
         'category' => 'categories_list',
@@ -107,7 +109,7 @@ final class MenuTools implements ToolProviderInterface, PromptProviderInterface
                     'new_window' => Schema::boolean('New custom link only: open it in a new tab (default false).'),
                     'position' => Schema::integer('1-based place in the menu; at the end when omitted.', 1),
                     'language' => Schema::language(),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing changes.', self::ADD_ITEM_DRY_RUN_DEFAULT),
                 ],
                 ['type'],
                 Capability::MENU_UPDATE,
@@ -161,7 +163,7 @@ final class MenuTools implements ToolProviderInterface, PromptProviderInterface
         $type = $args->requireEnum('type', array_keys(MenuItems::PREFIXES));
         $id = $args->int('id', null, 1);
         $position = $args->int('position', null, 1);
-        $dryRun = (bool) $args->bool('dry_run', true);
+        $dryRun = (bool) $args->bool('dry_run', self::ADD_ITEM_DRY_RUN_DEFAULT);
         $idLang = $this->languageId($args, $ctx);
         $this->assertAvailable($idShop);
 

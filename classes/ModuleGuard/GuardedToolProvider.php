@@ -14,8 +14,9 @@ use Mintfull\MintyMcpServer\Support\Args;
 /**
  * Puts the module guard in front of every tool of a provider that works on a third-party
  * module's data: writing tools are refused unless the module runs with its whole structure,
- * reading tools only when its structure is missing; a version outside the tested range adds
- * a "warnings" entry to the answer. The tools themselves are unchanged.
+ * reading tools and dry runs only when its structure is missing; a version outside the tested
+ * range adds a "warnings" entry to the answer. The tools the requirement exempts are left as
+ * they are, and the tools themselves are unchanged.
  */
 final class GuardedToolProvider implements ToolProviderInterface, PromptProviderInterface
 {
@@ -28,7 +29,10 @@ final class GuardedToolProvider implements ToolProviderInterface, PromptProvider
 
     public function getTools(): array
     {
-        return array_map(fn (ToolDefinition $tool): ToolDefinition => $this->guarded($tool), $this->inner->getTools());
+        return array_map(
+            fn (ToolDefinition $tool): ToolDefinition => in_array($tool->name, $this->requirement->exemptTools, true) ? $tool : $this->guarded($tool),
+            $this->inner->getTools()
+        );
     }
 
     public function getPrompts(): array
@@ -59,6 +63,23 @@ final class GuardedToolProvider implements ToolProviderInterface, PromptProvider
         return $result;
     }
 
+    /**
+     * Whether this call may write: a writing tool, unless it runs as a dry run. When dry_run is
+     * omitted, the default declared in the tool's schema applies (false when none is declared).
+     */
+    public static function writes(ToolDefinition $tool, Args $args): bool
+    {
+        if ($tool->readOnly) {
+            return false;
+        }
+        if (!isset($tool->properties['dry_run']) || !is_array($tool->properties['dry_run'])) {
+            return true;
+        }
+        $default = $tool->properties['dry_run']['default'] ?? false;
+
+        return !$args->bool('dry_run', true === $default);
+    }
+
     private function guarded(ToolDefinition $tool): ToolDefinition
     {
         $handler = $tool->handler;
@@ -67,9 +88,9 @@ final class GuardedToolProvider implements ToolProviderInterface, PromptProvider
 
         return $tool->withHandler(
             static function (Args $args, AuthContext $ctx) use ($tool, $handler, $requirement, $guard): array|ToolOutput {
-                $warnings = $tool->readOnly
-                    ? $guard->beforeRead($requirement, $ctx->idShop, $tool->name)
-                    : $guard->beforeWrite($requirement, $ctx->idShop, $tool->name);
+                $warnings = self::writes($tool, $args)
+                    ? $guard->beforeWrite($requirement, $ctx->idShop, $tool->name)
+                    : $guard->beforeRead($requirement, $ctx->idShop, $tool->name);
 
                 return self::withWarnings($handler($args, $ctx), $warnings);
             }

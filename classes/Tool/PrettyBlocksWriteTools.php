@@ -31,6 +31,8 @@ final class PrettyBlocksWriteTools implements ToolProviderInterface
 {
     public const MAX_TEXTS = 300;
     private const SKIPPED_ZONES_SHOWN = 20;
+    /** pb_copy_to_language writes unless dry_run=true is passed. */
+    private const COPY_DRY_RUN_DEFAULT = false;
 
     /**
      * @param \Closure(int): TextSanitizer $sanitizerFor sanitizer of a shop (TextSanitizer::forShop in production)
@@ -106,7 +108,7 @@ final class PrettyBlocksWriteTools implements ToolProviderInterface
                     'source_language' => Schema::string('ISO code of the language to copy from (e.g. "fr").'),
                     'target_language' => Schema::string('ISO code of the language to copy to (e.g. "en").'),
                     'zone_search' => Schema::string('Keep the zones whose name contains this text. Omit it for the whole shop.'),
-                    'dry_run' => Schema::boolean('true to list what would be copied without writing anything. Default false.'),
+                    'dry_run' => Schema::boolean('true to list what would be copied without writing anything. Default false.', self::COPY_DRY_RUN_DEFAULT),
                 ],
                 ['source_language', 'target_language'],
                 Capability::CONTENT_UPDATE,
@@ -280,7 +282,7 @@ final class PrettyBlocksWriteTools implements ToolProviderInterface
             throw new InvalidArgumentsException('Source and target languages are the same.', 'Pass two different language ISO codes.');
         }
         $zoneSearch = $args->string('zone_search', null, 255);
-        $dryRun = (bool) $args->bool('dry_run', false);
+        $dryRun = (bool) $args->bool('dry_run', self::COPY_DRY_RUN_DEFAULT);
 
         $plan = self::copyPlan(
             $this->blocks->zoneCodes($ctx->idShop, $from, $zoneSearch),

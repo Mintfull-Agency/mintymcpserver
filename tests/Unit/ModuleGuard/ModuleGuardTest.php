@@ -243,6 +243,9 @@ final class ModuleGuardTest extends TestCase
         foreach (ModuleRequirements::all() as $requirement) {
             self::assertTrue(version_compare($requirement->minTestedVersion, $requirement->maxTestedVersion, '<='), $requirement->module);
         }
+        // pb_search_link_target only reads core tables; pb_list_revisions reads ps_prettyblocks (the block's type) and stays guarded.
+        self::assertSame(['pb_search_link_target'], $blocks->exemptTools);
+        self::assertSame([], $menu->exemptTools);
     }
 
     /**

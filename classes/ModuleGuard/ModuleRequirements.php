@@ -42,6 +42,9 @@ final class ModuleRequirements
      *
      * Tested range: the versions the PrettyBlocks tools were written and checked against (3.2.0 and
      * 3.2.1, whose prettyblocks table is the same).
+     *
+     * Not guarded: pb_search_link_target, which only searches core tables (products, categories,
+     * CMS pages, brands) for a link to put in a block.
      */
     public static function prettyBlocks(): ModuleRequirement
     {
@@ -56,7 +59,8 @@ final class ModuleRequirements
                     'default_params', 'config', 'state', 'id_shop', 'id_lang', 'date_add', 'date_upd',
                 ],
             ],
-            'pb_*'
+            'pb_*',
+            ['pb_search_link_target']
         );
     }
 
