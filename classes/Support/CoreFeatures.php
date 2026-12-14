@@ -36,6 +36,19 @@ final class CoreFeatures
     }
 
     /**
+     * Combination::delete() with a partial id_shop_list only takes the combination out of those shops
+     * from PrestaShop 8.1: before, it also deleted its supplier references and cart lines on every
+     * shop, and the stock of the context shop instead of the shops given. Marked by
+     * ObjectModel::getShopIdsList(), added by the same change (it is what delete() reads since).
+     */
+    public static function combinationLeavesShopsAlone(): bool
+    {
+        // Always true on the cores PHPStan analyses (8.1+): false only in the PrestaShop 1.7.8 build.
+        // @phpstan-ignore function.alreadyNarrowedType
+        return self::$cache[__FUNCTION__] ??= method_exists(\ObjectModel::class, 'getShopIdsList');
+    }
+
+    /**
      * Lines of a merchandise return can be marked cancelled (order_return_detail.cancelled) from PrestaShop 9.2.
      */
     public static function returnLinesCancellable(): bool

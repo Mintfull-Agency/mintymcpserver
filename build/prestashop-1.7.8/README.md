@@ -120,6 +120,11 @@ against the 1.7.8 core.
   published: PHP 7.4 has no attributes (Rector guards `getAttributes()`, so nothing fails, the tools
   are just absent). Modules that declare their tools through the `actionMintyMcpServerRegisterTools`
   hook are not affected.
+- `combinations_set_shops` only adds combinations to shops: taking one out of some shops is refused
+  (`CoreFeatures::combinationLeavesShopsAlone()`). Before PrestaShop 8.1, `Combination::delete()`
+  with a partial shop list also deletes the supplier references and cart lines of the combination
+  on every shop, and the stock of the context shop. `combinations_delete` is not affected: it
+  deletes a combination from all its shops or none.
 - The smoke test does not cover the back-office screens beyond the boot check (they were checked by
   hand), nor OAuth.
 - PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes.

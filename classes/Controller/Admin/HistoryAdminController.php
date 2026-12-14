@@ -323,6 +323,7 @@ final class HistoryAdminController extends AbstractAdminController
             'CartRule' => $this->trans('Cart rule', [], self::DOMAIN),
             'SpecificPriceRule' => $this->trans('Catalog price rule', [], self::DOMAIN),
             'SpecificPrice' => $this->trans('Specific price', [], self::DOMAIN),
+            'ProductSupplier' => $this->trans('Supplier reference', [], self::DOMAIN),
             'Customer' => $this->trans('Customer', [], self::DOMAIN),
             'Address' => $this->trans('Address', [], self::DOMAIN),
             'Meta' => $this->trans('SEO page', [], self::DOMAIN),
