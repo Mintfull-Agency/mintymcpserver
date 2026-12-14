@@ -19,7 +19,7 @@ final class RootFilesTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->root . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
+        foreach (array_merge(glob($this->root . '/*') ?: [], glob($this->root . '/.*') ?: []) as $file) {
             if (is_file($file) || is_link($file)) {
                 unlink($file);
             }

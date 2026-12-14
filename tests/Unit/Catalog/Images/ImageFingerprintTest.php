@@ -171,7 +171,12 @@ class ImageFingerprintTest extends TestCase
         imagefilledrectangle($image, (int) ($width * 0.40), (int) ($height * 0.35), (int) ($width * 0.60), (int) ($height * 0.85), (int) imagecolorallocate($image, 40, 40, 40));
         imagefilledrectangle($image, (int) ($width * 0.42), (int) ($height * 0.15), (int) ($width * 0.58), (int) ($height * 0.35), (int) imagecolorallocate($image, ...$rgb));
         for ($i = 0; $i < 20; ++$i) {
-            imagefilledellipse($image, (int) ($width * 0.5), (int) ($height * 0.87), (int) ($width * 0.3) - $i * 5, 20 - $i, (int) imagecolorallocate($image, 230 + $i, 230 + $i, 230 + $i));
+            // Narrow images run out of shadow before the loop ends: PHP 8.6 rejects a negative width.
+            $shadowWidth = (int) ($width * 0.3) - $i * 5;
+            if ($shadowWidth <= 0) {
+                break;
+            }
+            imagefilledellipse($image, (int) ($width * 0.5), (int) ($height * 0.87), $shadowWidth, 20 - $i, (int) imagecolorallocate($image, 230 + $i, 230 + $i, 230 + $i));
         }
 
         return $image;
