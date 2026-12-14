@@ -869,13 +869,20 @@ final class CombinationTools implements ToolProviderInterface
             }
         } catch (\Throwable $e) {
             if ([] === $done) {
+                // Nothing written: McpServer handles it as for any tool.
                 throw $e;
             }
-            $this->settleDefaults($product, $done, $existing, $defaultsBefore);
+            $cause = $e instanceof ToolException ? $e->getMessage() : $this->unexpected($e, $idProduct, $ctx);
+            try {
+                $this->settleDefaults($product, $done, $existing, $defaultsBefore);
+            } catch (\Throwable $settling) {
+                // The first error and what was done still go back to the caller.
+                $cause .= ' Giving the shops a default combination failed too: ' . $this->unexpected($settling, $idProduct, $ctx);
+            }
             $this->log(sprintf('Shops of %d combinations of product %d changed, then stopped by an error', count($done), $idProduct), $ctx, $idProduct);
 
             throw new ToolException(
-                $e->getMessage() . ' Already done before it: ' . self::describeDone($done) . '.',
+                $cause . ' Already done before it: ' . self::describeDone($done) . '.',
                 'These changes stay (they cannot be undone with change_revert). Check the combinations with combinations_list, then call again for the rest.'
             );
         }
@@ -925,6 +932,25 @@ final class CombinationTools implements ToolProviderInterface
             }
         }
         $this->gateway->syncDefaultCache($idProduct, (int) $product['id_shop_default']);
+    }
+
+    /**
+     * Logs an error that is not a ToolException (a module hooked on the combination, a TypeError, a
+     * SQL error in debug mode) with its file and line, and gives the caller a message without them.
+     */
+    private function unexpected(\Throwable $e, int $idProduct, AuthContext $ctx): string
+    {
+        if ($e instanceof ToolException) {
+            return $e->getMessage();
+        }
+        $reference = bin2hex(random_bytes(4));
+        $this->logger->error(
+            sprintf('combinations_set_shops on product %d stopped [ref %s]: %s', $idProduct, $reference, $e->getMessage()),
+            ['id_shop' => $ctx->idShop, 'file' => $e->getFile() . ':' . $e->getLine()],
+            (int) $ctx->employee->id
+        );
+
+        return sprintf('PrestaShop stopped with an unexpected error (reference %s, details in Advanced Parameters > Logs).', $reference);
     }
 
     /**

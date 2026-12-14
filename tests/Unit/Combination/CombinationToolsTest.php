@@ -76,6 +76,8 @@ final class CombinationToolsTest extends CatalogStructureTestCase
     private array $attributesOffShop = [];
     /** A gateway delete fails with this message. */
     private ?string $deleteFails = null;
+    /** A gateway delete fails with an error that is not a ToolException (a hooked module). */
+    private bool $deleteCrashes = false;
 
     /** @var list<array{id_specific_price: int, id_product_attribute: int, id_shop: int}> */
     private array $specificPrices = [];
@@ -137,6 +139,9 @@ final class CombinationToolsTest extends CatalogStructureTestCase
                 }
                 if ('assertSupplierValid' === $method && in_array($args[2], $this->invalidSupplierRows, true)) {
                     throw new InvalidArgumentsException('Field "suppliers" is invalid.', 'Nothing was changed on this combination.');
+                }
+                if ('delete' === $method && $this->deleteCrashes) {
+                    throw new \RuntimeException('SQL error in /var/www/html/modules/acme/acme.php');
                 }
                 if ('delete' === $method && null !== $this->deleteFails) {
                     throw new ToolException($this->deleteFails);
@@ -987,6 +992,27 @@ final class CombinationToolsTest extends CatalogStructureTestCase
             'setDefault(7, 40, 2, 1)',
             'syncDefaultCache(7, 1)',
         ], $this->calls);
+    }
+
+    public function testSetShops_UnexpectedErrorHalfWay_HidesItsDetailsAndStillSaysWhatWasDone(): void
+    {
+        $this->product['product_type'] = 'combinations';
+        $this->productShops = [1, 2, 3];
+        $this->rows = [self::row(40, [1, 8], ['shop_ids' => [1, 3]])];
+        $this->existing = [40 => ['attribute_ids' => [1, 8], 'shops' => [1, 3]]];
+        $this->defaults = [1 => 40, 3 => 40];
+        $this->deleteCrashes = true;
+
+        try {
+            $this->call($this->tools, 'combinations_set_shops', [
+                'product_id' => 7, 'all' => true, 'add_shop_ids' => [2], 'remove_shop_ids' => [3], 'dry_run' => false,
+            ]);
+            self::fail('The error should come back.');
+        } catch (ToolException $e) {
+            self::assertStringStartsWith('PrestaShop stopped with an unexpected error (reference ', $e->getMessage());
+            self::assertStringNotContainsString('/var/www', $e->getMessage());
+            self::assertStringEndsWith('Already done before it: combination #40 added to shop #2.', $e->getMessage());
+        }
     }
 
     public function testSetShops_RemoveFromTheLastShopsOfTheProduct_TellsTheShopKeepsNoCombination(): void
