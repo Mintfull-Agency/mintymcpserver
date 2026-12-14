@@ -29,7 +29,9 @@ use Mintfull\MintyMcpServer\Support\LanguageResolver;
  */
 final class MenuTools implements ToolProviderInterface, PromptProviderInterface
 {
-    private const NOT_AVAILABLE = 'The main menu module (ps_mainmenu) is not installed or not enabled on this shop: its theme may build the menu another way.';
+    private const NOT_AVAILABLE = 'The main menu module (ps_mainmenu) is not installed or not enabled on this shop: its theme may build the menu another way. '
+        . 'When the module Minty Menu is installed, its mintymenu_* tools read and change the menus (with a compact tool list, '
+        . 'shop_search_tools with "menu" finds them).';
     private const LIST_TOOLS = [
         'category' => 'categories_list',
         'product' => 'products_search',
@@ -68,6 +70,7 @@ final class MenuTools implements ToolProviderInterface, PromptProviderInterface
                 static fn (array $arguments, AuthContext $ctx): string => "Help me with the main menu of the storefront.\n\n"
                     . "RULES\n"
                     . "- Read the menu first with menu_list (and the theme with theme_get for page layouts, when that tool is available).\n"
+                    . "- If menu_list answers available false, look for the mintymenu_* tools (module Minty Menu) before saying the menu cannot be changed.\n"
                     . "- Take category and page ids from categories_list and cms_list, never guess them.\n"
                     . "- One change per call; run menu_add_item and theme_set_page_layout with dry_run true first and wait for my go.\n"
                     . "- Custom links point to https:// addresses or to paths of the shop starting with /.\n"
@@ -86,7 +89,8 @@ final class MenuTools implements ToolProviderInterface, PromptProviderInterface
                 'Menu: read the main menu',
                 'Items of the storefront main menu of this shop (module ps_mainmenu), in menu order: categories, CMS pages and categories, products, '
                 . 'brands, suppliers, shops and custom links, with their label; and every custom link of the shop, in the menu or not. '
-                . 'On the storefront a category item shows the category and its sub-categories. Answers available false when ps_mainmenu does not run here.',
+                . 'On the storefront a category item shows the category and its sub-categories. Answers available false when ps_mainmenu does not run here; '
+                . 'a shop that builds its menus with Minty Menu uses the mintymenu_* tools instead.',
                 ['language' => Schema::language()],
                 [],
                 Capability::MENU_READ,
