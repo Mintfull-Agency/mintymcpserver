@@ -43,6 +43,7 @@ final class McpServer
         private readonly ?ChangeJournal $journal = null,
         private readonly float $batchTimeBudget = WriteBatch::MAX_TIME_BUDGET,
         ?\Closure $clock = null,
+        private readonly ?float $requestStartedAt = null,
     ) {
         $this->compact = new CompactToolList($this->registry);
         $this->clock = $clock ?? static fn (): float => microtime(true);
@@ -307,52 +308,14 @@ final class McpServer
         }
 
         $mode = $batch->mode($tool);
-        $checkOnly = WriteBatch::MODE_CHECK_ONLY === $mode;
         $reference = bin2hex(random_bytes(4));
         $total = count($batch->items);
         // A real run counts each item as a call. A dry run counts as one call (its own audit row
         // below); its items are counted apart, as previews, and checked one by one against that count.
         $preview = WriteBatch::MODE_RUN !== $mode;
-        $batchStartedAt = ($this->clock)();
-        $results = [];
-        $failed = 0;
-        $notRun = [];
-        $notRunReason = null;
-        // Each item is a call of its own: its writes are recorded in its own change set, saved
-        // as soon as it ends, so the history limits apply item by item and a request cut short
-        // by PHP leaves every finished item recorded.
-        foreach ($batch->items as $index => $item) {
-            if ($index > 0 && ($this->clock)() - $batchStartedAt > $this->batchTimeBudget) {
-                $notRun = range($index, $total - 1);
-                $notRunReason = WriteBatch::NOT_RUN_TIME_BUDGET;
-                break;
-            }
-            [$result, , $idChange] = $this->executeTool(
-                $tool,
-                $batch->argumentsFor($tool, $item),
-                $context,
-                hrtime(true),
-                // The batch call itself has just been checked: the first item of a real run needs no second count.
-                $preview || $index > 0,
-                new BatchItem($reference, $index + 1, $total, $checkOnly, $preview)
-            );
-            $error = true === $result['isError'] ? ($result['structuredContent']['error'] ?? ['code' => 'tool_error', 'message' => 'The item failed.']) : null;
-            if (is_array($error) && 'rate_limited' === ($error['code'] ?? null)) {
-                // The next items would be refused too: stop here, nothing more is counted or written.
-                $notRun = range($index, $total - 1);
-                $notRunReason = WriteBatch::NOT_RUN_RATE_LIMITED;
-                break;
-            }
-            if (null !== $error) {
-                ++$failed;
-            }
-            $entry = ['index' => $index, 'ok' => null === $error] + (null === $error ? ['result' => $result['structuredContent']] : ['error' => $error]);
-            if (null !== $idChange) {
-                $blocker = $this->journal?->undoBlocker($context->idShop, $idChange);
-                $entry += ['change_id' => $idChange, 'undoable' => null === $blocker] + (null === $blocker ? [] : ['undo_blocker' => $blocker]);
-            }
-            $results[] = $entry;
-        }
+        $run = fn (): array => $this->runBatchItems($batch, $tool, $context, $mode, $reference);
+        [$results, $notRun, $notRunReason] = null === $this->journal ? $run() : $this->journal->keepingAllVersions($run);
+        $failed = count(array_filter($results, static fn (array $result): bool => !$result['ok']));
 
         $this->logger->info(sprintf('Write batch %s: %s, %s on %d items, %d failed, %d not run', $reference, $mode, $tool->name, $total, $failed, count($notRun)), [
             'id_token' => $context->token->id,
@@ -377,6 +340,87 @@ final class McpServer
             // An error only when no item went through: otherwise the client reads the items.
             'isError' => $failed === count($results),
         ];
+    }
+
+    /**
+     * The items of a batch, one by one, until the time budget or the rate limit stops them.
+     *
+     * Each item is a call of its own: its writes are recorded in its own change set, saved as
+     * soon as it ends, so the history limits apply item by item and a request cut short by PHP
+     * leaves every finished item recorded.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<int>, 2: string|null} the entries of the
+     *                                                                            items run, the positions not run (0-based) and why
+     */
+    private function runBatchItems(WriteBatch $batch, ToolDefinition $tool, AuthContext $context, string $mode, string $reference): array
+    {
+        $total = count($batch->items);
+        $preview = WriteBatch::MODE_RUN !== $mode;
+        $now = ($this->clock)();
+        // The time spent before the batch counts too: PrestaShop startup, other messages of the request.
+        $startedAt = $this->requestStartedAt ?? $now;
+        $longest = 0.0;
+        $results = [];
+        $notRun = [];
+        $notRunReason = null;
+        foreach ($batch->items as $index => $item) {
+            // An item is started only if one as long as the longest so far would end in time.
+            if ($now - $startedAt + $longest > $this->batchTimeBudget) {
+                $notRun = range($index, $total - 1);
+                $notRunReason = WriteBatch::NOT_RUN_TIME_BUDGET;
+                break;
+            }
+            self::restartTimeLimit();
+            [$result, , $idChange] = $this->executeTool(
+                $tool,
+                $batch->argumentsFor($tool, $item),
+                $context,
+                hrtime(true),
+                // The batch call itself has just been checked: the first item of a real run needs no second count.
+                $preview || $index > 0,
+                new BatchItem($reference, $index + 1, $total, WriteBatch::MODE_CHECK_ONLY === $mode, $preview)
+            );
+            $itemStartedAt = $now;
+            $now = ($this->clock)();
+            $longest = max($longest, $now - $itemStartedAt);
+            $error = true === $result['isError'] ? ($result['structuredContent']['error'] ?? ['code' => 'tool_error', 'message' => 'The item failed.']) : null;
+            if (is_array($error) && 'rate_limited' === ($error['code'] ?? null)) {
+                // The next items would be refused too: stop here, nothing more is counted or written.
+                $notRun = range($index, $total - 1);
+                $notRunReason = WriteBatch::NOT_RUN_RATE_LIMITED;
+                break;
+            }
+            $entry = ['index' => $index, 'ok' => null === $error] + (null === $error ? ['result' => $result['structuredContent']] : ['error' => $error]);
+            if (null !== $idChange) {
+                $entry['change_id'] = $idChange;
+            }
+            $results[] = $entry;
+        }
+        self::restartTimeLimit();
+
+        // Read once every item is saved: a later item may change what can be undone of an earlier one.
+        foreach ($results as $position => $entry) {
+            if (isset($entry['change_id'])) {
+                $blocker = $this->journal?->undoBlocker($context->idShop, $entry['change_id']);
+                $results[$position] += ['undoable' => null === $blocker] + (null === $blocker ? [] : ['undo_blocker' => $blocker]);
+            }
+        }
+
+        return [$results, $notRun, $notRunReason];
+    }
+
+    /**
+     * Gives the next item of a batch the whole max_execution_time, as if it were called alone: a
+     * slow item started late does not end the request before the answer lists what was written.
+     * The web server may still have a shorter timeout of its own.
+     */
+    private static function restartTimeLimit(): void
+    {
+        $limit = (int) ini_get('max_execution_time');
+        // Some hosts disable the function.
+        if ($limit > 0 && function_exists('set_time_limit')) {
+            set_time_limit($limit);
+        }
     }
 
     /**

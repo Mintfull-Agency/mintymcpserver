@@ -133,7 +133,8 @@ final class McpServerFactory
                 $logger,
                 $settings->isCompactToolList($context->idShop),
                 new ChangeJournal(new ChangeStore($db), new PrestaShopObjects(), $logger),
-                WriteBatch::timeBudget((int) ini_get('max_execution_time'))
+                WriteBatch::timeBudget((int) ini_get('max_execution_time')),
+                requestStartedAt: isset($_SERVER['REQUEST_TIME_FLOAT']) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : null
             );
         };
 

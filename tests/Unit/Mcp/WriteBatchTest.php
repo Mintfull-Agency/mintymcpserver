@@ -319,7 +319,7 @@ final class WriteBatchTest extends TestCase
 
     public function testRunBatch_TimeBudgetReached_ReturnsTheRestAsNotRun(): void
     {
-        // Each read of the clock moves it 6 seconds: with a 10 s budget, the third item is not started.
+        // Each read of the clock moves it 6 seconds: with a 13 s budget, the third item is not started.
         $now = 0.0;
         $clock = static function () use (&$now): float {
             $now += 6.0;
@@ -327,7 +327,7 @@ final class WriteBatchTest extends TestCase
             return $now;
         };
 
-        $response = $this->batch(['name' => 'product_update', 'items' => [['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]], 'dry_run' => false], timeBudget: 10.0, clock: $clock);
+        $response = $this->batch(['name' => 'product_update', 'items' => [['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]], 'dry_run' => false], timeBudget: 13.0, clock: $clock);
 
         $answer = $response['structuredContent'];
         self::assertSame([1, 2], array_map(static fn (array $run): int => (int) $run['arguments']['id'], $this->ran));
@@ -337,6 +337,42 @@ final class WriteBatchTest extends TestCase
         self::assertArrayNotHasKey('items', $answer['not_run'], 'Positions only: the answer stays bounded.');
         self::assertStringContainsString('call ' . CompactToolList::BATCH_TOOL . ' again with the items at the positions of not_run', $answer['next_step']);
         self::assertCount(2, $this->audited, 'The items not run leave no audit row.');
+    }
+
+    public function testRunBatch_SlowItem_IsNotStartedWithoutTimeForAnotherAsLong(): void
+    {
+        // Items of 4 seconds and a 10 s budget: at 8 s, a third one would end at 12 s.
+        $now = -4.0;
+        $clock = static function () use (&$now): float {
+            return $now += 4.0;
+        };
+
+        $answer = $this->batch(['name' => 'product_update', 'items' => [['id' => 1], ['id' => 2], ['id' => 3]], 'dry_run' => false], timeBudget: 10.0, clock: $clock)['structuredContent'];
+
+        self::assertCount(2, $this->ran);
+        self::assertSame([3], $answer['not_run']['positions']);
+    }
+
+    public function testRunBatch_TimeSpentBeforeTheBatch_CountsInTheBudget(): void
+    {
+        $arguments = ['name' => 'product_update', 'items' => [['id' => 1], ['id' => 2]], 'dry_run' => false];
+        $clock = static fn (): float => 100.0;
+
+        $late = $this->batch($arguments, timeBudget: 10.0, clock: $clock, requestStartedAt: 89.0)['structuredContent'];
+        self::assertSame([], $this->ran, 'The budget was already spent: nothing is started.');
+        self::assertSame([1, 2], $late['not_run']['positions']);
+
+        $inTime = $this->batch($arguments, timeBudget: 10.0, clock: $clock, requestStartedAt: 95.0)['structuredContent'];
+        self::assertCount(2, $this->ran);
+        self::assertArrayNotHasKey('not_run', $inTime);
+    }
+
+    public function testRunBatch_Undoable_IsReadOnceEveryItemIsSavedWhileAllVersionsAreKept(): void
+    {
+        $this->batch(['name' => 'product_update', 'items' => array_fill(0, 5, ['id' => 1]), 'dry_run' => false]);
+
+        self::assertSame(array_fill(0, 5, 5), $this->savedWhenRead, 'The five items were saved before the first read.');
+        self::assertSame([true, false], $this->versionsHeld);
     }
 
     public function testRunBatch_RateLimitReachedMidBatch_StopsThereWithoutCountingTheRest(): void
@@ -451,8 +487,16 @@ final class WriteBatchTest extends TestCase
         return $id;
     }
 
+    /** @var list<int> change sets saved each time the server asked whether one can be undone */
+    private array $savedWhenRead = [];
+
+    /** @var list<bool> */
+    public array $versionsHeld = [];
+
     public function blockerOf(int $idSet): ?string
     {
+        $this->savedWhenRead[] = count($this->productOfSet);
+
         return self::NOT_UNDOABLE_ID === ($this->productOfSet[$idSet] ?? null) ? ChangeSet::NOTE_TRUNCATED : null;
     }
 
@@ -488,9 +532,9 @@ final class WriteBatchTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function batch(array $arguments, float $timeBudget = WriteBatch::MAX_TIME_BUDGET, ?\Closure $clock = null): array
+    private function batch(array $arguments, float $timeBudget = WriteBatch::MAX_TIME_BUDGET, ?\Closure $clock = null, ?float $requestStartedAt = null): array
     {
-        $response = $this->server($timeBudget, $clock)->handleMessage(
+        $response = $this->server($timeBudget, $clock, $requestStartedAt)->handleMessage(
             $this->request('tools/call', ['name' => CompactToolList::BATCH_TOOL, 'arguments' => $arguments]),
             $this->context()
         );
@@ -499,7 +543,7 @@ final class WriteBatchTest extends TestCase
         return $response['result'];
     }
 
-    private function server(float $timeBudget = WriteBatch::MAX_TIME_BUDGET, ?\Closure $clock = null): McpServer
+    private function server(float $timeBudget = WriteBatch::MAX_TIME_BUDGET, ?\Closure $clock = null, ?float $requestStartedAt = null): McpServer
     {
         $registry = new ToolRegistry();
         $registry->add(new ToolDefinition('shop_get_context', 'Context', 'Always visible', [], [], null, static fn (): array => ['ok' => true]));
@@ -622,6 +666,15 @@ final class WriteBatchTest extends TestCase
                 return $this->test->finished($recording->tool, $succeeded);
             }
 
+            public function keepingAllVersions(\Closure $batch): mixed
+            {
+                $this->test->versionsHeld[] = true;
+                $result = $batch();
+                $this->test->versionsHeld[] = false;
+
+                return $result;
+            }
+
             public function undoBlocker(int $idShop, int $idSet): ?string
             {
                 return $this->test->blockerOf($idSet);
@@ -632,7 +685,7 @@ final class WriteBatchTest extends TestCase
             }
         };
 
-        return new McpServer($registry, $auditLog, $rateLimiter, '1.0.0', 'Test shop', $logger, true, $journal, $timeBudget, $clock);
+        return new McpServer($registry, $auditLog, $rateLimiter, '1.0.0', 'Test shop', $logger, true, $journal, $timeBudget, $clock, $requestStartedAt);
     }
 
     private function context(): AuthContext

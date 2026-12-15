@@ -69,6 +69,26 @@ class ChangeJournal
         }
     }
 
+    /**
+     * Runs $batch, several recorded calls, without dropping the older versions of the objects
+     * they change (ChangeStore::keepAllVersions()).
+     *
+     * @template T
+     *
+     * @param \Closure(): T $batch
+     *
+     * @return T
+     */
+    public function keepingAllVersions(\Closure $batch): mixed
+    {
+        $this->store->keepAllVersions(true);
+        try {
+            return $batch();
+        } finally {
+            $this->store->keepAllVersions(false);
+        }
+    }
+
     /** Answer of undoBlocker() when the saved set could not be read back. */
     public const BLOCKER_UNKNOWN = 'unknown';
 

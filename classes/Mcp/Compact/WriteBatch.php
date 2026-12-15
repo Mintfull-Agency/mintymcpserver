@@ -181,8 +181,8 @@ final class WriteBatch
 
     /**
      * Half of max_execution_time, between 5 and MAX_TIME_BUDGET seconds (the rule of
-     * Order\OrderDocumentExporter::timeBudget()): the request has already spent some time before
-     * the batch starts, and the answer is written after the last item.
+     * Order\OrderDocumentExporter::timeBudget()), counted from the start of the request: the
+     * answer is written after the last item, which may be longer than the ones before it.
      */
     public static function timeBudget(int $maxExecutionTime): float
     {

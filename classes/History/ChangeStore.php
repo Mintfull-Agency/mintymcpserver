@@ -49,8 +49,21 @@ class ChangeStore
     /** Deepest page a listing serves: further, the offset would overflow. */
     private const MAX_PAGE = 10000;
 
+    /** True while a write batch runs (keepAllVersions()). */
+    private bool $keepAllVersions = false;
+
     public function __construct(private readonly \Db $db)
     {
+    }
+
+    /**
+     * While on, a save drops no version of the objects it changed: a write batch may change one
+     * object more than KEEP_PER_OBJECT times, and each of its items must stay undoable. The next
+     * change of the object made outside a batch brings it back to KEEP_PER_OBJECT versions.
+     */
+    public function keepAllVersions(bool $keep): void
+    {
+        $this->keepAllVersions = $keep;
     }
 
     /**
@@ -147,8 +160,9 @@ class ChangeStore
         }
 
         // A set that cannot be undone (bulk over the limit, incomplete) must not push the older
-        // undoable versions of its objects out of the history.
-        if (null === $note) {
+        // undoable versions of its objects out of the history. Nor must an undo: undoing the last
+        // change of a batch would drop the first ones, still to be undone.
+        if (null === $note && null === $revertsId && !$this->keepAllVersions) {
             $this->keepLatestVersions($idShop, array_map(static fn (ChangeRecord $record): string => $record->objectRef(), $records));
         }
         $this->purgeOld();
