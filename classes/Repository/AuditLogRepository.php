@@ -47,14 +47,33 @@ class AuditLogRepository
         return (int) $log->id;
     }
 
+    /**
+     * Calls of a token. The items of a batch dry run are left out, failed ones included: the batch
+     * itself leaves one counted row, and the items have their own cap (countRecentPreviewsForToken()).
+     */
     public function countRecentForToken(int $idToken, int $seconds): int
+    {
+        return $this->countRecentRows($idToken, $seconds, 'NOT IN');
+    }
+
+    /**
+     * Items of batch dry runs of a token, whatever their outcome.
+     */
+    public function countRecentPreviewsForToken(int $idToken, int $seconds): int
+    {
+        return $this->countRecentRows($idToken, $seconds, 'IN');
+    }
+
+    /**
+     * @param 'IN'|'NOT IN' $previews
+     */
+    private function countRecentRows(int $idToken, int $seconds, string $previews): int
     {
         return (int) $this->db->getValue(
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_mintymcpserver_token` = ' . (int) $idToken
             . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)'
-            // The items of a batch dry run: the batch itself leaves one counted row.
-            . ' AND `status` <> \'' . AuditEntry::STATUS_PREVIEW . '\''
+            . ' AND `status` ' . $previews . ' (\'' . implode('\', \'', AuditEntry::PREVIEW_STATUSES) . '\')'
         );
     }
 

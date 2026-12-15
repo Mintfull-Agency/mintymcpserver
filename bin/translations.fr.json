@@ -237,6 +237,7 @@
 "Later changes to undo first:": "Modifications plus récentes à annuler d'abord :",
 "Limit reached": "Limite atteinte",
 "Preview (nothing changed)": "Aperçu (rien n'a été modifié)",
+"Failed preview (nothing changed)": "Aperçu en échec (rien n'a été modifié)",
 "Limits and network": "Limites et réseau",
 "Login page": "Page de connexion",
 "Look only": "Consulter seulement",

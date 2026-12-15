@@ -175,12 +175,11 @@ final class WriteBatchTest extends TestCase
             [['product_update', AuditEntry::STATUS_PREVIEW], ['product_update', AuditEntry::STATUS_PREVIEW], [CompactToolList::BATCH_TOOL, AuditEntry::STATUS_OK]],
             array_map(static fn (AuditEntry $entry): array => [$entry->tool, $entry->status], $this->audited)
         );
-        self::assertSame(1, $this->rateChecks, 'Only the batch call is checked against the rate limit.');
+        self::assertSame(1, $this->rateChecks, 'Only the batch call is checked against the limit of calls.');
     }
 
     public function testRunBatch_PreviewSearchAndConfirmedRunOf30Items_FitTheDefaultRateLimit(): void
     {
-        // A rate limiter that counts like AuditLogRepository::countRecentForToken(): every row but the previews.
         $this->countingLimit = 60;
         $items = array_map(static fn (int $id): array => ['id' => $id], range(101, 100 + WriteBatch::MAX_ITEMS));
 
@@ -192,6 +191,45 @@ final class WriteBatchTest extends TestCase
         self::assertSame(WriteBatch::MAX_ITEMS, $run['structuredContent']['summary']['ok']);
         self::assertArrayNotHasKey('not_run', $run['structuredContent']);
         self::assertSame(32, $this->countedRows(), '1 for the preview, 1 for the search, 30 for the run.');
+        self::assertSame(WriteBatch::MAX_ITEMS, $this->previewedRows());
+    }
+
+    public function testRunBatch_DryRunWhereEveryItemFails_CountsOnceAndLeavesRoomForTheRun(): void
+    {
+        $this->countingLimit = 60;
+        $forbidden = array_fill(0, WriteBatch::MAX_ITEMS, ['id' => self::FORBIDDEN_ID]);
+        $items = array_map(static fn (int $id): array => ['id' => $id], range(101, 100 + WriteBatch::MAX_ITEMS));
+
+        $failed = $this->batch(['name' => 'product_update', 'items' => $forbidden]);
+
+        self::assertTrue($failed['isError']);
+        self::assertSame(WriteBatch::MAX_ITEMS, $failed['structuredContent']['summary']['failed']);
+        self::assertSame(1, $this->countedRows(), 'The dry run counts as one call, failed items included.');
+        self::assertSame(WriteBatch::MAX_ITEMS, $this->previewedRows());
+        self::assertSame(AuditEntry::STATUS_PREVIEW_FAILED, $this->audited[0]->status);
+
+        $fixed = $this->batch(['name' => 'product_update', 'items' => $items]);
+        $run = $this->batch(['name' => 'product_update', 'items' => $items, 'dry_run' => false]);
+
+        self::assertSame(WriteBatch::MAX_ITEMS, $fixed['structuredContent']['summary']['ok']);
+        self::assertSame(WriteBatch::MAX_ITEMS, $run['structuredContent']['summary']['ok'], 'The confirmed run is not cut by the failed dry run.');
+    }
+
+    public function testRunBatch_DryRunsInALoop_StopAtThePreviewLimit(): void
+    {
+        $this->countingLimit = 40;
+        $items = array_map(static fn (int $id): array => ['id' => $id], range(101, 100 + WriteBatch::MAX_ITEMS));
+
+        $this->batch(['name' => 'product_update', 'items' => $items]);
+        $second = $this->batch(['name' => 'product_update', 'items' => $items])['structuredContent'];
+        $third = $this->batch(['name' => 'product_update', 'items' => $items])['structuredContent'];
+
+        self::assertCount(40, $this->ran, 'The tool never runs more often per minute than the limit, dry run included.');
+        self::assertSame(['items' => 30, 'ok' => 10, 'failed' => 0, 'not_run' => 20], $second['summary']);
+        self::assertSame(WriteBatch::NOT_RUN_RATE_LIMITED, $second['not_run']['reason']);
+        self::assertSame(range(11, 30), $second['not_run']['positions']);
+        self::assertSame(30, $third['summary']['not_run'], 'The first item of a dry run is checked too.');
+        self::assertSame(3, $this->countedRows(), 'A dry run stopped by its cap still counts as one call.');
     }
 
     public function testRunBatch_DryRun_ToolWithoutDryRun_ChecksOnlyAndNeverRunsTheTool(): void
@@ -214,7 +252,7 @@ final class WriteBatchTest extends TestCase
         self::assertCount(4, $this->audited);
         self::assertSame(AuditEntry::STATUS_PREVIEW, $this->audited[0]->status, 'A check is not a successful write.');
         self::assertStringContainsString('only the declared rights and the schema were checked', (string) $this->audited[0]->message);
-        self::assertSame([AuditEntry::STATUS_INVALID, AuditEntry::STATUS_INVALID], [$this->audited[1]->status, $this->audited[2]->status]);
+        self::assertSame([AuditEntry::STATUS_PREVIEW_FAILED, AuditEntry::STATUS_PREVIEW_FAILED], [$this->audited[1]->status, $this->audited[2]->status]);
         self::assertSame(CompactToolList::BATCH_TOOL, $this->audited[3]->tool);
     }
 
@@ -430,11 +468,19 @@ final class WriteBatchTest extends TestCase
     }
 
     /**
-     * Audit rows the rate limit counts: every status but the previews.
+     * Audit rows the rate limit counts as calls, as AuditLogRepository::countRecentForToken().
      */
     private function countedRows(): int
     {
-        return count(array_filter($this->audited, static fn (AuditEntry $entry): bool => AuditEntry::STATUS_PREVIEW !== $entry->status));
+        return count($this->audited) - $this->previewedRows();
+    }
+
+    /**
+     * Audit rows the rate limit counts as previews, as AuditLogRepository::countRecentPreviewsForToken().
+     */
+    private function previewedRows(): int
+    {
+        return count(array_filter($this->audited, static fn (AuditEntry $entry): bool => in_array($entry->status, AuditEntry::PREVIEW_STATUSES, true)));
     }
 
     /**
@@ -557,6 +603,7 @@ final class WriteBatchTest extends TestCase
         });
         $rateLimiter = $this->createStub(RateLimiter::class);
         $rateLimiter->method('isExceeded')->willReturnCallback(fn (): bool => $this->rateLimitReached());
+        $rateLimiter->method('isPreviewExceeded')->willReturnCallback(fn (): bool => null !== $this->countingLimit && $this->previewedRows() >= $this->countingLimit);
         $logger = $this->createStub(ModuleLogger::class);
 
         $journal = new class (new ChangeStore(new \Db()), new FakeShopObjects(), $logger, $this) extends ChangeJournal {

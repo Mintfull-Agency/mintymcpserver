@@ -292,6 +292,7 @@ class McpAdminController extends AbstractAdminController
             'error' => $this->trans('Error', [], self::DOMAIN),
             'rate_limited' => $this->trans('Limit reached', [], self::DOMAIN),
             'preview' => $this->trans('Preview (nothing changed)', [], self::DOMAIN),
+            'preview_failed' => $this->trans('Failed preview (nothing changed)', [], self::DOMAIN),
         ];
     }
 

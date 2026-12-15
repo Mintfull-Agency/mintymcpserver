@@ -39,7 +39,16 @@ final class AuditLogRepositoryTest extends TestCase
 
         self::assertSame(4, $this->repository()->countRecentForToken(9, 60));
         self::assertStringContainsString('`id_mintymcpserver_token` = 9', $this->db->queries[0]);
-        self::assertStringContainsString("`status` <> 'preview'", $this->db->queries[0]);
+        self::assertStringContainsString("`status` NOT IN ('preview', 'preview_failed')", $this->db->queries[0]);
+    }
+
+    public function testCountRecentPreviewsForToken_CountsTheItemsWhateverTheirOutcome(): void
+    {
+        $this->db->value = '7';
+
+        self::assertSame(7, $this->repository()->countRecentPreviewsForToken(9, 60));
+        self::assertStringContainsString('`id_mintymcpserver_token` = 9', $this->db->queries[0]);
+        self::assertStringContainsString("`status` IN ('preview', 'preview_failed')", $this->db->queries[0]);
     }
 
     public function testSearch_NoToolFilter_NoToolCondition(): void

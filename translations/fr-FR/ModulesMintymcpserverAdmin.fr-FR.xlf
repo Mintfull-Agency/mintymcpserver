@@ -794,6 +794,10 @@
         <source>Expires after</source>
         <target state="final">Expire après</target>
       </trans-unit>
+      <trans-unit id="969d3f85b15ffab45829fc5fe4d16e04" approved="yes">
+        <source>Failed preview (nothing changed)</source>
+        <target state="final">Aperçu en échec (rien n'a été modifié)</target>
+      </trans-unit>
       <trans-unit id="21021ea0e52be8e9c599f4dff41e5be0" approved="yes">
         <source>Feature</source>
         <target state="final">Caractéristique</target>
