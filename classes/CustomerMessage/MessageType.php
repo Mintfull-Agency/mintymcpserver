@@ -8,7 +8,7 @@ namespace Mintfull\MintyMcpServer\CustomerMessage;
  * What a message to a customer is for. Each type has its own mail templates and rules, so the
  * assistant fills in fields and never writes an e-mail freely.
  *
- * Order news (delay, missing product) already goes through order_update with customer_message
+ * Order news (delay, missing product) already goes through order_update with message_to_customer
  * (the core order message and its e-mail), and customer service answers through
  * customer_thread_reply: no type here duplicates them.
  */
