@@ -36,6 +36,40 @@ final class OrderWriteServiceTest extends OrderTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{int, ?string, ?string, int}> new status, tracking number, message, shipment of the order
+     */
+    public static function refusedUpdates(): iterable
+    {
+        yield 'tracking number with forbidden characters' => [4, 'TRACK<123>', null, 4];
+        yield 'tracking number on an order without carrier' => [4, 'TRACK123', null, 0];
+        yield 'message with forbidden characters' => [4, null, 'Hello <b>you</b>', 4];
+        yield 'empty message' => [4, null, ' ', 4];
+        yield 'message too long' => [4, null, str_repeat('a', 1601), 4];
+        yield 'unchanged status with a valid tracking number' => [2, 'TRACK123', null, 4];
+    }
+
+    #[DataProvider('refusedUpdates')]
+    public function testUpdate_OneRefusedField_LeavesTheStatusUnchanged(int $idOrderState, ?string $trackingNumber, ?string $message, int $idOrderCarrier): void
+    {
+        \Order::$idOrderCarrier = $idOrderCarrier;
+
+        try {
+            $this->visibleOrderWriter()->update(7, $idOrderState, $trackingNumber, null, $message, 1, self::employee());
+            self::fail('The refused field must fail the call.');
+        } catch (InvalidArgumentsException|ConflictException) {
+            self::assertSame([], \OrderHistory::$states, 'The status was saved, and its email sent, before the refusal.');
+        }
+    }
+
+    public function testUpdate_ValidStatus_IsChanged(): void
+    {
+        $result = $this->visibleOrderWriter()->update(7, 4, null, null, null, 1, self::employee());
+
+        self::assertTrue($result['updated']);
+        self::assertSame([4], \OrderHistory::$states);
+    }
+
     public function testAssertNotCancelState_OtherStatus_IsAllowed(): void
     {
         OrderWriteService::assertNotCancelState(2, 6);
@@ -362,6 +396,8 @@ final class OrderWriteServiceTest extends OrderTestCase
     protected function tearDown(): void
     {
         \Order::$byCart = [];
+        \Order::$idOrderCarrier = 4;
+        \OrderHistory::$states = [];
         parent::tearDown();
     }
 
@@ -374,6 +410,11 @@ final class OrderWriteServiceTest extends OrderTestCase
 
         $this->writer($this->createMock(CustomerRepository::class), $idempotency)
             ->create(3, [], null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'bad key');
+    }
+
+    private function visibleOrderWriter(): OrderWriteService
+    {
+        return new OrderWriteService($this->orders, $this->createMock(CustomerRepository::class), $this->createMock(OrderEditRepository::class), $this->createMock(OrderIdempotencyRepository::class), new ModuleLogger());
     }
 
     private function writer(CustomerRepository $customers, OrderIdempotencyRepository $idempotency): OrderWriteService

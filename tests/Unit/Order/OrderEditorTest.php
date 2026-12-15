@@ -286,7 +286,30 @@ final class OrderEditorTest extends OrderTestCase
         self::assertSame(3, $result['id_order_invoice']);
         self::assertSame(10.0, $result['amount']);
         self::assertSame(10.0, $result['remaining']);
+        self::assertStringNotContainsString('above what is left to pay', $result['note']);
         self::assertStringContainsString('dry_run=false', $result['note']);
+    }
+
+    public function testAddPayment_DryRunAboveWhatIsLeft_WarnsAndRecordsNothing(): void
+    {
+        $this->givenOrder(['total_paid_real' => 50.0]);
+        $this->core->expects(self::never())->method('addPayment');
+
+        $result = $this->editor()->addPayment(7, 80.0, 'Bank transfer', null, null, null, null, 1, self::employee(), true);
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame(10.0, $result['remaining']);
+        self::assertStringStartsWith('The amount is above what is left to pay (10.00 EUR)', $result['note']);
+    }
+
+    public function testAddPayment_DryRunInAnotherCurrency_DoesNotCompareTheAmounts(): void
+    {
+        $this->givenOrder(['total_paid_real' => 50.0]);
+        $this->repository->method('activeCurrencyId')->willReturn(2);
+
+        $result = $this->editor()->addPayment(7, 80.0, 'Bank transfer', 'USD', null, null, null, 1, self::employee(), true);
+
+        self::assertStringNotContainsString('above what is left to pay', $result['note']);
     }
 
     public function testAddDiscount_DryRun_ChecksAndAddsNothing(): void

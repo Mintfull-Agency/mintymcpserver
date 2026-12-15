@@ -166,6 +166,10 @@ class OrderEditor
 
         $idOrderInvoice = $facts['has_invoice'] ? $this->invoiceForPayment($idOrder, $idOrderInvoice) : null;
         if ($dryRun) {
+            $remaining = max(0.0, Money::round($facts['totals']['paid_tax_incl'] - $facts['total_paid_real']));
+            // Only comparable in the order currency.
+            $overpaid = $idCurrency === (int) $facts['id_currency'] && Money::round($amount) > $remaining;
+
             return [
                 'dry_run' => true,
                 'id_order' => $idOrder,
@@ -175,9 +179,10 @@ class OrderEditor
                 'id_order_invoice' => $idOrderInvoice,
                 'total_paid_real' => $facts['total_paid_real'],
                 'total_paid_tax_incl' => $facts['totals']['paid_tax_incl'],
-                'remaining' => max(0.0, Money::round($facts['totals']['paid_tax_incl'] - $facts['total_paid_real'])),
+                'remaining' => $remaining,
                 'order_currency' => $facts['currency'],
-                'note' => 'Nothing was recorded; remaining is what the order still owes before this payment, in order_currency. '
+                'note' => ($overpaid ? sprintf('The amount is above what is left to pay (%.2f %s): check it with the user. ', $remaining, $facts['currency']) : '')
+                    . 'Nothing was recorded; remaining is what the order still owes before this payment, in order_currency. '
                     . 'A payment recorded twice is counted twice. ' . DryRun::CONFIRM,
             ];
         }
