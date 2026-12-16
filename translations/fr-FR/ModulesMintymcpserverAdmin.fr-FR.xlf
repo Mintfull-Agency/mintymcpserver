@@ -1182,6 +1182,26 @@
         <source>PrestaShop permission: %permission%</source>
         <target state="final">Permission PrestaShop : %permission%</target>
       </trans-unit>
+      <trans-unit id="737313b34d04ca65a72e1bbc328ff53e" approved="yes">
+        <source>Preview (nothing changed)</source>
+        <target state="final">Aperçu (rien n'a été modifié)</target>
+      </trans-unit>
+      <trans-unit id="d195c87c5733c3dffe516bb6b6184efd" approved="yes">
+        <source>Preview refused (rights)</source>
+        <target state="final">Aperçu refusé (droits)</target>
+      </trans-unit>
+      <trans-unit id="746c1d30193028d66062c4a67718da08" approved="yes">
+        <source>Preview: error</source>
+        <target state="final">Aperçu : erreur</target>
+      </trans-unit>
+      <trans-unit id="e7ecef439e11a20fd6409b6c09dce0fa" approved="yes">
+        <source>Preview: invalid request</source>
+        <target state="final">Aperçu : demande invalide</target>
+      </trans-unit>
+      <trans-unit id="396647ed8256c11e45201f0c94f29c64" approved="yes">
+        <source>Preview: limit reached</source>
+        <target state="final">Aperçu : limite atteinte</target>
+      </trans-unit>
       <trans-unit id="16ded2dc32322d80ce2362a47f4d7ef4" approved="yes">
         <source>Previous page</source>
         <target state="final">Page précédente</target>

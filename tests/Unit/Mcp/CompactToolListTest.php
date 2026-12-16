@@ -33,12 +33,12 @@ final class CompactToolListTest extends TestCase
     /** @var list<string> */
     private array $ran = [];
 
-    public function testToolsList_CompactMode_ListsContextAndTheThreeTools(): void
+    public function testToolsList_CompactMode_ListsContextAndTheFourTools(): void
     {
         $response = $this->server()->handleMessage($this->request('tools/list'), $this->context([Capability::PRODUCTS_READ, Capability::PRODUCTS_UPDATE]));
 
         self::assertSame(
-            ['shop_get_context', CompactToolList::SEARCH_TOOL, CompactToolList::READ_TOOL, CompactToolList::WRITE_TOOL],
+            ['shop_get_context', CompactToolList::SEARCH_TOOL, CompactToolList::READ_TOOL, CompactToolList::WRITE_TOOL, CompactToolList::BATCH_TOOL],
             array_column($response['result']['tools'], 'name')
         );
         $write = $response['result']['tools'][3]['annotations'];

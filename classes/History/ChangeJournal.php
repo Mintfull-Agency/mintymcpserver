@@ -69,6 +69,50 @@ class ChangeJournal
         }
     }
 
+    /**
+     * Runs $batch, several recorded calls, without dropping the older versions of the objects
+     * they change (ChangeStore::keepAllVersions()).
+     *
+     * @template T
+     *
+     * @param \Closure(): T $batch
+     *
+     * @return T
+     */
+    public function keepingAllVersions(\Closure $batch): mixed
+    {
+        $this->store->keepAllVersions(true);
+        try {
+            return $batch();
+        } finally {
+            $this->store->keepAllVersions(false);
+        }
+    }
+
+    /** Answer of undoBlocker() when the saved set could not be read back. */
+    public const BLOCKER_UNKNOWN = 'unknown';
+
+    /**
+     * Why a change set just saved cannot be undone, or null when change_revert can undo it: what
+     * the recording noted (too many objects, incomplete, several shops) and what the store added
+     * when saving (too large, deletion), read back from the stored set.
+     */
+    public function undoBlocker(int $idShop, int $idSet): ?string
+    {
+        try {
+            $set = $this->store->findOutline($idShop, $idSet);
+        } catch (\Throwable $e) {
+            $this->logger->error('History: change set ' . $idSet . ' could not be read back: ' . $e->getMessage(), ['id_shop' => $idShop]);
+
+            return self::BLOCKER_UNKNOWN;
+        }
+        if (null === $set) {
+            return self::BLOCKER_UNKNOWN;
+        }
+
+        return $set->isUndoable() ? null : ($set->blocker() ?? self::BLOCKER_UNKNOWN);
+    }
+
     public function linkLog(?int $idSet, ?int $idLog): void
     {
         if (null === $idSet || null === $idLog || $idLog <= 0) {

@@ -135,7 +135,10 @@
 .mintymcpserver-status-ok { color: var(--mintymcpserver-color-success); }
 .mintymcpserver-status-error,
 .mintymcpserver-status-denied,
-.mintymcpserver-status-rate_limited { color: var(--mintymcpserver-color-danger); }
+.mintymcpserver-status-rate_limited,
+.mintymcpserver-status-preview_denied,
+.mintymcpserver-status-preview_error,
+.mintymcpserver-status-preview_limited { color: var(--mintymcpserver-color-danger); }
 
 .mintymcpserver-log td {
   font-size: var(--mintymcpserver-font-size-sm);

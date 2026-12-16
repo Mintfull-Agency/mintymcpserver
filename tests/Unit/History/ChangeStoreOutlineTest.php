@@ -70,6 +70,25 @@ final class ChangeStoreOutlineTest extends TestCase
         self::assertSame(['fields' => ['price' => ['before' => '10', 'after' => '12']], 'lang' => []], ChangeStore::decode($db->inserted[1]['data'][0]['payload']));
     }
 
+    public function testSave_WriteBatchOrUndo_DropsNoVersion(): void
+    {
+        $db = new \Db();
+        $store = new ChangeStore($db);
+        $record = new ChangeRecord(ChangeOperation::UPDATE, 'Product', 7, 'Pull', ['fields' => ['price' => ['before' => '10', 'after' => '12']], 'lang' => []]);
+        $counts = static fn (): int => count(array_filter($db->queries, static fn (string $sql): bool => str_contains($sql, 'HAVING COUNT(*) > ' . ChangeStore::KEEP_PER_OBJECT)));
+
+        $store->keepAllVersions(true);
+        $store->save(1, 1, null, 'product_update', ChangeSet::STATUS_DONE, [$record], null);
+        $store->keepAllVersions(false);
+        self::assertSame(0, $counts(), 'An item of a batch.');
+
+        $store->save(1, 1, null, 'change_revert', ChangeSet::STATUS_DONE, [$record], null, 5, true);
+        self::assertSame(0, $counts(), 'An undo: the older changes of its batch are still to be undone.');
+
+        $store->save(1, 1, null, 'product_update', ChangeSet::STATUS_DONE, [$record], null);
+        self::assertSame(1, $counts(), 'A change of its own.');
+    }
+
     public function testPage_ListedSets_AreOutlines(): void
     {
         $db = new \Db();

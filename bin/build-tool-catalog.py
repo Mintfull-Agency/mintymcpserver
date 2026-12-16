@@ -58,7 +58,7 @@ AVAILABILITY_LABELS = {
 }
 
 REVERT_TOOL = 'change_revert'
-COMPACT_RUNNERS = {'shop_run_read_tool', 'shop_run_write_tool'}
+COMPACT_RUNNERS = {'shop_run_read_tool', 'shop_run_write_tool', 'shop_run_write_batch'}
 
 
 class SourceError(Exception):
