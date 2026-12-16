@@ -249,8 +249,8 @@ class McpAdminController extends AbstractAdminController
 
         $page = max(1, $request->query->getInt('page', 1));
         $status = (string) $request->query->get('status', '');
-        $statuses = array_keys($this->statusLabels());
-        if (!in_array($status, $statuses, true)) {
+        $filters = $this->statusFilters();
+        if (!isset($filters[$status])) {
             $status = '';
         }
         $scope = $employee->isSuperAdmin() ? null : (int) $employee->id;
@@ -272,6 +272,7 @@ class McpAdminController extends AbstractAdminController
             'page' => $page,
             'pages' => max(1, (int) ceil($result['total'] / self::LOGS_PER_PAGE)),
             'status' => $status,
+            'statusFilters' => $filters,
             'statuses' => $this->statusLabels(),
             'tool' => $tool,
             'tools' => $tools,
@@ -281,9 +282,12 @@ class McpAdminController extends AbstractAdminController
     }
 
     /**
+     * Choices of the result filter. Refused, invalid and failed also show the dry run items with
+     * that outcome, and the preview choice every dry run item (AuditEntry::statusesOfFilter()).
+     *
      * @return array<string, string>
      */
-    private function statusLabels(): array
+    private function statusFilters(): array
     {
         return [
             'ok' => $this->trans('Done', [], self::DOMAIN),
@@ -292,7 +296,21 @@ class McpAdminController extends AbstractAdminController
             'error' => $this->trans('Error', [], self::DOMAIN),
             'rate_limited' => $this->trans('Limit reached', [], self::DOMAIN),
             'preview' => $this->trans('Preview (nothing changed)', [], self::DOMAIN),
-            'preview_failed' => $this->trans('Failed preview (nothing changed)', [], self::DOMAIN),
+        ];
+    }
+
+    /**
+     * Label of each status in the rows of the log.
+     *
+     * @return array<string, string>
+     */
+    private function statusLabels(): array
+    {
+        return $this->statusFilters() + [
+            'preview_denied' => $this->trans('Preview refused (rights)', [], self::DOMAIN),
+            'preview_invalid' => $this->trans('Preview: invalid request', [], self::DOMAIN),
+            'preview_error' => $this->trans('Preview: error', [], self::DOMAIN),
+            'preview_limited' => $this->trans('Preview: limit reached', [], self::DOMAIN),
         ];
     }
 

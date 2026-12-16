@@ -14,7 +14,7 @@
         <label for="mintymcpserver-status">{{ 'Result'|trans }}</label>
         <select id="mintymcpserver-status" name="status" class="custom-select mintymcpserver-select-auto" onchange="this.form.submit()">
           <option value="">{{ 'All'|trans }}</option>
-          {% for value, label in statuses %}
+          {% for value, label in statusFilters %}
             <option value="{{ value }}" {{ value == status ? 'selected' : '' }}>{{ label }}</option>
           {% endfor %}
         </select>

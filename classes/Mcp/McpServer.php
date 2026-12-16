@@ -364,8 +364,9 @@ final class McpServer
         $notRun = [];
         $notRunReason = null;
         foreach ($batch->items as $index => $item) {
-            // An item is started only if one as long as the longest so far would end in time.
-            if ($now - $startedAt + $longest > $this->batchTimeBudget) {
+            // An item is started only if one as long as the longest so far would end in time. The first
+            // one always runs: after a slow start, the same call sent again would never get further.
+            if ($index > 0 && $now - $startedAt + $longest > $this->batchTimeBudget) {
                 $notRun = range($index, $total - 1);
                 $notRunReason = WriteBatch::NOT_RUN_TIME_BUDGET;
                 break;

@@ -206,7 +206,7 @@ final class WriteBatchTest extends TestCase
         self::assertSame(WriteBatch::MAX_ITEMS, $failed['structuredContent']['summary']['failed']);
         self::assertSame(1, $this->countedRows(), 'The dry run counts as one call, failed items included.');
         self::assertSame(WriteBatch::MAX_ITEMS, $this->previewedRows());
-        self::assertSame(AuditEntry::STATUS_PREVIEW_FAILED, $this->audited[0]->status);
+        self::assertSame(AuditEntry::STATUS_PREVIEW_DENIED, $this->audited[0]->status, 'The log still tells a refusal.');
 
         $fixed = $this->batch(['name' => 'product_update', 'items' => $items]);
         $run = $this->batch(['name' => 'product_update', 'items' => $items, 'dry_run' => false]);
@@ -230,6 +230,7 @@ final class WriteBatchTest extends TestCase
         self::assertSame(range(11, 30), $second['not_run']['positions']);
         self::assertSame(30, $third['summary']['not_run'], 'The first item of a dry run is checked too.');
         self::assertSame(3, $this->countedRows(), 'A dry run stopped by its cap still counts as one call.');
+        self::assertCount(2, array_filter($this->audited, static fn (AuditEntry $entry): bool => AuditEntry::STATUS_PREVIEW_LIMITED === $entry->status));
     }
 
     public function testRunBatch_DryRun_ToolWithoutDryRun_ChecksOnlyAndNeverRunsTheTool(): void
@@ -252,7 +253,7 @@ final class WriteBatchTest extends TestCase
         self::assertCount(4, $this->audited);
         self::assertSame(AuditEntry::STATUS_PREVIEW, $this->audited[0]->status, 'A check is not a successful write.');
         self::assertStringContainsString('only the declared rights and the schema were checked', (string) $this->audited[0]->message);
-        self::assertSame([AuditEntry::STATUS_PREVIEW_FAILED, AuditEntry::STATUS_PREVIEW_FAILED], [$this->audited[1]->status, $this->audited[2]->status]);
+        self::assertSame([AuditEntry::STATUS_PREVIEW_INVALID, AuditEntry::STATUS_PREVIEW_INVALID], [$this->audited[1]->status, $this->audited[2]->status]);
         self::assertSame(CompactToolList::BATCH_TOOL, $this->audited[3]->tool);
     }
 
@@ -359,9 +360,15 @@ final class WriteBatchTest extends TestCase
         $clock = static fn (): float => 100.0;
 
         $late = $this->batch($arguments, timeBudget: 10.0, clock: $clock, requestStartedAt: 89.0)['structuredContent'];
-        self::assertSame([], $this->ran, 'The budget was already spent: nothing is started.');
-        self::assertSame([1, 2], $late['not_run']['positions']);
+        self::assertCount(1, $this->ran, 'The budget was already spent: only the first item runs.');
+        self::assertSame(['items' => 2, 'ok' => 1, 'failed' => 0, 'not_run' => 1], $late['summary']);
+        self::assertSame(WriteBatch::NOT_RUN_TIME_BUDGET, $late['not_run']['reason']);
+        self::assertSame([2], $late['not_run']['positions']);
 
+        $retry = $this->batch(['items' => [['id' => 2]]] + $arguments, timeBudget: 10.0, clock: $clock, requestStartedAt: 89.0)['structuredContent'];
+        self::assertArrayNotHasKey('not_run', $retry, 'Sending the rest again always makes progress.');
+
+        $this->ran = [];
         $inTime = $this->batch($arguments, timeBudget: 10.0, clock: $clock, requestStartedAt: 95.0)['structuredContent'];
         self::assertCount(2, $this->ran);
         self::assertArrayNotHasKey('not_run', $inTime);
@@ -524,7 +531,7 @@ final class WriteBatchTest extends TestCase
      */
     private function previewedRows(): int
     {
-        return count(array_filter($this->audited, static fn (AuditEntry $entry): bool => in_array($entry->status, AuditEntry::PREVIEW_STATUSES, true)));
+        return count(array_filter($this->audited, static fn (AuditEntry $entry): bool => in_array($entry->status, AuditEntry::PREVIEW_STATUS_OF, true)));
     }
 
     /**

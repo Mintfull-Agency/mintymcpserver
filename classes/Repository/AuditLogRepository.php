@@ -73,7 +73,7 @@ class AuditLogRepository
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_mintymcpserver_token` = ' . (int) $idToken
             . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)'
-            . ' AND `status` ' . $previews . ' (\'' . implode('\', \'', AuditEntry::PREVIEW_STATUSES) . '\')'
+            . ' AND `status` ' . $previews . ' (\'' . implode('\', \'', AuditEntry::PREVIEW_STATUS_OF) . '\')'
         );
     }
 
@@ -120,13 +120,16 @@ class AuditLogRepository
     /**
      * One page of the log of a shop, newest first, optionally limited to one employee, status or tool.
      *
+     * @param string|null $status also finds the dry run items with the same outcome (AuditEntry::statusesOfFilter())
+     *
      * @return array{total: int, rows: list<array<string, mixed>>}
      */
     public function search(int $idShop, ?int $idEmployee, ?string $status, int $page, int $perPage, ?string $tool = null): array
     {
         $where = $this->scope($idShop, $idEmployee);
         if (null !== $status && '' !== $status) {
-            $where .= ' AND l.`status` = \'' . pSQL($status) . '\'';
+            $statuses = array_map(static fn (string $value): string => pSQL($value), AuditEntry::statusesOfFilter($status));
+            $where .= ' AND l.`status` IN (\'' . implode('\', \'', $statuses) . '\')';
         }
         if (null !== $tool && '' !== $tool) {
             $where .= ' AND l.`tool` = \'' . pSQL($tool) . '\'';

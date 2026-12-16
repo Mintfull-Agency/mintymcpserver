@@ -29,8 +29,8 @@ final class BatchItem
     }
 
     /**
-     * Status of the audit row of this item: in a dry run, one of AuditEntry::PREVIEW_STATUSES, so
-     * that the rate limit tells it from a call even when it failed or was refused by the cap of previews.
+     * Status of the audit row of this item: in a dry run, the one of AuditEntry::PREVIEW_STATUS_OF
+     * for this outcome, so that the rate limit tells it from a call and the log still says what happened.
      */
     public function auditStatus(string $status): string
     {
@@ -38,7 +38,7 @@ final class BatchItem
             return $status;
         }
 
-        return AuditEntry::STATUS_OK === $status ? AuditEntry::STATUS_PREVIEW : AuditEntry::STATUS_PREVIEW_FAILED;
+        return AuditEntry::PREVIEW_STATUS_OF[$status] ?? AuditEntry::STATUS_PREVIEW_ERROR;
     }
 
     /**
