@@ -8,8 +8,9 @@
 # The module directory is mounted as is, working tree included. In CI, vendor/ is the committed
 # production one; after a local composer install it holds the dev dependencies and a dev autoloader,
 # which hides a forgotten composer build-vendor: the script warns about it.
-# Steps: the module installs, the back office boots, smoke.py calls every read tool, integration.py
-# runs the write scenarios.
+# Steps: the module installs, the back office boots, then PHPUnit (phpunit.sh, in a container): the
+# smoke test calls every read tool, the other tests check the writes in the database.
+# Needs Docker and curl only.
 # Containers are removed at the end; their logs are printed on failure.
 # KEEP=1 keeps the shop running after a successful run, to look at it by hand.
 set -euo pipefail
@@ -18,7 +19,15 @@ MODULE=$(cd "${1:-$HERE/../..}" && pwd)
 IMAGE=${PS_IMAGE:-prestashop/prestashop-flashlight:9.2.0-8.1-nginx}
 DB_IMAGE=${DB_IMAGE:-mariadb:11.4}
 # A free port and per-run names, so that two runs on one machine do not collide.
-PORT=${PORT:-$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
+free_port() {
+    local port
+    for _ in $(seq 1 50); do
+        port=$((20000 + RANDOM % 40000))
+        (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || { echo "$port"; return; }
+    done
+    echo "No free port found" >&2; return 1
+}
+PORT=${PORT:-$(free_port)}
 RUN=mmcp-it-$$
 NET=$RUN-net; DB=$RUN-db; SHOP=$RUN-shop
 
@@ -64,21 +73,8 @@ PS_VERSION=$(docker exec -w /var/www/html "$SHOP" php -r 'require "vendor/autolo
 docker exec "$SHOP" php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'; echo "PrestaShop $PS_VERSION"
 # The only place that knows from which version the order line tools are gone: from PrestaShop 9.2 the
 # core line handlers need the back-office container (OrderLineTools), so the module does not list them.
-# smoke.py counts the tools with it, integration.py checks the order lines with it.
-ORDER_LINES_EDITABLE=$(python3 -I -c 'import sys; print(int(tuple(map(int, sys.argv[1].split(".")[:2])) < (9, 2)))' "$PS_VERSION")
-# Tools the shop lists: those of docs/tool-catalog.json (read from this repository: a release zip
-# does not ship it), except PrettyBlocks (not installed on the
-# test shop), the compact-mode ones (listed instead of the others only when compact mode is on) and
-# the order line tools where they are gone.
-if [ -z "${EXPECTED_TOOLS:-}" ]; then
-    EXPECTED_TOOLS=$(python3 -I - "$HERE/../../docs/tool-catalog.json" "$ORDER_LINES_EDITABLE" <<'PY'
-import json, sys
-tools = json.load(open(sys.argv[1]))['tools']
-skip = set() if sys.argv[2] == '1' else {'order_add_product', 'order_update_product', 'order_delete_product'}
-print(sum(t['group'] not in ('prettyblocks', 'compact') and name not in skip for name, t in tools.items()))
-PY
-)
-fi
+# SmokeTest counts the tools with it, OrderLinesTest checks the order lines with it.
+ORDER_LINES_EDITABLE=$(docker exec "$SHOP" php -r 'echo (int) version_compare($argv[1], "9.2.0", "<");' "$PS_VERSION")
 
 echo "== Install"
 out=$(docker exec -u www-data "$SHOP" php bin/console prestashop:module install mintymcpserver 2>&1 | grep -v WARNING || true)
@@ -100,8 +96,8 @@ docker cp "$HERE/issue-token.php" "$SHOP":/tmp/mmcp-ci/issue-token.php
 KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-token.php)
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
 
-echo "== Smoke test: every read tool"
-python3 -I "$HERE/smoke.py" "http://localhost:$PORT" "$KEY" "$EXPECTED_TOOLS" --reads-only
-
-echo "== Write scenarios"
-DB_CONTAINER="$DB" ORDER_LINES_EDITABLE="$ORDER_LINES_EDITABLE" python3 -I "$HERE/integration.py" "http://localhost:$PORT" "$KEY"
+echo "== PHPUnit: smoke test and writes"
+# The tests run in the test network, on the image of the shop (its PHP has curl and pdo_mysql):
+# MCP_CONNECT_TO sends the requests to the shop container on the URL it answers to.
+export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" ORDER_LINES_EDITABLE
+"$HERE/phpunit.sh" "$NET" "$IMAGE"
