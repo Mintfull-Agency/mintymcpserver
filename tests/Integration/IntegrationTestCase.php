@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Base of the tests that call the MCP endpoint of a real shop (tests/Integration/run.sh).
  *
- * The IDs are those of the demo data of the Flashlight image (customer 2 and its address 2, the
+ * The IDs are those of the demo data of a standard install (customer 2 and its address 2, the
  * mugs 6, 7 and 8 without combinations nor tax, carrier 2, order states 2 "Payment accepted" and
  * 5 "Delivered"): another shop needs its own.
  *

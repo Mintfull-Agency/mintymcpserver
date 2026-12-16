@@ -48,8 +48,8 @@ RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcps
 ## CI and releases
 
 The `prestashop-178` job of `.github/workflows/ci.yml` runs on every push and pull request:
-`build.sh`, then `ci/smoke.sh`, which on a throwaway PrestaShop 1.7.8.11 / PHP 7.4 shop (Flashlight
-image + MariaDB, in Docker):
+`build.sh`, then `ci/smoke.sh`, which on a throwaway PrestaShop 1.7.8.11 / PHP 7.4 shop (official
+`prestashop/prestashop` image installed with its demo data, + MariaDB, in Docker):
 
 - checks that every PHP file of the build parses on PHP 7.4;
 - installs the module;
@@ -57,14 +57,14 @@ image + MariaDB, in Docker):
   (`ci/core-api.php`; the ones the sources check before use are listed there);
 - checks that the back office still boots (a services.yml that Symfony 3.4 rejects takes the whole
   back office down);
-- issues an access key and runs the MCP smoke test (`tests/Integration/issue-token.php` and
-  `tests/Integration/SmokeTest.php` through `phpunit.sh`, shared with the PrestaShop 9 integration
-  tests; PHPUnit runs in a PHP 8 container, `composer:2` by default): the tools of
-  `docs/tool-catalog.json` are listed (all but PrettyBlocks, not installed there, and the
-  compact-mode ones), every read tool is called with generated arguments, then the writes that
-  depend on the 1.7.8 core (order creation, line add, payment, discount, tracking number, cancel
-  products, refund preview, feature and attribute values) and a photo preview (GD). Any internal
-  error fails the job: error code `internal_error`, or a `(reference ...)` in the message.
+- issues an access key and runs the integration tests of the main sources (`tests/Integration`,
+  through `phpunit.sh`; PHPUnit runs in a PHP 8.1 container, the official 9.2 image by default):
+  the tools of `docs/tool-catalog.json` are listed (all but PrettyBlocks, not installed there, and
+  the compact-mode ones), every read tool is called with generated arguments, a photo preview (GD),
+  then the writes checked in the database as on PrestaShop 8 and 9 (order creation, its dry run and
+  `idempotency_key`, refunds, returns, stock, `product_update`, order lines), plus the smoke
+  writes no other test covers (cancel products, feature and attribute values). Any internal error
+  fails the job: error code `internal_error`, or a `(reference ...)` in the message.
 
 The job is **best effort, with no named owner** (`continue-on-error`): a red run does not block a
 pull request, and the build may lag behind `main` until someone repairs this directory. Contributors

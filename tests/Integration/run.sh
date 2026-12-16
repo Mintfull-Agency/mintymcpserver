@@ -3,12 +3,13 @@
 # through MCP what its riskiest writes really do in the database.
 #
 #   tests/Integration/run.sh [module dir]          # default: this repository
-#   PS_IMAGE=prestashop/prestashop-flashlight:9.0.0-8.1-nginx tests/Integration/run.sh
+#   PS_IMAGE=prestashop/prestashop:9.0.0-8.1 tests/Integration/run.sh
 #
 # The module directory is mounted as is, working tree included. In CI, vendor/ is the committed
 # production one; after a local composer install it holds the dev dependencies and a dev autoloader,
 # which hides a forgotten composer build-vendor: the script warns about it.
-# Steps: the module installs, the back office boots, then PHPUnit (phpunit.sh, in a container): the
+# The shop is the official image, installed at start with its demo data (PS_INSTALL_AUTO): a few
+# minutes. Steps: the module installs, the back office boots, then PHPUnit (phpunit.sh, in a container): the
 # smoke test calls every read tool, the other tests check the writes in the database.
 # Needs Docker and curl only.
 # Containers are removed at the end; their logs are printed on failure.
@@ -16,7 +17,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 MODULE=$(cd "${1:-$HERE/../..}" && pwd)
-IMAGE=${PS_IMAGE:-prestashop/prestashop-flashlight:9.2.0-8.1-nginx}
+IMAGE=${PS_IMAGE:-prestashop/prestashop:9.2.0-8.1}
 DB_IMAGE=${DB_IMAGE:-mariadb:11.4}
 # A free port and per-run names, so that two runs on one machine do not collide.
 free_port() {
@@ -34,7 +35,7 @@ NET=$RUN-net; DB=$RUN-db; SHOP=$RUN-shop
 cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
-        echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, admin@prestashop.com / prestashop)"
+        echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
         echo "Remove it with: docker rm -f $SHOP $DB && docker network rm $NET"
         exit 0
     fi
@@ -61,14 +62,24 @@ ready=
 for i in $(seq 1 60); do docker exec "$DB" mariadb -uroot -pprestashop -e 'select 1' >/dev/null 2>&1 && ready=1 && break; sleep 2; done
 [ -n "$ready" ] || { echo "MariaDB did not start within 120 s"; exit 1; }
 docker run -d --name "$SHOP" --network "$NET" -p "127.0.0.1:$PORT:80" \
-    -e MYSQL_HOST="$DB" -e MYSQL_USER=root -e MYSQL_PASSWORD=prestashop -e MYSQL_DATABASE=prestashop \
-    -e PS_DOMAIN="localhost:$PORT" -e DEBUG_MODE=true \
-    -v "$MODULE":/var/www/html/modules/mintymcpserver:ro "$IMAGE" >/dev/null
+    -e DB_SERVER="$DB" -e DB_USER=root -e DB_PASSWD=prestashop -e DB_NAME=prestashop -e DB_PREFIX=ps_ \
+    -e PS_INSTALL_AUTO=1 -e PS_DOMAIN="localhost:$PORT" -e PS_FOLDER_ADMIN=admin-dev -e PS_DEV_MODE=1 \
+    -e ADMIN_MAIL=demo@prestashop.com -e ADMIN_PASSWD=prestashop_demo \
+    -e PS_COUNTRY=fr \
+    -v "$MODULE":/var/www/html/modules/mintymcpserver:ro "$IMAGE" \
+    sh -c 'sed -i "s|rm -r /var/www/html/|rm -rf /var/www/html/|" /tmp/docker_run.sh && exec /tmp/docker_run.sh' >/dev/null
+# The image installs PrestaShop (demo data included) before it starts Apache. Its start script
+# (/tmp/docker_run.sh) then removes the install folder with rm -r, under set -e: on 9.2 the
+# installer has already removed it and the container stops. The command passed to the image makes
+# it rm -rf before running the script as usual. PS_COUNTRY=fr: the
+# address of the demo customer the tests order for is in France, and the installer activates the
+# default country only on some versions (1.7.8): elsewhere carrier 2 cannot deliver it.
 ready=
-for i in $(seq 1 90); do
-    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && ready=1 && break; sleep 2
+# -L: on PrestaShop 8 the home page redirects to the URL of the language.
+for i in $(seq 1 300); do
+    [ "$(curl -s -L -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && ready=1 && break; sleep 2
 done
-[ -n "$ready" ] || { echo "The shop did not answer 200 within 180 s"; exit 1; }
+[ -n "$ready" ] || { echo "The shop was not installed and answering 200 within 600 s"; exit 1; }
 PS_VERSION=$(docker exec -w /var/www/html "$SHOP" php -r 'require "vendor/autoload.php"; echo PrestaShop\PrestaShop\Core\Version::VERSION;')
 docker exec "$SHOP" php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'; echo "PrestaShop $PS_VERSION"
 # The only place that knows from which version the order line tools are gone: from PrestaShop 9.2 the
