@@ -8,7 +8,7 @@ or when a tool reports an internal error (an exception inside PrestaShop or the 
 them is not enough to hide a failure. Refusals of the generated arguments ("does not exist",
 "nothing to update"...) are expected and pass.
 """
-import json, os, re, sys
+import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mcp_client  # noqa: E402
@@ -30,14 +30,9 @@ def call(method, params, fail=True):
         return None
     result = data['result']
     text = ' '.join(c.get('text', '') for c in result.get('content', []))
-    if result.get('isError') and is_internal(result, text) and fail:
+    if result.get('isError') and mcp_client.is_internal(result, text) and fail:
         failures.append(f'{params.get("name")}: {text[:300]}')
     return result, text
-
-
-def is_internal(result, text):
-    error = (result.get('structuredContent') or {}).get('error') or {}
-    return error.get('code') == 'internal_error' or re.search(r'\(reference [0-9a-f]+\)', text) is not None
 
 
 def sample(name, schema):

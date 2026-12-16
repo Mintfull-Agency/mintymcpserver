@@ -51,10 +51,10 @@ docker run -d --name "$DB" --network "$NET" -e MARIADB_ROOT_PASSWORD=prestashop 
 ready=
 for i in $(seq 1 60); do docker exec "$DB" mariadb -uroot -pprestashop -e 'select 1' >/dev/null 2>&1 && ready=1 && break; sleep 2; done
 [ -n "$ready" ] || { echo "MariaDB did not start within 120 s"; exit 1; }
-docker run -d --name "$SHOP" --network "$NET" -p "$PORT:80" \
+docker run -d --name "$SHOP" --network "$NET" -p "127.0.0.1:$PORT:80" \
     -e MYSQL_HOST="$DB" -e MYSQL_USER=root -e MYSQL_PASSWORD=prestashop -e MYSQL_DATABASE=prestashop \
     -e PS_DOMAIN="localhost:$PORT" -e DEBUG_MODE=true \
-    -v "$MODULE":/var/www/html/modules/mintymcpserver "$IMAGE" >/dev/null
+    -v "$MODULE":/var/www/html/modules/mintymcpserver:ro "$IMAGE" >/dev/null
 ready=
 for i in $(seq 1 90); do
     [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && ready=1 && break; sleep 2
@@ -66,11 +66,12 @@ docker exec "$SHOP" php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'; echo "PrestaSho
 # core line handlers need the back-office container (OrderLineTools), so the module does not list them.
 # smoke.py counts the tools with it, integration.py checks the order lines with it.
 ORDER_LINES_EDITABLE=$(python3 -I -c 'import sys; print(int(tuple(map(int, sys.argv[1].split(".")[:2])) < (9, 2)))' "$PS_VERSION")
-# Tools the shop lists: those of docs/tool-catalog.json, except PrettyBlocks (not installed on the
+# Tools the shop lists: those of docs/tool-catalog.json (read from this repository: a release zip
+# does not ship it), except PrettyBlocks (not installed on the
 # test shop), the compact-mode ones (listed instead of the others only when compact mode is on) and
 # the order line tools where they are gone.
 if [ -z "${EXPECTED_TOOLS:-}" ]; then
-    EXPECTED_TOOLS=$(python3 -I - "$MODULE/docs/tool-catalog.json" "$ORDER_LINES_EDITABLE" <<'PY'
+    EXPECTED_TOOLS=$(python3 -I - "$HERE/../../docs/tool-catalog.json" "$ORDER_LINES_EDITABLE" <<'PY'
 import json, sys
 tools = json.load(open(sys.argv[1]))['tools']
 skip = set() if sys.argv[2] == '1' else {'order_add_product', 'order_update_product', 'order_delete_product'}

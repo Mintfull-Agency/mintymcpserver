@@ -3,7 +3,7 @@
 Both scripts run with python3 -I, which leaves their own folder out of sys.path: they add it
 before importing this module.
 """
-import json, urllib.error, urllib.request
+import json, re, urllib.error, urllib.request
 
 PROTOCOL_VERSION = '2025-06-18'
 
@@ -27,3 +27,10 @@ def post(base, key, method, params, timeout=120):
         return json.loads(body)
     except ValueError:
         raise ValueError(f'not JSON: {body[:300]!r}') from None
+
+
+def is_internal(result, text):
+    """True when a tool error is a module crash (internal_error, or a message with a log reference),
+    not a refusal the tool meant."""
+    error = (result.get('structuredContent') or {}).get('error') or {}
+    return error.get('code') == 'internal_error' or re.search(r'\(reference [0-9a-f]+\)', text) is not None

@@ -48,6 +48,8 @@ def tool(name, args, expect_error=False):
     if bool(result.get('isError')) != expect_error:
         raise Failure(f'{name} {json.dumps(args)}: {"error" if result.get("isError") else "no error"}: {text[:400]}')
     if expect_error:
+        if mcp_client.is_internal(result, text):
+            raise Failure(f'{name} {json.dumps(args)}: crashed instead of refusing: {text[:400]}')
         return text
     structured = result.get('structuredContent')
     return structured if isinstance(structured, dict) else {}
