@@ -38,14 +38,14 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
-        echo "Remove it with: docker rm -f $SHOP $DB && docker network rm $NET"
+        echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         rm -f "$LINT"; exit 0
     fi
     if [ $status -ne 0 ]; then
         echo "::group::shop logs"; docker logs "$SHOP" 2>&1 | tail -50 || true
         docker exec "$SHOP" sh -c 'tail -n 40 var/logs/*.log' 2>/dev/null || true; echo "::endgroup::"
     fi
-    docker rm -f "$SHOP" "$DB" >/dev/null 2>&1 || true
+    docker rm -fv "$SHOP" "$DB" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     rm -f "$LINT"
     exit $status
@@ -102,7 +102,6 @@ docker cp "$SHARED/issue-token.php" "$SHOP":/tmp/mmcp-ci/issue-token.php
 KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-token.php)
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
 echo "== PHPUnit: smoke test and writes"
-# 1.7.8 has the order line tools (ORDER_LINES_EDITABLE=1); MCP_SMOKE_WRITES=1 also runs the smoke
-# test's writes that no other test covers (cancel products, feature and attribute values...).
+# 1.7.8 has the order line tools (ORDER_LINES_EDITABLE=1).
 MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" \
-    ORDER_LINES_EDITABLE=1 MCP_SMOKE_WRITES=1 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE"
+    ORDER_LINES_EDITABLE=1 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE"

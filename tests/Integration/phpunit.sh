@@ -4,7 +4,7 @@
 #   tests/Integration/phpunit.sh <docker network> <PHP image> [phpunit arguments...]
 #
 # Called by run.sh and build/prestashop-1.7.8/ci/smoke.sh, which set the environment the tests read
-# (MCP_BASE_URL, MCP_CONNECT_TO, MCP_KEY, MCP_DB_HOST, ORDER_LINES_EDITABLE, MCP_SMOKE_WRITES).
+# (MCP_BASE_URL, MCP_CONNECT_TO, MCP_KEY, MCP_DB_HOST, ORDER_LINES_EDITABLE).
 # The PHP image needs PHP 8.1+ with curl, and pdo_mysql for the tests that read the database.
 #
 # PHPUnit and the other dev dependencies of composer.lock are installed in a Docker volume, not in
@@ -18,8 +18,8 @@ shift 2
 VOLUME=${TEST_VENDOR_VOLUME:-mintymcpserver-test-vendor}
 COMPOSER_IMAGE=${COMPOSER_IMAGE:-composer:2}
 
-docker run --rm -v "$REPO":/app:ro -v "$VOLUME":/vendor -e COMPOSER_VENDOR_DIR=/vendor -w /app \
+docker run --rm -v "$REPO":/app:ro -v "$VOLUME":/deps -e COMPOSER_VENDOR_DIR=/deps/vendor -w /app \
     "$COMPOSER_IMAGE" install --no-interaction --no-progress --quiet
-docker run --rm --network "$NET" --entrypoint "" -v "$REPO":/app:ro -v "$VOLUME":/vendor -w /app \
-    -e MCP_BASE_URL -e MCP_CONNECT_TO -e MCP_KEY -e MCP_DB_HOST -e ORDER_LINES_EDITABLE -e MCP_SMOKE_WRITES \
-    "$RUNNER" php /vendor/bin/phpunit -c tests/Integration/phpunit.xml.dist --testdox "$@"
+docker run --rm --network "$NET" --entrypoint "" -v "$REPO":/app:ro -v "$VOLUME":/deps -w /app \
+    -e MCP_BASE_URL -e MCP_CONNECT_TO -e MCP_KEY -e MCP_DB_HOST -e ORDER_LINES_EDITABLE \
+    "$RUNNER" php /deps/vendor/bin/phpunit -c tests/Integration/phpunit.xml.dist --testdox "$@"

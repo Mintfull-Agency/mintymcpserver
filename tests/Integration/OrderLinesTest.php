@@ -35,11 +35,11 @@ final class OrderLinesTest extends IntegrationTestCase
         $idOrder = self::newOrder([6 => 1]);
         self::tool('order_add_product', ['id_order' => $idOrder, 'id_product' => 7, 'quantity' => 2, 'unit_price_tax_incl' => 11.9]);
         $line = self::detail($idOrder, 7);
-        self::assertSame('2', $line['product_quantity'], 'added line');
+        self::assertSame(['2', 11.9, 9.92], [$line['product_quantity'], self::num($line['unit_price_tax_incl']), self::num($line['unit_price_tax_excl'])], 'added line, 20% VAT');
 
         self::tool('order_update_product', ['id_order' => $idOrder, 'id_order_detail' => (int) $line['id_order_detail'], 'quantity' => 3, 'unit_price_tax_incl' => 10]);
         $line = self::detail($idOrder, 7);
-        self::assertSame(['3', 30.0], [$line['product_quantity'], self::num($line['total_price_tax_incl'])], 'updated line');
+        self::assertSame(['3', 30.0, 25.0], [$line['product_quantity'], self::num($line['total_price_tax_incl']), self::num($line['total_price_tax_excl'])], 'updated line, 20% VAT');
 
         $removed = ['id_order' => $idOrder, 'id_order_detail' => (int) self::detail($idOrder, 6)['id_order_detail']];
         self::tool('order_delete_product', $removed); // dry_run by default

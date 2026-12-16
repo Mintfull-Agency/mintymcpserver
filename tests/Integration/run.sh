@@ -36,21 +36,21 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
-        echo "Remove it with: docker rm -f $SHOP $DB && docker network rm $NET"
+        echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         exit 0
     fi
     if [ $status -ne 0 ]; then
         echo "::group::shop logs"; docker logs "$SHOP" 2>&1 | tail -50 || true
         docker exec "$SHOP" sh -c 'grep -h -E "\.(ERROR|CRITICAL)" var/logs/*.log | tail -n 20' 2>/dev/null || true; echo "::endgroup::"
     fi
-    docker rm -f "$SHOP" "$DB" >/dev/null 2>&1 || true
+    docker rm -fv "$SHOP" "$DB" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     exit $status
 }
 trap cleanup EXIT
 
 # git status, not git diff: the dev packages composer install adds are untracked directories.
-if git -C "$MODULE" rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git -C "$MODULE" status --porcelain -- vendor)" ]; then
+if git -C "$MODULE" rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git -C "$MODULE" status --porcelain -- vendor ':(exclude)vendor/composer/installed.php')" ]; then
     echo "WARNING: vendor/ differs from the committed one (composer install?): this run does not test the"
     echo "         autoloader that ships. Run composer build-vendor first to test it."
 fi

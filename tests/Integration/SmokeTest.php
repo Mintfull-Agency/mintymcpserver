@@ -52,22 +52,20 @@ final class SmokeTest extends IntegrationTestCase
 
     /**
      * Writes that go through the core order commands and differ between PrestaShop versions,
-     * without checking their effect: only for the 1.7.8 build (MCP_SMOKE_WRITES=1). On PrestaShop
-     * 9, the other tests of this folder check what these writes do in the database.
+     * without checking their effect: the other tests of this folder check what most of them do in the
+     * database, not cancel_products, real payments and discounts, feature and attribute values.
      */
     public function testVersionDependentWrites_DemoData_AnswerWithoutError(): void
     {
-        if ('1' !== getenv('MCP_SMOKE_WRITES')) {
-            self::markTestSkipped('MCP_SMOKE_WRITES=1 only (1.7.8 build): the other tests check these writes.');
-        }
-
         $failures = [];
         $order = self::write($failures, 'order_create', self::orderArgs([6 => 2], 10) + ['id_address_invoice' => self::ADDRESS]);
         $idOrder = $order['id_order'] ?? null;
         if (null !== $idOrder) {
             $lines = self::write($failures, 'order_get', ['id_order' => $idOrder])['lines'] ?? [];
             $idDetail = $lines[0]['id_order_detail'] ?? null;
-            self::write($failures, 'order_add_product', ['id_order' => $idOrder, 'id_product' => 8, 'quantity' => 1, 'unit_price_tax_incl' => 11.9]);
+            if (self::orderLinesEditable()) {
+                self::write($failures, 'order_add_product', ['id_order' => $idOrder, 'id_product' => 8, 'quantity' => 1, 'unit_price_tax_incl' => 11.9]);
+            }
             self::write($failures, 'order_add_payment', ['id_order' => $idOrder, 'amount' => 1.5, 'payment_method' => 'Bank wire']);
             self::write($failures, 'order_add_discount', ['id_order' => $idOrder, 'name' => 'ci', 'type' => 'percent', 'value' => '10']);
             self::write($failures, 'order_update', ['id_order' => $idOrder, 'tracking_number' => 'CI1', 'internal_note' => 'ci']);

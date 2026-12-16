@@ -12,8 +12,8 @@ use PHPUnit\Framework\TestCase;
  * Base of the tests that call the MCP endpoint of a real shop (tests/Integration/run.sh).
  *
  * The IDs are those of the demo data of a standard install (customer 2 and its address 2, the
- * mugs 6, 7 and 8 without combinations nor tax, carrier 2, order states 2 "Payment accepted" and
- * 5 "Delivered"): another shop needs its own.
+ * mugs 6, 7 and 8 without combinations, taxed at 20% with PS_COUNTRY=fr, carrier 2, order states
+ * 2 "Payment accepted" and 5 "Delivered"): another shop needs its own.
  *
  * Environment, set by run.sh: MCP_BASE_URL, MCP_KEY, MCP_CONNECT_TO (optional), MCP_DB_HOST (the
  * MariaDB container, for the tests that read the database) and ORDER_LINES_EDITABLE (0 or 1, from
