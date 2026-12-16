@@ -39,7 +39,7 @@ def rpc(method, params):
 
 
 def tool(name, args, expect_error=False):
-    """Calls a tool; returns its structured answer. Fails on an error unless expect_error."""
+    """Calls a tool; returns its structured answer, or its error text with expect_error. Fails on an unexpected outcome."""
     data = rpc('tools/call', {'name': name, 'arguments': args})
     if 'error' in data:
         raise Failure(f'{name}: JSON-RPC error {data["error"]}')
@@ -47,6 +47,8 @@ def tool(name, args, expect_error=False):
     text = ' '.join(c.get('text', '') for c in result.get('content', []))
     if bool(result.get('isError')) != expect_error:
         raise Failure(f'{name} {json.dumps(args)}: {"error" if result.get("isError") else "no error"}: {text[:400]}')
+    if expect_error:
+        return text
     structured = result.get('structuredContent')
     return structured if isinstance(structured, dict) else {}
 
@@ -172,10 +174,18 @@ def order_create_idempotency():
     entry = one(f'SELECT id_order FROM ps_mintymcpserver_order_idempotency WHERE key_hash = "{hashlib.sha256(key.encode()).hexdigest()}"')
     expect(entry['id_order'], str(first['id_order']), 'idempotency entry')
 
-    # The same key with other arguments is refused, and creates nothing.
+    # A dry run with a used key tells what the real call would do, and writes nothing.
+    before = footprint()
+    preview = tool('order_create', {**ORDER_ARGS, 'idempotency_key': key, 'dry_run': True})
+    expect(preview.get('idempotency_key_used_by'), first['id_order'], 'dry run with a used key')
     other = {**ORDER_ARGS, 'products': [{'id_product': 6, 'quantity': 3}], 'idempotency_key': key}
-    tool('order_create', other, expect_error=True)
-    expect(count('ps_orders'), orders + 1, 'orders after the same key with other arguments')
+    preview = tool('order_create', {**other, 'dry_run': True})
+    expect('already used with other arguments' in preview.get('idempotency_key', ''), True, 'dry run with a used key and other arguments')
+
+    # The same key with other arguments is refused for that reason, and creates nothing, not even a cart.
+    error = tool('order_create', other, expect_error=True)
+    expect('already used' in error, True, f'refusal of the same key with other arguments ({error[:200]})')
+    expect(footprint(), before, 'orders, lines, carts and stock after the dry runs and the refusal')
 
 
 def order_writes_dry_run():
@@ -320,8 +330,11 @@ def order_lines():
     expect(num(order['total_paid_tax_incl']), paid_total(order), 'total paid recomputed')
 
 
-SCENARIOS = [order_create, order_create_dry_run, order_create_idempotency, order_writes_dry_run, order_refund_partial, order_refund_standard, order_return_products,
-             stock_set_quantity, product_update, order_lines]
+SCENARIOS = [
+    order_create, order_create_dry_run, order_create_idempotency, order_writes_dry_run,
+    order_refund_partial, order_refund_standard, order_return_products,
+    stock_set_quantity, product_update, order_lines,
+]
 
 def stock_reset():
     """The orders of the scenarios use up the mugs: back to a known level first."""
