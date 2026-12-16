@@ -275,6 +275,10 @@ final class McpServer
      * something is its own change set, as a direct call: changes_revert_batch with their ids undoes
      * the batch. The loop stops at the time budget or at the rate limit; the rest is not_run.
      *
+     * One confirmation token covers the whole batch, checked here before the first item: a dry run
+     * issues it for the items whose preview succeeded, and a confirmed run that stopped early issues
+     * one for the items it did not run.
+     *
      * @param array<mixed> $arguments
      *
      * @return array<string, mixed>
@@ -310,15 +314,36 @@ final class McpServer
 
             return self::toolError($message, 'wrong_runner', sprintf('%s only runs tools that change the shop. Nothing was changed.', CompactToolList::BATCH_TOOL));
         }
-        $position = WriteBatch::offersDryRun($tool) ? $batch->itemSettingDryRun() : null;
-        if (null !== $position) {
-            $message = sprintf('Item %d sets dry_run: set it once, on the batch, for every item.', $position);
-            $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_INVALID, $message, $startedAt);
+        if (WriteBatch::offersDryRun($tool)) {
+            foreach ([DryRunContract::ARGUMENT, WriteConfirmation::ARGUMENT] as $argument) {
+                $position = $batch->itemSetting($argument);
+                if (null === $position) {
+                    continue;
+                }
+                $message = sprintf('Item %d sets %s: set it once, on the batch, for every item.', $position, $argument);
+                $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_INVALID, $message, $startedAt);
 
-            return self::toolError($message, 'invalid_argument', 'Remove dry_run from the items and call again with dry_run true (preview) or false (run). Nothing was changed.');
+                return self::toolError($message, 'invalid_argument', sprintf('Remove %s from the items and call again with dry_run true (preview) or false (run). Nothing was changed.', $argument));
+            }
         }
 
         $mode = $batch->mode($tool);
+        $mustConfirm = null !== $this->confirmations && $this->confirmationRequired;
+        if ($mustConfirm && WriteBatch::MODE_RUN === $mode) {
+            try {
+                $refusal = $this->confirmations->redeem($runner->name, $batch->confirmedArguments(), $batch->confirmationToken, $context);
+            } catch (\Throwable $e) {
+                // The token store failed (lock wait timeout, lost connection): no item has started.
+                return $this->internalError($runner, $context, $arguments, $startedAt, $e, null)[0];
+            }
+            if (null !== $refusal) {
+                $message = $refusal->message($runner->name);
+                $this->audit($context, $runner->name, $runner->logArguments, $arguments, AuditEntry::STATUS_DENIED, $message, $startedAt);
+
+                return self::toolError($message, 'confirmation_required', WriteBatch::refusalHint($refusal), [WriteConfirmation::ARGUMENT => $refusal->value]);
+            }
+        }
+
         $reference = bin2hex(random_bytes(4));
         $total = count($batch->items);
         // A real run counts each item as a call. A dry run counts as one call (its own audit row
@@ -343,7 +368,11 @@ final class McpServer
                 $failed
             ), $startedAt);
         }
-        $answer = $batch->answer($tool, $results, $notRun, $notRunReason);
+        // A dry run confirms what it previewed, and nothing else. A confirmed run that stopped early
+        // hands over to a new token for the rest: these items were confirmed with the token it spent.
+        $covered = $preview ? WriteBatch::succeeded($results) : ($mustConfirm ? $notRun : []);
+        $confirmation = [] === $covered ? null : $this->issueConfirmation($runner, $batch->confirmedArguments($covered), $context);
+        $answer = $batch->answer($tool, $results, $notRun, $notRunReason, $confirmation, $mustConfirm);
 
         return [
             'content' => [['type' => 'text', 'text' => Json::encode($answer)], ['type' => 'text', 'text' => (string) $answer['next_step']]],

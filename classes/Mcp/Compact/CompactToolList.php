@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Mcp\Compact;
 
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmation;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\Security\AuthContext;
@@ -201,18 +202,23 @@ final class CompactToolList
             'Run one write tool on several items',
             'Run the same shop tool that changes data on 1 to ' . WriteBatch::MAX_ITEMS . ' items in one call, e.g. the same price change on 20 products, so that the user confirms once. '
             . 'dry_run is true by default: when the tool offers dry_run, every item runs as a dry run and its preview is returned (each preview reads the shop as it is now, so several items on the same object do not add up: two "+10 %" on a price of 10 each preview 11, the real run gives 12.10); otherwise nothing runs and only the declared rights and the argument schema are checked (the checks on the objects and the shop run only for real). '
-            . 'Show the previews, get the user\'s confirmation, then call again with dry_run false: every item runs, a failing item does not stop the others, and each item is its own change of the history (the answer gives the change_ids to undo with changes_revert_batch, and says which items cannot be undone). '
-            . 'A dry run counts as one call for the rate limit, and the items previewed per minute have the same limit, counted apart; in a real run each item counts as one call. The batch stops at the limit or when the request runs out of time, returning the positions of the items not run, to send again. If a real run returns no answer (timeout, lost connection), some items may have been saved: check changes_list before sending anything again. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
+            . 'Show the previews, get the user\'s confirmation, then call again with dry_run false and, when the shop requires it, the confirmation_token of the dry run, which covers only the items that went through it (positions in confirmation_covers): every item runs, a failing item does not stop the others, and each item is its own change of the history (the answer gives the change_ids to undo with changes_revert_batch, and says which items cannot be undone). '
+            . 'A dry run counts as one call for the rate limit, and the items previewed per minute have the same limit, counted apart; in a real run each item counts as one call. The batch stops at the limit or when the request runs out of time, returning the positions of the items not run, to send again (with the new confirmation_token of that answer when the shop requires one). If a real run returns no answer (timeout, lost connection), some items may have been saved: check changes_list before sending anything again. Refuses read-only tools: use ' . self::READ_TOOL . ' for them.',
             [
                 'name' => ['type' => 'string', 'description' => 'Exact name of a write tool, as returned by ' . self::SEARCH_TOOL . '.', 'maxLength' => 64],
                 'items' => [
                     'type' => 'array',
-                    'description' => 'Arguments of each run of the tool, following its inputSchema, without dry_run (set it once, on the batch).',
+                    'description' => 'Arguments of each run of the tool, following its inputSchema, without dry_run and confirmation_token (set them once, on the batch).',
                     'minItems' => 1,
                     'maxItems' => WriteBatch::MAX_ITEMS,
                     'items' => ['type' => 'object', 'additionalProperties' => true],
                 ],
                 'dry_run' => ['type' => 'boolean', 'description' => 'true (default): previews or checks only, nothing is changed. false: runs every item.', 'default' => true],
+                WriteConfirmation::ARGUMENT => [
+                    'type' => 'string',
+                    'description' => sprintf('With dry_run=false: the confirmation_token of the answer that covers these items, sent unchanged and in the same order (single use, valid %d minutes). Ignored with dry_run=true.', intdiv(WriteConfirmation::TTL_SECONDS, 60)),
+                    'maxLength' => 64,
+                ],
             ],
             ['name', 'items'],
             null,
