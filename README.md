@@ -247,6 +247,7 @@ Integration tests run the module on a real PrestaShop 8 or 9 (Docker, a throwawa
 tests/Integration/run.sh                                                          # PrestaShop 9.2.0
 PS_IMAGE=prestashop/prestashop:9.0.0-8.1 tests/Integration/run.sh
 KEEP=1 tests/Integration/run.sh                                                   # keep the shop to look at it
+KEEP=1 MULTISTORE=0 tests/Integration/run.sh                                      # keep it as a single shop
 ```
 
 ### PrestaShop 8 and 9

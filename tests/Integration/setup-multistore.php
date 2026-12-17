@@ -11,7 +11,8 @@ declare(strict_types=1);
  * The second shop is in the default group (stock and customers not shared), on its own domain, with
  * every piece of data of shop 1 copied as the back office does it (Shop::copyShopData): products,
  * prices, stock, carriers, modules. Its customer has an address in France, like the demo customer of
- * shop 1. Rerunnable: an existing second shop and its customer are kept.
+ * shop 1. Rerunnable: an existing second shop and its customer are kept, and each step is checked on
+ * its own, so that a rerun completes a setup that stopped halfway.
  * Still PHP 7.4: the 1.7.8 job runs it too.
  */
 define('_PS_ADMIN_DIR_', getcwd() . '/admin-dev');
@@ -27,6 +28,8 @@ use Mintfull\MintyMcpServer\Service\TokenIssuer;
 
 const SHOP_NAME = 'Second shop';
 const CUSTOMER_EMAIL = 'second-shop@example.com';
+// Set once the data of shop 1 is copied: copyShopData() only does INSERT IGNORE, a rerun is safe.
+const COPIED = 'MMCP_CI_SECOND_SHOP_COPIED';
 
 $domain = $argv[1] ?? '';
 if ('' === $domain) {
@@ -39,9 +42,9 @@ $fail = static function (string $message): void {
     exit(1);
 };
 
+$first = new Shop(1);
 $idShop = (int) Shop::getIdByName(SHOP_NAME);
 if (0 === $idShop) {
-    $first = new Shop(1);
     $shop = new Shop();
     $shop->name = SHOP_NAME;
     $shop->id_shop_group = (int) $first->id_shop_group;
@@ -52,12 +55,16 @@ if (0 === $idShop) {
         $fail('The second shop could not be created.');
     }
     $idShop = (int) $shop->id;
+}
+if ((int) Configuration::getGlobalValue(COPIED) !== $idShop) {
     // Every table, as the back office with every box ticked: without a list, copyShopData() adds
     // "currency" to an empty one and copies the currencies only. It reads the categories of the
     // back-office form for product_shop: none here.
     $_POST['categoryBox'] = [];
-    $shop->copyShopData(1, array_fill_keys(array_keys(Shop::getAssoTables()), true));
-
+    (new Shop($idShop))->copyShopData(1, array_fill_keys(array_keys(Shop::getAssoTables()), true));
+    Configuration::updateGlobalValue(COPIED, $idShop);
+}
+if (!Db::getInstance()->getValue('SELECT id_shop_url FROM ' . _DB_PREFIX_ . 'shop_url WHERE id_shop = ' . $idShop)) {
     $url = new ShopUrl();
     $url->id_shop = $idShop;
     $url->domain = $domain;
@@ -76,12 +83,8 @@ if (!Tools::generateHtaccess()) {
     $fail('The .htaccess file could not be written.');
 }
 
-$idCustomer = 0;
-foreach (Customer::getCustomersByEmail(CUSTOMER_EMAIL) as $row) {
-    if ((int) $row['id_shop'] === $idShop) {
-        $idCustomer = (int) $row['id_customer'];
-    }
-}
+// Not Customer::getCustomersByEmail(): it only looks in the shop of the context, the first one.
+$idCustomer = (int) Db::getInstance()->getValue('SELECT id_customer FROM ' . _DB_PREFIX_ . 'customer WHERE email = \'' . pSQL(CUSTOMER_EMAIL) . '\' AND id_shop = ' . $idShop . ' AND deleted = 0');
 if (0 === $idCustomer) {
     $customer = new Customer();
     $customer->id_shop = $idShop;
@@ -96,7 +99,9 @@ if (0 === $idCustomer) {
     }
     $customer->updateGroup([(int) $customer->id_default_group]);
     $idCustomer = (int) $customer->id;
-
+}
+$idAddress = (int) Address::getFirstCustomerAddressId($idCustomer);
+if (0 === $idAddress) {
     $address = new Address();
     $address->id_customer = $idCustomer;
     $address->id_country = (int) Country::getByIso('FR');
@@ -109,8 +114,8 @@ if (0 === $idCustomer) {
     if (!$address->add()) {
         $fail('The address of the customer of the second shop could not be created.');
     }
+    $idAddress = (int) $address->id;
 }
-$idAddress = (int) Address::getFirstCustomerAddressId($idCustomer);
 
 $all = array_map(static function ($capability) {
     return $capability->value;

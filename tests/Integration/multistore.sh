@@ -17,8 +17,11 @@ DOMAIN="shop2.localhost:$PORT"
 
 docker exec "$SHOP" mkdir -p /tmp/mmcp-ci
 docker cp "$HERE/setup-multistore.php" "$SHOP":/tmp/mmcp-ci/setup-multistore.php
-# Last line: PS_DEV_MODE may print notices before it.
-MCP_SHOP2=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/setup-multistore.php "$DOMAIN" | tail -n 1)
-case "$MCP_SHOP2" in '{"id_shop":'*) ;; *) echo "No second shop: $MCP_SHOP2"; exit 1 ;; esac
+# The whole output, printed on failure; the JSON is its last line (PS_DEV_MODE may print notices before it).
+if ! output=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/setup-multistore.php "$DOMAIN" 2>&1); then
+    echo "setup-multistore.php failed:"; echo "$output"; exit 1
+fi
+MCP_SHOP2=$(tail -n 1 <<<"$output")
+case "$MCP_SHOP2" in '{"id_shop":'*) ;; *) echo "No second shop:"; echo "$output"; exit 1 ;; esac
 export MCP_SHOP2 MCP_SHOP2_BASE_URL="http://$DOMAIN" MCP_SHOP2_CONNECT_TO="$DOMAIN:$SHOP:80"
 "$HERE/phpunit.sh" "$NET" "$RUNNER" --group multistore

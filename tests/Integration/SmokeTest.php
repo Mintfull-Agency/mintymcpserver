@@ -74,10 +74,11 @@ final class SmokeTest extends IntegrationTestCase
                 self::write($failures, 'order_refund_partial', ['id_order' => $idOrder, 'lines' => [['id_order_detail' => $idDetail, 'quantity' => 1, 'amount' => 1]], 'dry_run' => true]);
             }
         }
-        // all_shops: no effect on a single shop; on a kept shop the multistore tests turned into a
-        // multistore, writing to a feature or attribute group of every shop needs it.
-        self::write($failures, 'feature_value_create', ['feature_id' => 1, 'value' => 'ci', 'all_shops' => true]);
-        self::write($failures, 'attribute_value_create', ['attribute_group_id' => 1, 'name' => 'ci', 'all_shops' => true]);
+        // On a single shop, as most shops are, without all_shops. On a kept shop that the multistore
+        // tests turned into a multistore, writing to a feature or attribute group of every shop needs it.
+        $allShops = self::countRows('ps_shop') > 1 ? ['all_shops' => true] : [];
+        self::write($failures, 'feature_value_create', ['feature_id' => 1, 'value' => 'ci'] + $allShops);
+        self::write($failures, 'attribute_value_create', ['attribute_group_id' => 1, 'name' => 'ci'] + $allShops);
 
         self::assertSame([], $failures, 'writes that failed');
     }
