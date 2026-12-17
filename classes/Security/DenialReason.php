@@ -30,11 +30,17 @@ enum DenialReason: string
                 'Create a new token with "%s" checked in ' . TabPath::ROOT . ' (Create a token), then replace the old one in the MCP client.',
                 $capability->label()
             ),
-            self::NOT_ALLOWED_BY_EMPLOYEE_PROFILE => sprintf(
-                'Ask an administrator to give your PrestaShop profile the "%s" permission on the %s page (Advanced Parameters > Team > Permissions).',
-                $capability->permission(),
-                $capability->tabClassName()
-            ),
+            self::NOT_ALLOWED_BY_EMPLOYEE_PROFILE => $capability instanceof Capability && null !== $capability->permissionModule()
+                ? sprintf(
+                    'Ask an administrator to give your PrestaShop profile the "%s" permission on the %s module (Advanced Parameters > Team > Permissions, Modules).',
+                    $capability->permissionLabel(),
+                    $capability->permissionModule()
+                )
+                : sprintf(
+                    'Ask an administrator to give your PrestaShop profile the "%s" permission on the %s page (Advanced Parameters > Team > Permissions).',
+                    $capability->permission(),
+                    $capability->tabClassName()
+                ),
         };
     }
 

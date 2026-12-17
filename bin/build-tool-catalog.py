@@ -48,11 +48,13 @@ AVAILABILITY = {
     'PrettyBlocksComposeTools.php': 'prettyblocks',
     'PrettyBlocksTranslationTools.php': 'prettyblocks',
     'OrderLineTools.php': 'prestashop_9.0_9.1',
+    'ProductCommentTools.php': 'productcomments',
     'CompactToolList.php': 'compact_mode',
 }
 AVAILABILITY_LABELS = {
     'always': 'always',
     'prettyblocks': 'if PrettyBlocks is active',
+    'productcomments': 'if the productcomments module is active',
     'prestashop_9.0_9.1': 'PrestaShop 8.1 to 9.1 only',
     'compact_mode': 'compact mode only',
 }
@@ -187,6 +189,8 @@ def capabilities() -> dict[str, dict[str, str]]:
     groups = match_block('group')
     permissions = match_block('permission')
     tabs = match_block('tabClassName')
+    # Rights checked against the module permissions of a profile (view, configure) instead of a tab.
+    modules = match_block('permissionModule')
     labels = dict(re.findall(r"self::([A-Z_]+) => '([^']+)',", re.search(r'function label\(\).*?\n    \}', source, re.S).group(0)))
     defaults = set(re.findall(r'self::([A-Z_]+)', re.search(r'function defaults\(\).*?\n    \}', source, re.S).group(0)))
     catalog = set(re.findall(r'self::([A-Z_]+)', re.search(r'\$catalog = \[(.*?)\];', source, re.S).group(1))) | defaults
@@ -197,6 +201,7 @@ def capabilities() -> dict[str, dict[str, str]]:
         'group': groups[case],
         'permission': permissions.get(case, 'read'),
         'tab': tabs[case],
+        'module': modules.get(case),
         'label': labels[case],
         # The "sensitive" mark of the back office (classes/Admin/SensitiveRight.php).
         'sensitive': permissions.get(case, 'read') == 'delete' or case in highlighted,
@@ -347,7 +352,7 @@ def catalog_json(tools: list[dict], prompts: list[dict], data: dict, version: st
             'destructive': 'true: the tool deletes or overwrites data (MCP destructiveHint).',
             'dry_run': 'true: the tool takes a dry_run argument; run it with dry_run true first.',
             'recorded_in_history': 'true: its writes are recorded and can be undone with change_revert; null: decided by the tool it runs.',
-            'availability': 'always, prettyblocks (PrettyBlocks module active), prestashop_9.0_9.1, compact_mode.',
+            'availability': 'always, prettyblocks (PrettyBlocks module active), productcomments (productcomments module active), prestashop_9.0_9.1, compact_mode.',
         },
         'tools': entries,
         'prompts': prompt_entries,
@@ -369,6 +374,7 @@ def counts(tools: list[dict]) -> dict[str, int]:
         'total_regular': len(regular),
         'always': sum(1 for t in regular if t['availability'] == 'always'),
         'prettyblocks': sum(1 for t in regular if t['availability'] == 'prettyblocks'),
+        'productcomments': sum(1 for t in regular if t['availability'] == 'productcomments'),
         'prestashop_9.0_9.1': sum(1 for t in regular if t['availability'] == 'prestashop_9.0_9.1'),
         'compact_mode': sum(1 for t in tools if t['availability'] == 'compact_mode'),
         'read_only': sum(1 for t in regular if t['read_only']),
@@ -415,7 +421,7 @@ def reference_html(tools: list[dict], data: dict) -> str:
             kind = 'read' if tool['read_only'] else ('write, destructive' if tool['destructive'] else 'write')
             rights = ', '.join(f'<code>{esc(r)}</code>' for r in tool['rights']) or 'no right of its own'
             description = codify(data['tools'][tool['name']]['description'])
-            if tool['availability'] != 'always' and group['id'] not in ('prettyblocks', 'compact'):
+            if tool['availability'] != 'always' and group['id'] not in ('prettyblocks', 'reviews', 'compact'):
                 description += f' <em>({AVAILABILITY_LABELS[tool["availability"]]})</em>'
             history = 'not applicable' if tool['read_only'] else yes_no(tool['recorded_in_history'])
             out.append(f'<tr id="tool-{tool["name"]}"><th scope="row"><code>{tool["name"]}</code></th><td>{description}</td>'
@@ -449,13 +455,20 @@ def rights_html() -> str:
     out = ['<div class="table-wrap"><table class="rights">',
            f'<caption>The {len(capabilities())} built-in rights, in the order of the code (classes/Security/Capability.php)</caption>',
            '<thead><tr><th scope="col">Right</th><th scope="col">Back-office label</th><th scope="col">Group</th>'
-           '<th scope="col">Required PrestaShop tab</th><th scope="col">Permission</th><th scope="col">Sensitive</th>'
+           '<th scope="col">Required PrestaShop tab or module</th><th scope="col">Permission</th><th scope="col">Sensitive</th>'
            '<th scope="col">Presets</th></tr></thead><tbody>']
     for cap in capabilities().values():
         label = cap['label']
         group = group_labels.get(cap['group'], cap['group'])
+        if cap['module']:
+            # Module permissions of the profile: "view" is read, "configure" is update.
+            where = f'module <code>{cap["module"]}</code>'
+            permission = {'read': 'view', 'update': 'configure'}[cap['permission']]
+        else:
+            where = f'<code>{cap["tab"]}</code>'
+            permission = permission_labels[cap['permission']]
         out.append(f'<tr id="right-{cap["value"].replace(".", "-")}"><th scope="row"><code>{cap["value"]}</code></th><td>{esc(label)}</td>'
-                   f'<td>{esc(group)}</td><td><code>{cap["tab"]}</code></td><td>{permission_labels[cap["permission"]]}</td>'
+                   f'<td>{esc(group)}</td><td>{where}</td><td>{permission}</td>'
                    f'<td>{"yes" if cap["sensitive"] else "no"}</td><td>{" ".join(preset_letters[p] for p in cap["presets"])}</td></tr>')
     out.append('</tbody></table></div>')
     return '\n'.join(out)
@@ -506,6 +519,7 @@ def json_ld(c: dict[str, int], version: str) -> str:
 def counts_html(c: dict[str, int], prompt_count: int) -> str:
     return (f'<p class="counts">The module declares <strong>{c["total_regular"]} tools</strong>: '
             f'{c["always"]} always offered, {c["prettyblocks"]} only if the PrettyBlocks module is active, '
+            f'{c["productcomments"]} only if the productcomments module is active, '
             f'{c["prestashop_9.0_9.1"]} only on PrestaShop 8.1 to 9.1. On top of them come the {c["compact_mode"]} compact mode tools. '
             f'{c["read_only"]} tools read, {c["write"]} write; {c["dry_run"]} accept <code>dry_run</code>; '
             f'the writes of {c["recorded_in_history"]} tools are recorded in the history. '
@@ -514,9 +528,10 @@ def counts_html(c: dict[str, int], prompt_count: int) -> str:
 
 
 def counts_markdown(c: dict[str, int], prompt_count: int) -> str:
-    on_92 = c['always'] + c['prettyblocks']
+    on_92 = c['always'] + c['prettyblocks'] + c['productcomments']
     return (f'{c["total_regular"]} MCP tools declared ({c["always"]} always offered, {c["prettyblocks"]} with PrettyBlocks, '
-            f'{c["prestashop_9.0_9.1"]} on PrestaShop 8.1 to 9.1 only, so {on_92} on a PrestaShop 9.2 shop with PrettyBlocks), '
+            f'{c["productcomments"]} with productcomments, {c["prestashop_9.0_9.1"]} on PrestaShop 8.1 to 9.1 only, '
+            f'so {on_92} on a PrestaShop 9.2 shop with PrettyBlocks and productcomments), '
             f'plus {c["compact_mode"]} compact mode tools and {prompt_count} prompts. '
             f'{c["read_only"]} read, {c["write"]} write, {c["dry_run"]} accept `dry_run`, '
             f'{c["recorded_in_history"]} record their writes in the history.')

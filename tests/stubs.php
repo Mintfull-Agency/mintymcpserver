@@ -446,6 +446,24 @@ if (!class_exists('Db')) {
         /** What getNumberError() returns (0: the last query worked). */
         public int $errorNumber = 0;
 
+        /** Writes that fail: execute() and delete() return false when their SQL starts with it. */
+        public ?string $failOn = null;
+
+        /** Makes them throw instead, as PrestaShop does in debug mode. */
+        public bool $throwOnFailure = false;
+
+        private function succeeds(string $sql): bool
+        {
+            if (null === $this->failOn || !str_starts_with($sql, $this->failOn)) {
+                return true;
+            }
+            if ($this->throwOnFailure) {
+                throw new \RuntimeException('SQL error: ' . $sql);
+            }
+
+            return false;
+        }
+
         public function getNumberError(): int
         {
             return $this->errorNumber;
@@ -455,7 +473,7 @@ if (!class_exists('Db')) {
         {
             $this->queries[] = $sql;
 
-            return true;
+            return $this->succeeds($sql);
         }
 
         /**
@@ -489,7 +507,7 @@ if (!class_exists('Db')) {
         {
             $this->queries[] = 'DELETE ' . $table . ' WHERE ' . $where;
 
-            return true;
+            return $this->succeeds('DELETE ' . $table . ' WHERE ' . $where);
         }
 
         /**
