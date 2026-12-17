@@ -11,6 +11,7 @@ use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
+use Mintfull\MintyMcpServer\ModuleGuard\GuardedToolProvider;
 use Mintfull\MintyMcpServer\PrettyBlocks\BlockCatalog;
 use Mintfull\MintyMcpServer\PrettyBlocks\BlockReader;
 use Mintfull\MintyMcpServer\PrettyBlocks\BlockRepository;
@@ -93,6 +94,16 @@ final class PrettyBlocksToolsTest extends TestCase
         $this->expectException(InvalidArgumentsException::class);
 
         PrettyBlocksWriteTools::textsByBlock($texts);
+    }
+
+    public function testCopyToLanguage_Schema_DeclaresTheDryRunDefaultTheToolApplies(): void
+    {
+        $tool = $this->tool($this->allTools(), 'pb_copy_to_language');
+
+        // The module guard reads this default: an omitted dry_run writes, so the write rule applies.
+        self::assertFalse($tool->properties['dry_run']['default']);
+        self::assertTrue(GuardedToolProvider::writes($tool, new Args([])));
+        self::assertFalse(GuardedToolProvider::writes($tool, new Args(['dry_run' => true])));
     }
 
     public function testCopyToLanguage_SameLanguage_ThrowsBeforeReading(): void

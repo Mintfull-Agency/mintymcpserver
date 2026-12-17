@@ -38,6 +38,8 @@ class ModuleRepository
 
     /**
      * @return array{id: int, name: string, version: string, active: bool}|null null when not installed
+     *
+     * @throws \RuntimeException when the module table cannot be read
      */
     public function find(string $name, int $idShop): ?array
     {
@@ -47,6 +49,10 @@ class ModuleRepository
             . " WHERE m.name = '" . pSQL($name) . "'",
             false
         );
+        // getRow() answers false for no row and, where PDO does not throw (PHP 7.4), for a failed query.
+        if (false === $row && 0 !== (int) $this->db->getNumberError()) {
+            throw new \RuntimeException('The module table could not be read: ' . $this->db->getMsgError());
+        }
 
         return is_array($row) && [] !== $row ? self::row($row) : null;
     }

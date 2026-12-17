@@ -58,11 +58,20 @@ final class Schema
     }
 
     /**
+     * @param bool|null $default value used when the argument is omitted, declared as the JSON Schema
+     *                           "default" so clients and wrappers (ModuleGuard\GuardedToolProvider for
+     *                           dry_run) read it from the schema
+     *
      * @return array<string, mixed>
      */
-    public static function boolean(string $description): array
+    public static function boolean(string $description, ?bool $default = null): array
     {
-        return ['type' => 'boolean', 'description' => $description];
+        $schema = ['type' => 'boolean', 'description' => $description];
+        if (null !== $default) {
+            $schema['default'] = $default;
+        }
+
+        return $schema;
     }
 
     /**

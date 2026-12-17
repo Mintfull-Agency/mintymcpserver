@@ -9,9 +9,11 @@ use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolProviderInterface;
+use Mintfull\MintyMcpServer\ModuleGuard\GuardedToolProvider;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\ShopAdmin\MenuRepository;
 use Mintfull\MintyMcpServer\ShopAdmin\MenuWriter;
+use Mintfull\MintyMcpServer\Support\Args;
 use Mintfull\MintyMcpServer\Support\LanguageResolver;
 use Mintfull\MintyMcpServer\Tool\MenuTools;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -58,6 +60,15 @@ final class MenuToolsTest extends ShopAdminTestCase
             'menu_add_item' => ['menu_add_item', [Capability::MENU_UPDATE, false, false, false]],
             'menu_update_link' => ['menu_update_link', [Capability::MENU_UPDATE, false, false, true]],
         ];
+    }
+
+    public function testAddItem_Schema_DeclaresTheDryRunDefaultTheToolApplies(): void
+    {
+        // The module guard reads this default to treat an omitted dry_run as a preview.
+        self::assertTrue($this->tool('menu_add_item')->properties['dry_run']['default']);
+        self::assertFalse(GuardedToolProvider::writes($this->tool('menu_add_item'), new Args([])));
+        self::assertTrue(GuardedToolProvider::writes($this->tool('menu_add_item'), new Args(['dry_run' => false])));
+        self::assertTrue(GuardedToolProvider::writes($this->tool('menu_update_link'), new Args([])));
     }
 
     public function testListMenu_ModuleNotRunning_SaysSoWithoutError(): void
