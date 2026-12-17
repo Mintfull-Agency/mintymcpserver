@@ -11,7 +11,7 @@
 # The shop is the official image, installed at start with its demo data (PS_INSTALL_AUTO): a few
 # minutes. Steps: the module installs, the back office boots, then PHPUnit (phpunit.sh, in a container): the
 # smoke test calls every read tool, the other tests check the writes in the database. Last, the shop
-# becomes a multistore and the multistore tests write through the token of a second shop (multistore.sh).
+# becomes a multistore and the multistore tests write through the tokens of other shops (multistore.sh).
 # Needs Docker and curl only.
 # Containers are removed at the end; their logs are printed on failure.
 # KEEP=1 keeps the shop running after a successful run, to look at it by hand. It is then a
@@ -41,7 +41,7 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
-        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
+        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/, shops sharing their stock on http://shop3.localhost:$PORT/ and http://shop4.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
         echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         exit 0
     fi
@@ -117,8 +117,8 @@ export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SH
 
 # After the other tests, which run on a single shop, as most shops are.
 if [ "${MULTISTORE:-1}" = 0 ]; then
-    echo "== Second shop: skipped (MULTISTORE=0)"
+    echo "== Multistore: skipped (MULTISTORE=0)"
 else
-    echo "== Second shop: multistore tests"
+    echo "== Multistore: second shop and shared stock"
     "$HERE/multistore.sh" "$NET" "$SHOP" "$PORT" "$IMAGE"
 fi
