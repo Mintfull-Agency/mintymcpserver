@@ -103,5 +103,8 @@ KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-to
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
 echo "== PHPUnit: smoke test and writes"
 # 1.7.8 has the order line tools (ORDER_LINES_EDITABLE=1).
-MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" \
-    ORDER_LINES_EDITABLE=1 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE"
+export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" ORDER_LINES_EDITABLE=1
+"$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE" --exclude-group multistore
+
+echo "== Second shop: multistore tests"
+"$SHARED/multistore.sh" "$NET" "$SHOP" "$PORT" "$TEST_IMAGE"

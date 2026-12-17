@@ -62,8 +62,9 @@ The `prestashop-178` job of `.github/workflows/ci.yml` runs on every push and pu
   the tools of `docs/tool-catalog.json` are listed (all but PrettyBlocks, not installed there, and
   the compact-mode ones), every read tool is called with generated arguments, a photo preview (GD),
   then the writes checked in the database as on PrestaShop 8 and 9 (order creation, its dry run and
-  `idempotency_key`, refunds, returns, stock, `product_update`, order lines), plus the smoke
-  writes no other test covers (cancel products, feature and attribute values). Any internal error
+  `idempotency_key`, refunds, returns, stock, `product_update`, order lines), the smoke writes no
+  other test covers (cancel products, feature and attribute values), and last the multistore tests
+  on a second shop (`multistore.sh`). Any internal error
   fails the job: error code `internal_error`, or a `(reference ...)` in the message.
 
 The job is **best effort, with no named owner** (`continue-on-error`): a red run does not block a

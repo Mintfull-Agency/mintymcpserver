@@ -19,6 +19,8 @@ use PHPUnit\Framework\TestCase;
  * MariaDB container, for the tests that read the database) and ORDER_LINES_EDITABLE (0 or 1, from
  * the PrestaShop version: the tests do not take it from the module, which could hide the order
  * line tools by mistake).
+ * The multistore tests also read MCP_SHOP2_BASE_URL, MCP_SHOP2_CONNECT_TO (optional) and MCP_SHOP2 (the
+ * JSON line of setup-multistore.php: id_shop, id_customer, id_address, key of the second shop).
  */
 abstract class IntegrationTestCase extends TestCase
 {
@@ -72,9 +74,9 @@ abstract class IntegrationTestCase extends TestCase
      *
      * @return array<string, mixed>
      */
-    protected static function rpc(string $method, array $params): array
+    protected static function rpc(string $method, array $params, ?McpClient $client = null): array
     {
-        return self::resultOf($method, $params, static fn (): array => self::client()->post($method, $params));
+        return self::resultOf($method, $params, static fn (): array => ($client ?? self::client())->post($method, $params));
     }
 
     /**
@@ -88,11 +90,12 @@ abstract class IntegrationTestCase extends TestCase
      *
      * @throws \RuntimeException when the shop does not answer JSON, or a dry run returns no token
      */
-    protected static function call(string $name, array $args): array
+    protected static function call(string $name, array $args, ?McpClient $client = null): array
     {
+        $client ??= self::client();
         $dryRunByDefault = self::confirmedTools()[$name] ?? null;
         if (null !== $dryRunByDefault && !($args['dry_run'] ?? $dryRunByDefault)) {
-            $preview = self::client()->post('tools/call', ['name' => $name, 'arguments' => ['dry_run' => true] + $args]);
+            $preview = $client->post('tools/call', ['name' => $name, 'arguments' => ['dry_run' => true] + $args]);
             if (isset($preview['error']) || !empty($preview['result']['isError'])) {
                 return $preview;
             }
@@ -103,7 +106,7 @@ abstract class IntegrationTestCase extends TestCase
             $args = ['dry_run' => false, 'confirmation_token' => $token] + $args;
         }
 
-        return self::client()->post('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
+        return $client->post('tools/call', ['name' => $name, 'arguments' => McpClient::object($args)]);
     }
 
     /**
@@ -113,9 +116,9 @@ abstract class IntegrationTestCase extends TestCase
      *
      * @return array<string, mixed>
      */
-    protected static function tool(string $name, array $args): array
+    protected static function tool(string $name, array $args, ?McpClient $client = null): array
     {
-        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args));
+        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args, $client));
         if (!empty($result['isError'])) {
             self::fail(sprintf('%s %s: error: %s', $name, self::json($args), substr(McpClient::text($result), 0, 400)));
         }
@@ -129,9 +132,9 @@ abstract class IntegrationTestCase extends TestCase
      *
      * @param array<string, mixed> $args
      */
-    protected static function toolRefusal(string $name, array $args): string
+    protected static function toolRefusal(string $name, array $args, ?McpClient $client = null): string
     {
-        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args));
+        $result = self::resultOf($name, $args, static fn (): array => self::call($name, $args, $client));
         $text = McpClient::text($result);
         if (empty($result['isError'])) {
             self::fail(sprintf('%s %s: no error: %s', $name, self::json($args), substr($text, 0, 400)));
@@ -238,11 +241,11 @@ abstract class IntegrationTestCase extends TestCase
         return round((float) $value, 2);
     }
 
-    protected static function stock(int $idProduct): int
+    protected static function stock(int $idProduct, int $idShop = 1): int
     {
         return (int) self::one(
-            'SELECT quantity FROM ps_stock_available WHERE id_product = ? AND id_product_attribute = 0',
-            [$idProduct]
+            'SELECT quantity FROM ps_stock_available WHERE id_product = ? AND id_product_attribute = 0 AND id_shop = ?',
+            [$idProduct, $idShop]
         )['quantity'];
     }
 
