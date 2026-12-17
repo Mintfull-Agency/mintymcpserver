@@ -442,8 +442,9 @@ final class SpecificPriceTools implements ToolProviderInterface
             $result['skipped_over_limit'] = array_keys($overLimit);
             $result['limit_warning'] = sprintf(
                 '%d products would get a discount above the business limit of this shop: they are skipped (skipped_over_limit, details in '
-                . 'over_limit). Tell the user; call again with confirm_over_limit true only if they confirm, to write them too.',
-                count($overLimit)
+                . 'over_limit). Tell the user; call again with confirm_over_limit true only if they confirm, to write them too. %s',
+                count($overLimit),
+                PriceGuard::CONFIRM_FIRST_SIMULATE
             );
         }
         if ([] !== $ruleProducts) {

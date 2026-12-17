@@ -45,6 +45,8 @@ final class McpServerBatchConfirmationTest extends TestCase
 
     private InMemoryWriteConfirmationRepository $repository;
 
+    private const OVER_LIMIT_ID = 60;
+
     protected function setUp(): void
     {
         $this->repository = new InMemoryWriteConfirmationRepository();
@@ -142,6 +144,29 @@ final class McpServerBatchConfirmationTest extends TestCase
         self::assertStringContainsString('only the items at positions 1, 3', $answer['next_step']);
         self::assertSame(['confirmation_token' => 'other_arguments'], $whole['structuredContent']['error']['fields']);
         self::assertSame(2, $covered['structuredContent']['summary']['ok']);
+    }
+
+    public function testDryRun_WithAnItemThatWouldBeRefused_CoversOnlyTheOthers(): void
+    {
+        $server = $this->server();
+        $answer = $this->batch($server, [1, self::OVER_LIMIT_ID, 2], tool: 'thing_price')['structuredContent'];
+
+        $covered = $this->batch($server, [1, 2], false, $answer['confirmation_token'], 'thing_price');
+
+        self::assertSame(3, $answer['summary']['ok']);
+        self::assertSame([1, 3], $answer['confirmation_covers']);
+        self::assertStringContainsString('only the items at positions 1, 3', $answer['next_step']);
+        self::assertStringContainsString('or would be refused: each needs its own dry run', $answer['next_step']);
+        self::assertSame(2, $covered['structuredContent']['summary']['ok']);
+    }
+
+    public function testDryRun_WhereEveryItemWouldBeRefused_IssuesNoToken(): void
+    {
+        $answer = $this->batch($this->server(), [self::OVER_LIMIT_ID], tool: 'thing_price')['structuredContent'];
+
+        self::assertArrayNotHasKey('confirmation_token', $answer);
+        self::assertStringContainsString('each would be refused', $answer['next_step']);
+        self::assertSame([], $this->repository->rows);
     }
 
     public function testDryRun_WhereEveryItemFails_IssuesNoToken(): void
@@ -308,6 +333,27 @@ final class McpServerBatchConfirmationTest extends TestCase
             },
             readOnly: false,
             destructive: true
+        ));
+        // As the price tools: above a limit, the preview says that the write would be refused.
+        $registry->add(new ToolDefinition(
+            'thing_price',
+            'Price',
+            'Prices a thing.',
+            [
+                'id' => ['type' => 'integer'],
+                'confirm_over_limit' => ['type' => 'boolean'],
+                'dry_run' => ['type' => 'boolean', 'default' => true],
+            ],
+            ['id'],
+            Capability::PRODUCTS_UPDATE,
+            function (Args $args): array {
+                $this->calls[] = $args->all();
+                $id = $args->requireInt('id');
+                $over = self::OVER_LIMIT_ID === $id && true !== $args->bool('confirm_over_limit', false);
+
+                return $args->bool('dry_run', true) ? ['would_price' => $id] + ($over ? ['would_be_refused' => true] : []) : ['priced' => $id];
+            },
+            readOnly: false
         ));
         $registry->add(new ToolDefinition(
             'thing_create',

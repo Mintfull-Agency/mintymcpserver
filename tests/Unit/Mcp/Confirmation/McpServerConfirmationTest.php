@@ -34,6 +34,8 @@ final class McpServerConfirmationTest extends TestCase
 
     private InMemoryWriteConfirmationRepository $repository;
 
+    private const OVER_LIMIT_ID = 60;
+
     protected function setUp(): void
     {
         $this->repository = new InMemoryWriteConfirmationRepository();
@@ -171,6 +173,36 @@ final class McpServerConfirmationTest extends TestCase
         self::assertSame([], $this->repository->rows);
     }
 
+    public function testDryRunOfARefusedWrite_AsksForADryRunWithTheOverrideInsteadOfAToken(): void
+    {
+        $server = $this->server();
+
+        $refused = $this->call($server, 'thing_price', ['id' => self::OVER_LIMIT_ID]);
+        $confirmed = $this->call($server, 'thing_price', ['id' => self::OVER_LIMIT_ID, 'confirm_over_limit' => true]);
+        $done = $this->call($server, 'thing_price', [
+            'id' => self::OVER_LIMIT_ID,
+            'confirm_over_limit' => true,
+            'dry_run' => false,
+            'confirmation_token' => $confirmed['structuredContent']['confirmation_token'],
+        ]);
+
+        self::assertFalse($refused['isError']);
+        self::assertSame(['would_price' => self::OVER_LIMIT_ID, 'would_be_refused' => true], $refused['structuredContent']);
+        self::assertStringContainsString('no confirmation_token was issued', $refused['content'][1]['text']);
+        self::assertStringContainsString('with dry_run=true and the arguments that lift the refusal', $refused['content'][1]['text']);
+        self::assertStringContainsString('confirm_over_limit true', $refused['content'][1]['text']);
+        self::assertCount(1, $this->repository->rows);
+        self::assertSame(['priced' => self::OVER_LIMIT_ID], $done['structuredContent']);
+    }
+
+    public function testDryRunOfARefusedWrite_SettingOff_AllowsTheWriteWithoutAnotherDryRun(): void
+    {
+        $result = $this->call($this->server(false), 'thing_price', ['id' => self::OVER_LIMIT_ID]);
+
+        self::assertArrayNotHasKey('confirmation_token', $result['structuredContent']);
+        self::assertStringContainsString('or directly with dry_run=false', $result['content'][1]['text']);
+    }
+
     public function testTokenThatCannotBeStored_LeavesTheDryRunAnswer(): void
     {
         $this->repository->failInsert = true;
@@ -302,6 +334,27 @@ final class McpServerConfirmationTest extends TestCase
             ['id'],
             Capability::PRODUCTS_UPDATE,
             $handler,
+            readOnly: false
+        ));
+        // As the price tools: above a limit, the preview says that the write would be refused.
+        $registry->add(new ToolDefinition(
+            'thing_price',
+            'Price',
+            'Prices a thing.',
+            [
+                'id' => ['type' => 'integer'],
+                'confirm_over_limit' => ['type' => 'boolean'],
+                'dry_run' => ['type' => 'boolean', 'default' => true],
+            ],
+            ['id'],
+            Capability::PRODUCTS_UPDATE,
+            function (Args $args): array {
+                $this->calls[] = $args->all();
+                $id = $args->requireInt('id');
+                $over = self::OVER_LIMIT_ID === $id && true !== $args->bool('confirm_over_limit', false);
+
+                return $args->bool('dry_run', true) ? ['would_price' => $id] + ($over ? ['would_be_refused' => true] : []) : ['priced' => $id];
+            },
             readOnly: false
         ));
         $registry->add(new ToolDefinition('thing_read', 'Read', 'Reads a thing.', ['id' => ['type' => 'integer']], [], Capability::PRODUCTS_READ, static fn (): array => []));

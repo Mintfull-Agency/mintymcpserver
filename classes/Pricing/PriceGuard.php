@@ -30,6 +30,9 @@ final class PriceGuard
     public const AUDIT_EVENT = 'pricing.over_limit';
     /** id_shop of a write for every shop. */
     public const ALL_SHOPS = 0;
+    /** Ends every "call again with confirm_over_limit": the token of a dry run made without it would be refused. */
+    public const CONFIRM_FIRST_SIMULATE = 'When the tool offers dry_run and the shop asks for a confirmation_token, run the dry run again with '
+        . 'confirm_over_limit true first: a token only covers the exact arguments of its own dry run.';
     public const SETTINGS_PATH = 'Advanced Parameters > MCP server > Settings';
     public const SCHEMA_DESCRIPTION = 'true: write even above the business limits of the shop ("Maximum discount (%)" and "Maximum price '
         . 'change (%)" in the module Settings), only after the user has confirmed the value; the override is recorded in the audit log. '
@@ -251,7 +254,7 @@ final class PriceGuard
             'limit_warning' => $confirmed
                 ? 'Above the business limits of this shop, confirmed with confirm_over_limit: the write goes through and is recorded in the audit log.'
                 : 'Above the business limits of this shop: without confirm_over_limit true the write is refused. Tell the user the value and '
-                    . 'the limit, and call again with confirm_over_limit true only if they confirm.',
+                    . 'the limit, and call again with confirm_over_limit true only if they confirm. ' . self::CONFIRM_FIRST_SIMULATE,
         ];
     }
 
@@ -266,7 +269,7 @@ final class PriceGuard
         return new ConflictException(
             implode(' ', $described) . ($more > 0 ? sprintf(' And %d more.', $more) : '') . ' Nothing was saved.',
             'Tell the user the value and the limit. Call again with confirm_over_limit true only if they confirm (the override is '
-            . 'recorded in the audit log); the limits are set in ' . self::SETTINGS_PATH . '.',
+            . 'recorded in the audit log); the limits are set in ' . self::SETTINGS_PATH . '. ' . self::CONFIRM_FIRST_SIMULATE,
             [self::CONFIRM_ARGUMENT => 'required above the limit']
         );
     }

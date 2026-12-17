@@ -27,6 +27,9 @@ class WriteConfirmation
     /** The argument added to every tool that declares dry_run (see DryRunContract). */
     public const ARGUMENT = 'confirmation_token';
 
+    /** Key of a dry run answer, true when the same call would be refused with dry_run=false. */
+    public const WOULD_BE_REFUSED = 'would_be_refused';
+
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $clock;
 
@@ -69,6 +72,17 @@ class WriteConfirmation
         }
 
         return new IssuedConfirmation($token, $expiresAt);
+    }
+
+    /**
+     * Whether a dry run that went through says that the same write would be refused (over a price limit,
+     * overlapping dates...): a token for it could only be lost, so none is issued.
+     *
+     * @param array<mixed> $data the structured answer of the dry run
+     */
+    public static function wouldBeRefused(array $data): bool
+    {
+        return true === ($data[self::WOULD_BE_REFUSED] ?? null);
     }
 
     /**

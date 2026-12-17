@@ -370,7 +370,7 @@ final class McpServer
         }
         // A dry run confirms what it previewed, and nothing else. A confirmed run that stopped early
         // hands over to a new token for the rest: these items were confirmed with the token it spent.
-        $covered = $preview ? WriteBatch::succeeded($results) : ($mustConfirm ? $notRun : []);
+        $covered = $preview ? WriteBatch::confirmable($results) : ($mustConfirm ? $notRun : []);
         $confirmation = [] === $covered ? null : $this->issueConfirmation($runner, $batch->confirmedArguments($covered), $context);
         $answer = $batch->answer($tool, $results, $notRun, $notRunReason, $confirmation, $mustConfirm);
 
@@ -621,12 +621,13 @@ final class McpServer
         $output = $data instanceof ToolOutput ? $data : ToolOutput::data($data);
         $confirmationNote = null;
         if ($confirms && true === $dryRun) {
-            $issued = $this->issueConfirmation($tool, $arguments, $context);
+            $refused = WriteConfirmation::wouldBeRefused($output->data);
+            $issued = $refused ? null : $this->issueConfirmation($tool, $arguments, $context);
             $output = new ToolOutput($output->data + (null === $issued ? [] : [
                 WriteConfirmation::ARGUMENT => $issued->token,
                 'confirmation_expires_at' => $issued->expiresAt->format(\DateTimeInterface::ATOM),
             ]), $output->images);
-            $confirmationNote = $this->confirmationNote($tool, $issued, $runner);
+            $confirmationNote = $refused ? $this->refusedPreviewNote($tool, $runner) : $this->confirmationNote($tool, $issued, $runner);
         }
         $content = [['type' => 'text', 'text' => Json::encode($output->data)]];
         if (null !== $confirmationNote) {
@@ -719,11 +720,31 @@ final class McpServer
         }
     }
 
-    private function confirmationNote(ToolDefinition $tool, ?IssuedConfirmation $issued, ?string $runner): string
+    private static function howToCallAgain(ToolDefinition $tool, ?string $runner): string
     {
-        $how = null === $runner
+        return null === $runner
             ? sprintf('call %s again', $tool->name)
             : sprintf('call %s again with name %s', $runner, $tool->name);
+    }
+
+    /**
+     * What follows a dry run that announced the refusal of its own write: it has no token.
+     */
+    private function refusedPreviewNote(ToolDefinition $tool, ?string $runner): string
+    {
+        return sprintf(
+            'This was a dry run, and the write would be refused as it stands (would_be_refused): no confirmation_token was issued. '
+            . 'Tell the user why. Once they decide, %s with dry_run=true and the arguments that lift the refusal (above a price limit: confirm_over_limit true)%s.',
+            self::howToCallAgain($tool, $runner),
+            $this->confirmationRequired
+                ? ': that dry run gives the confirmation_token of the write'
+                : ', or directly with dry_run=false (no confirmation_token is required on this shop)'
+        );
+    }
+
+    private function confirmationNote(ToolDefinition $tool, ?IssuedConfirmation $issued, ?string $runner): string
+    {
+        $how = self::howToCallAgain($tool, $runner);
         if (null === $issued) {
             return $this->confirmationRequired
                 ? sprintf('This was a dry run. No confirmation_token could be issued, so the write cannot be confirmed yet: run the dry run again (%s with dry_run=true).', $how)
