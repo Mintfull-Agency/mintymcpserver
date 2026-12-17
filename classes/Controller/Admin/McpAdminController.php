@@ -859,7 +859,7 @@ class McpAdminController extends AbstractAdminController
                 'ok' => false,
                 'level' => 'ko',
                 'label' => $this->trans('%module% %version%: the %tools% tools are refused', $parameters, self::DOMAIN),
-                'fix' => $this->trans('Missing: %missing%. Upgrade or reset the module in Modules > Module Manager so that its tables are complete.', ['%missing%' => $result->describeMissing()], self::DOMAIN),
+                'fix' => $this->trans('Missing: %missing%. Upgrade the module in Modules > Module Manager so that its tables are complete. Do not reset or uninstall it: that deletes its content.', ['%missing%' => $result->describeMissing()], self::DOMAIN),
             ],
             GuardResult::INACTIVE => [
                 'ok' => true,

@@ -101,6 +101,8 @@ final class ModuleGuardTest extends TestCase
             self::assertStringContainsString($expected, $e->getMessage());
             self::assertStringContainsString('Nothing was', $e->getMessage());
             self::assertStringContainsString('demomodule', (string) $e->hint());
+            // A reset drops the tables of the module, with the menu links or the blocks of the shop.
+            self::assertStringNotContainsString('or reset', (string) $e->hint());
         }
     }
 

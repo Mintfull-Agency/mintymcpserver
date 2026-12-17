@@ -100,7 +100,9 @@ final class GuardResult
         return match ($this->status) {
             self::NOT_INSTALLED, self::INACTIVE => sprintf('Install or enable %s on this shop in the back office (Modules > Module Manager) first.', $this->requirement->module),
             self::STRUCTURE_MISSING => sprintf(
-                'Upgrade or reset %s in the back office (Modules > Module Manager) so that its tables are complete; '
+                // No reset: it deletes the menu links of ps_mainmenu and every block of PrettyBlocks.
+                'Upgrade %s in the back office (Modules > Module Manager) so that its tables are complete. '
+                . 'Never reset or uninstall it to fix this: that deletes its content. '
                 . 'Advanced Parameters > MCP server lists what is missing.',
                 $this->requirement->module
             ),

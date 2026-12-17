@@ -1026,9 +1026,9 @@
         <source>Minty MCP Server</source>
         <target state="final">Minty MCP Server</target>
       </trans-unit>
-      <trans-unit id="222e815c791cdeddfe186ec9d734c102" approved="yes">
-        <source>Missing: %missing%. Upgrade or reset the module in Modules &gt; Module Manager so that its tables are complete.</source>
-        <target state="final">Manquant : %missing%. Mettez à jour ou réinitialisez le module dans Modules &gt; Gestionnaire de modules pour que ses tables soient complètes.</target>
+      <trans-unit id="d81bc45714f52b9504e85ad167180d53" approved="yes">
+        <source>Missing: %missing%. Upgrade the module in Modules &gt; Module Manager so that its tables are complete. Do not reset or uninstall it: that deletes its content.</source>
+        <target state="final">Manquant : %missing%. Mettez à jour le module dans Modules &gt; Gestionnaire de modules pour que ses tables soient complètes. Ne le réinitialisez pas et ne le désinstallez pas : cela supprime son contenu.</target>
       </trans-unit>
       <trans-unit id="e55f75a29310d7b60f7ac1d390c8ae42" approved="yes">
         <source>Module</source>
