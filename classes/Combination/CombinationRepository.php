@@ -19,12 +19,12 @@ class CombinationRepository
     /**
      * The product as the combination tools need it, null when it is not on the shop.
      *
-     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, name: string}|null
+     * @return array{id_product: int, product_type: string, is_virtual: bool, cache_is_pack: bool, id_shop_default: int, id_supplier: int, price: float, ecotax: float, name: string}|null
      */
     public function product(int $idProduct, int $idShop, int $idLang): ?array
     {
         $row = $this->db->getRow(
-            'SELECT p.`id_product`, p.`product_type`, p.`is_virtual`, p.`cache_is_pack`, p.`id_shop_default`, p.`id_supplier`, ps.`price`, pl.`name`'
+            'SELECT p.`id_product`, p.`product_type`, p.`is_virtual`, p.`cache_is_pack`, p.`id_shop_default`, p.`id_supplier`, ps.`price`, ps.`ecotax`, pl.`name`'
             . ' FROM `' . _DB_PREFIX_ . 'product` p'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ON (ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . (int) $idShop . ')'
             . ' LEFT JOIN `' . _DB_PREFIX_ . 'product_lang` pl ON (pl.`id_product` = p.`id_product` AND pl.`id_shop` = ' . (int) $idShop . ' AND pl.`id_lang` = ' . (int) $idLang . ')'
@@ -43,6 +43,7 @@ class CombinationRepository
             'id_shop_default' => (int) $row['id_shop_default'],
             'id_supplier' => (int) $row['id_supplier'],
             'price' => (float) $row['price'],
+            'ecotax' => (float) $row['ecotax'],
             'name' => (string) ($row['name'] ?? ''),
         ];
     }

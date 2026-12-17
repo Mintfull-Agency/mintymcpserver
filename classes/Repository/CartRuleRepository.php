@@ -77,6 +77,35 @@ class CartRuleRepository
     }
 
     /**
+     * Average products total tax excluded, in the default currency, of the valid orders of the shop
+     * over the last $days days; null without any. One aggregated query: what an amount on a whole
+     * order is compared with when the rule has no minimum amount.
+     */
+    public function averageOrderValue(int $idShop, int $days): ?float
+    {
+        $value = $this->db->getValue(
+            'SELECT AVG(o.`total_products` / IF(o.`conversion_rate` > 0, o.`conversion_rate`, 1)) FROM `' . _DB_PREFIX_ . 'orders` o'
+            . ' WHERE o.`valid` = 1 AND o.`id_shop` = ' . (int) $idShop . ' AND o.`date_add` >= DATE_SUB(NOW(), INTERVAL ' . max(1, $days) . ' DAY)'
+        );
+        $average = (float) $value;
+
+        return null === $value || false === $value || $average <= 0 ? null : $average;
+    }
+
+    /**
+     * The combination with the lowest price of a product on the shop, those at 0 left out; 0 without any.
+     */
+    public function cheapestCombination(int $idProduct, int $idShop): int
+    {
+        return (int) $this->db->getValue(
+            'SELECT pas.`id_product_attribute` FROM `' . _DB_PREFIX_ . 'product_attribute_shop` pas'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ON (ps.`id_product` = pas.`id_product` AND ps.`id_shop` = pas.`id_shop`)'
+            . ' WHERE pas.`id_product` = ' . $idProduct . ' AND pas.`id_shop` = ' . $idShop . ' AND ps.`price` + pas.`price` > 0'
+            . ' ORDER BY pas.`price` ASC, pas.`id_product_attribute` ASC'
+        );
+    }
+
+    /**
      * @return list<int>
      */
     public function restrictedShopIds(int $idCartRule): array

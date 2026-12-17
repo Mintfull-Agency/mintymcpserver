@@ -13,9 +13,13 @@ use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\OrderInspector;
 use Mintfull\MintyMcpServer\Order\OrderLocator;
 use Mintfull\MintyMcpServer\Order\OrderTextValidator;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
 use Mintfull\MintyMcpServer\Repository\OrderRepository;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Service\TaxRateResolver;
 use Mintfull\MintyMcpServer\Support\Args;
 
 /**
@@ -53,7 +57,10 @@ final class OrderLineTools implements ToolProviderInterface
         $core = new CoreOrderCommands($logger);
         $locator = new OrderLocator(new OrderRepository($db), new OrderInspector());
 
-        return new self(new OrderEditor($locator, new OrderEditRepository($db), $core, new OrderTextValidator()), $core);
+        return new self(
+            new OrderEditor($locator, new OrderEditRepository($db), $core, new OrderTextValidator(), PriceGuard::create($db, $logger), new PriceReader(new TaxRateResolver())),
+            $core
+        );
     }
 
     public function getTools(): array
@@ -66,14 +73,17 @@ final class OrderLineTools implements ToolProviderInterface
         $prices = [
             'unit_price_tax_excl' => Schema::number('Unit price tax excluded, in the order currency.', 0.0),
             'unit_price_tax_incl' => Schema::number('Unit price tax included, in the order currency. Given alone, the other one is worked out with the tax rate.', 0.0),
+            PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema(),
         ];
+        $limitHelp = ' A unit price that takes more than the shop "Maximum discount (%)" off what the customer of the order pays now for the product '
+            . '(reductions running included, tax excluded, on the shop and in the currency of the order) is refused unless confirm_over_limit is true, which the user must confirm first (recorded in the audit log).';
 
         return [
             new ToolDefinition(
                 'order_add_product',
                 'Order: add a product',
                 'Adds a product to an order that has not been shipped, as "Add a product" of the order page: stock and totals follow. '
-                . 'Give the unit price (catalog price from product_get). Not replayable. Confirm the product, quantity and price with the user first.',
+                . 'Give the unit price (catalog price from product_get). Not replayable. Confirm the product, quantity and price with the user first.' . $limitHelp,
                 [
                     'id_order' => $order,
                     'id_product' => Schema::id('Product id.'),
@@ -94,7 +104,8 @@ final class OrderLineTools implements ToolProviderInterface
                     $args->int('id_order_invoice', null, 1),
                     (bool) $args->bool('free_shipping', false),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    GuardedCall::of('order_add_product', $args, $ctx)
                 ),
                 readOnly: false,
                 idempotent: false
@@ -104,7 +115,7 @@ final class OrderLineTools implements ToolProviderInterface
                 'Order: change a product line',
                 'Changes the quantity, the unit price or the invoice of a line of an order that has not been delivered, as the Edit action of '
                 . 'the order page; values are absolute, fields left out are kept, stock and totals follow. Confirm with the user first. '
-                . 'To give money back for products the customer will not receive, use the refund tools instead.',
+                . 'To give money back for products the customer will not receive, use the refund tools instead.' . $limitHelp,
                 [
                     'id_order' => $order,
                     'id_order_detail' => Schema::id('Line of the order (see order_edit_options).'),
@@ -121,7 +132,8 @@ final class OrderLineTools implements ToolProviderInterface
                     $args->float('unit_price_tax_incl', null, 0.0),
                     $args->int('id_order_invoice', null, 1),
                     $ctx->idShop,
-                    $ctx->employee
+                    $ctx->employee,
+                    GuardedCall::of('order_update_product', $args, $ctx)
                 ),
                 readOnly: false,
                 destructive: true

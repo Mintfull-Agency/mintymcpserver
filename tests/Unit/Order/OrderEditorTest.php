@@ -4,15 +4,25 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit\Order;
 
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
+use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Order\CoreOrderCommands;
 use Mintfull\MintyMcpServer\Order\OrderEditor;
 use Mintfull\MintyMcpServer\Order\OrderEditRepository;
 use Mintfull\MintyMcpServer\Order\OrderTextValidator;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
+use Mintfull\MintyMcpServer\Pricing\PriceReader;
+use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
+use Mintfull\MintyMcpServer\Security\AccessReport;
+use Mintfull\MintyMcpServer\Security\AuthContext;
+use Mintfull\MintyMcpServer\Security\Capability;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
@@ -21,6 +31,16 @@ final class OrderEditorTest extends OrderTestCase
     private OrderEditRepository&MockObject $repository;
     private CoreOrderCommands&MockObject $core;
     private OrderTextValidator&MockObject $texts;
+    private AuditLogRepository&MockObject $auditLog;
+    /** @var array<int, float> regular price tax excluded by product (default currency) */
+    private array $sellingPrices = [5 => 12.0, 101 => 20.833333];
+
+    /** @var list<array{int, int, int, int}> quantity, customer, currency and shop of each price read */
+    private array $pricedFor = [];
+    /** @var array<int, float> conversion rate by currency */
+    private array $rates = [1 => 1.0, 2 => 1.1];
+    /** @var array<string, mixed> */
+    private array $configuration = [];
 
     protected function setUp(): void
     {
@@ -30,6 +50,14 @@ final class OrderEditorTest extends OrderTestCase
         $this->texts = $this->createMock(OrderTextValidator::class);
         $this->texts->method('isName')->willReturn(true);
         $this->texts->method('isCleanText')->willReturn(true);
+        $this->auditLog = $this->createMock(AuditLogRepository::class);
+        $this->configuration = \Configuration::$values;
+    }
+
+    protected function tearDown(): void
+    {
+        \Configuration::$values = $this->configuration;
+        parent::tearDown();
     }
 
     public function testSetCarrier_CarrierNotDeliveringTheOrder_IsRefusedWithTheChoices(): void
@@ -167,7 +195,7 @@ final class OrderEditorTest extends OrderTestCase
 
         $this->expectException(InvalidArgumentsException::class);
 
-        (new OrderEditor($this->locator(), $this->repository, $this->core, $texts))
+        (new OrderEditor($this->locator(), $this->repository, $this->core, $texts, $this->guard(), $this->prices()))
             ->addPayment(7, 10.0, 'Bank <script>', null, null, null, null, 1, self::employee());
     }
 
@@ -439,9 +467,207 @@ final class OrderEditorTest extends OrderTestCase
         self::assertFalse($this->editor()->updateProduct(7, 1, 2, null, null, null, 1, self::employee())['changed']);
     }
 
+    /**
+     * @return iterable<string, array{string, float, array<string, mixed>, bool}>
+     */
+    public static function orderDiscountLimitProvider(): iterable
+    {
+        // Products total of the order: 50 tax included; limit 50 %.
+        yield 'percent below' => ['percent', 40.0, [], false];
+        yield 'percent above' => ['percent', 60.0, [], true];
+        yield 'amount below half the products' => ['amount_tax_incl', 25.0, [], false];
+        yield 'amount above half the products' => ['amount_tax_incl', 30.0, [], true];
+        yield 'amount on an order without products total: confirmation needed' => ['amount_tax_incl', 1.0, ['totals' => ['products_tax_incl' => 0.0]], true];
+    }
+
+    /**
+     * @param array<string, mixed> $facts
+     */
+    #[DataProvider('orderDiscountLimitProvider')]
+    public function testAddDiscount_DryRun_ReportsADiscountAboveTheLimit(string $type, float $value, array $facts, bool $over): void
+    {
+        $this->givenOrder($facts);
+        $this->core->expects(self::never())->method('addDiscount');
+
+        $result = $this->editor()->addDiscount(7, 'Gesture', $type, $value, null, 1, self::employee(), true, $this->guardedCall(false));
+
+        self::assertSame($over, $result['would_be_refused'] ?? false);
+        self::assertSame($over, isset($result['over_limit']));
+    }
+
+    public function testAddDiscount_AboveTheLimitWithoutConfirmation_IsRefused(): void
+    {
+        $this->givenOrder();
+        $this->core->expects(self::never())->method('addDiscount');
+        $this->auditLog->expects(self::never())->method('add');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('The discount of 60 % on the new discount "Gesture" of order #7 is above the limit of 50 %');
+
+        $this->editor()->addDiscount(7, 'Gesture', 'amount_tax_incl', 30.0, null, 1, self::employee(), false, $this->guardedCall(false));
+    }
+
+    public function testAddDiscount_AboveTheLimitConfirmed_AddsItAndAudits(): void
+    {
+        $this->givenOrder();
+        $this->repository->method('lastOrderCartRuleId')->willReturn(3);
+        $this->repository->method('discounts')->willReturn([]);
+        $this->auditLog->expects(self::once())->method('add')->willReturn(12);
+        $this->core->expects(self::once())->method('addDiscount');
+
+        $result = $this->editor()->addDiscount(7, 'Gesture', 'percent', 70.0, null, 1, self::employee(), false, $this->guardedCall(true));
+
+        self::assertTrue($result['added']);
+        self::assertSame(70.0, $result['over_limit'][0]['value_percent']);
+    }
+
+    public function testAddDiscount_FreeShipping_IsNotMeasured(): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 1;
+        $this->givenOrder();
+
+        $result = $this->editor()->addDiscount(7, 'Gesture', 'free_shipping', null, null, 1, self::employee(), true, $this->guardedCall(false));
+
+        self::assertArrayNotHasKey('over_limit', $result);
+    }
+
+    /**
+     * @return iterable<string, array{float, int, bool}>
+     */
+    public static function unitPriceLimitProvider(): iterable
+    {
+        // Product 5 costs 12 tax excluded.
+        yield 'at the current price' => [12.0, 1, false];
+        yield 'discount below the limit' => [7.0, 1, false];
+        yield 'discount above the limit' => [5.0, 1, true];
+        yield 'above the current price' => [20.0, 1, false];
+        // In USD (1.10): the current price is 13.20.
+        yield 'USD, discount below the limit' => [7.0, 2, false];
+        yield 'USD, discount above the limit' => [6.0, 2, true];
+        yield 'currency without a rate: confirmation needed' => [12.0, 3, true];
+    }
+
+    #[DataProvider('unitPriceLimitProvider')]
+    public function testAddProduct_UnitPriceAgainstTheCurrentPrice_IsRefusedAboveTheLimit(float $price, int $idCurrency, bool $refused): void
+    {
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder(['id_currency' => $idCurrency]);
+        $this->inspector->method('product')->willReturn(['exists' => true, 'has_combinations' => false, 'combination_ok' => true, 'name' => 'Mug']);
+        $this->inspector->method('productTaxRate')->willReturn(20.0);
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->core->expects($refused ? self::never() : self::once())->method('addProduct');
+
+        try {
+            $this->editor()->addProduct(7, 5, 0, 1, $price, null, null, false, 1, self::employee(), $this->guardedCall(false));
+            self::assertFalse($refused, 'The unit price should be refused.');
+        } catch (ConflictException $e) {
+            self::assertTrue($refused, $e->getMessage());
+            self::assertStringContainsString('the unit price of product #5 on order #7', $e->getMessage());
+        }
+    }
+
+    public function testAddProduct_UnitPriceAboveTheLimitConfirmed_AddsItAndAudits(): void
+    {
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder();
+        $this->inspector->method('product')->willReturn(['exists' => true, 'has_combinations' => false, 'combination_ok' => true, 'name' => 'Mug']);
+        $this->inspector->method('productTaxRate')->willReturn(20.0);
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->auditLog->expects(self::once())->method('add')->willReturn(13);
+        $this->core->expects(self::once())->method('addProduct');
+
+        $result = $this->editor()->addProduct(7, 5, 0, 1, 1.2, null, null, false, 1, self::employee(), $this->guardedCall(true));
+
+        self::assertSame(90.0, $result['over_limit'][0]['value_percent']);
+    }
+
+    public function testUpdateProduct_NewUnitPriceFarBelowTheCurrentPrice_IsRefused(): void
+    {
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder();
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->core->expects(self::never())->method('updateProduct');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('the unit price of line #1 of order #7 is above the limit of 50 %');
+
+        $this->editor()->updateProduct(7, 1, null, 5.0, 6.0, null, 1, self::employee(), $this->guardedCall(false));
+    }
+
+    public function testUpdateProduct_PriceRaisedButStillLow_IsNotMeasured(): void
+    {
+        $this->sellingPrices = [101 => 1000.0];
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder();
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->core->expects(self::once())->method('updateProduct');
+        $raised = (float) self::line(1)['unit_price_tax_excl'] + 1;
+
+        $result = $this->editor()->updateProduct(7, 1, null, $raised, $raised * 1.2, null, 1, self::employee(), $this->guardedCall(false));
+
+        self::assertTrue($result['changed']);
+    }
+
+    public function testAddProduct_OrderOfAnotherShop_IsPricedOnThatShopForItsCustomer(): void
+    {
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder(['id_shop' => 2, 'id_customer' => 9, 'id_currency' => 2]);
+        $this->inspector->method('product')->willReturn(['exists' => true, 'has_combinations' => false, 'combination_ok' => true, 'name' => 'Mug']);
+        $this->inspector->method('productTaxRate')->willReturn(20.0);
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+
+        $this->editor()->addProduct(7, 5, 0, 4, 13.2, null, null, false, 1, self::employee(), $this->guardedCall(false));
+
+        self::assertSame([[4, 9, 2, 2]], $this->pricedFor);
+    }
+
+    public function testUpdateProduct_QuantityOnly_IsNotMeasured(): void
+    {
+        \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 1;
+        $this->sellingPrices = [101 => 1000.0];
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder();
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->core->expects(self::once())->method('updateProduct');
+
+        self::assertTrue($this->editor()->updateProduct(7, 1, 3, null, null, null, 1, self::employee(), $this->guardedCall(false))['changed']);
+    }
+
     private function editor(): OrderEditor
     {
-        return new OrderEditor($this->locator(), $this->repository, $this->core, $this->texts);
+        return new OrderEditor($this->locator(), $this->repository, $this->core, $this->texts, $this->guard(), $this->prices());
+    }
+
+    private function guard(): PriceGuard
+    {
+        return new PriceGuard(new ModuleSettings(), $this->auditLog, $this->createStub(ModuleLogger::class));
+    }
+
+    private function prices(): PriceReader
+    {
+        $prices = $this->createStub(PriceReader::class);
+        $prices->method('sellingPrice')->willReturnCallback(function (int $idProduct, int $idProductAttribute, int $quantity, int $idCustomer, int $idCurrency, int $idShop): ?float {
+            $this->pricedFor[] = [$quantity, $idCustomer, $idCurrency, $idShop];
+
+            return isset($this->sellingPrices[$idProduct]) ? $this->sellingPrices[$idProduct] * ($this->rates[$idCurrency] ?? 0.0) : null;
+        });
+        $prices->method('conversionRate')->willReturnCallback(fn (int $idCurrency): ?float => $this->rates[$idCurrency] ?? null);
+
+        return $prices;
+    }
+
+    private function guardedCall(bool $confirmed): GuardedCall
+    {
+        $context = new AuthContext(
+            new Token(1, 5, 1, 'test', 'mcp_test', Capability::cases(), [], null, null, null, null, new \DateTimeImmutable()),
+            new \Employee(5),
+            1,
+            1,
+            new AccessReport(Capability::cases(), []),
+            '127.0.0.1'
+        );
+
+        return new GuardedCall('order_edit', $context, $confirmed);
     }
 
     /**

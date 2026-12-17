@@ -141,19 +141,126 @@ class PriceRuleRepository extends SqlReader
      */
     public function productsMatching(array $conditionGroups, int $idShop): int
     {
+        return $this->count('SELECT COUNT(*)' . self::selection($conditionGroups, $idShop));
+    }
+
+    /**
+     * The largest discount, in percent of the regular price, the reduction of a rule gives among the
+     * products the conditions pick on the shop, combination by combination (product_shop price plus the
+     * impact of the combination, tax excluded, default currency), prices at 0 left out; null when nothing
+     * priced is picked. One aggregated query.
+     *
+     * As the core: an attribute condition picks combinations, whose price the fixed price replaces;
+     * otherwise the rule is on the whole product and the impact of each combination is added to it.
+     * Groups of both kinds: the lower of the two results.
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     * @param float|null $fixedPrice null when the rule keeps the product price
+     */
+    public function highestDiscount(array $conditionGroups, int $idShop, ?float $fixedPrice, float $amount, float $percent): ?float
+    {
+        $regular = '(ps.`price` + IFNULL(pas.`price`, 0))';
+        $base = $regular;
+        if (null !== $fixedPrice) {
+            $fixed = self::decimal($fixedPrice);
+            $withImpact = '(' . $fixed . ' + IFNULL(pas.`price`, 0))';
+            $groups = array_filter($conditionGroups);
+            $onCombinations = count(array_filter($groups, static fn (array $group): bool => in_array('attribute', array_column($group, 'type'), true)));
+            $base = match (true) {
+                0 === $onCombinations => $withImpact,
+                count($groups) === $onCombinations => $fixed,
+                default => 'LEAST(' . $fixed . ', ' . $withImpact . ')',
+            };
+        }
+        $final = 'GREATEST(' . $base . ' * ' . self::decimal(1 - $percent / 100) . ' - ' . self::decimal($amount) . ', 0)';
+        $row = $this->row('SELECT MAX((1 - ' . $final . ' / ' . $regular . ') * 100) AS discount' . self::pricedSelection($conditionGroups, $idShop));
+
+        return null === $row || null === $row['discount'] ? null : max(0.0, (float) $row['discount']);
+    }
+
+    /**
+     * Tax rules groups of the priced products the conditions pick on the shop.
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     *
+     * @return list<int>
+     */
+    public function taxRulesGroups(array $conditionGroups, int $idShop): array
+    {
+        return array_map(
+            static fn (array $row): int => (int) $row['id_tax_rules_group'],
+            $this->rows('SELECT DISTINCT ps.`id_tax_rules_group`' . self::pricedSelection($conditionGroups, $idShop))
+        );
+    }
+
+    /**
+     * Units of $idCurrency for one unit of the default currency of the shop (1 for it, and for
+     * "every currency"); null when the currency has no rate on the shop.
+     */
+    public function conversionRate(int $idCurrency, int $idShop): ?float
+    {
+        if ($idCurrency <= 0 || $idCurrency === (int) \Configuration::get('PS_CURRENCY_DEFAULT', null, null, $idShop)) {
+            return 1.0;
+        }
+        $rate = (float) $this->db->getValue(
+            'SELECT `conversion_rate` FROM ' . self::table('currency_shop') . ' WHERE `id_currency` = ' . $idCurrency . ' AND `id_shop` = ' . $idShop
+        );
+
+        return $rate > 0 ? $rate : null;
+    }
+
+    /**
+     * FROM and WHERE of the products of the shop the condition groups pick (every product without group).
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     */
+    private static function selection(array $conditionGroups, int $idShop): string
+    {
+        $or = self::conditionClauses($conditionGroups);
+
+        return ' FROM ' . self::table('product') . ' p'
+            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
+            . ([] === $or ? '' : ' WHERE (' . implode(' OR ', $or) . ')');
+    }
+
+    /**
+     * FROM and WHERE of the combinations (the product itself when it has none) the condition groups
+     * pick on the shop, those at 0 left out.
+     *
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     */
+    private static function pricedSelection(array $conditionGroups, int $idShop): string
+    {
+        $or = self::conditionClauses($conditionGroups, true);
+
+        return ' FROM ' . self::table('product') . ' p'
+            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
+            . ' LEFT JOIN ' . self::table('product_attribute_shop') . ' pas ON pas.`id_product` = p.`id_product` AND pas.`id_shop` = ' . $idShop
+            . ' WHERE ps.`price` + IFNULL(pas.`price`, 0) > 0' . ([] === $or ? '' : ' AND (' . implode(' OR ', $or) . ')');
+    }
+
+    private static function decimal(float $value): string
+    {
+        return sprintf('%.6F', $value);
+    }
+
+    /**
+     * @param list<list<array{type: string, id: int}>> $conditionGroups
+     * @param bool $byCombination an attribute condition tests the combination "pas", not the product as a whole
+     *
+     * @return list<string>
+     */
+    private static function conditionClauses(array $conditionGroups, bool $byCombination = false): array
+    {
         $or = [];
         foreach ($conditionGroups as $group) {
-            $and = array_map([self::class, 'conditionSql'], $group);
+            $and = array_map(static fn (array $condition): string => self::conditionSql($condition, $byCombination), $group);
             if ([] !== $and) {
                 $or[] = '(' . implode(' AND ', $and) . ')';
             }
         }
 
-        return $this->count(
-            'SELECT COUNT(*) FROM ' . self::table('product') . ' p'
-            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = p.`id_product` AND ps.`id_shop` = ' . $idShop
-            . ([] === $or ? '' : ' WHERE ' . implode(' OR ', $or))
-        );
+        return $or;
     }
 
     /**
@@ -174,9 +281,13 @@ class PriceRuleRepository extends SqlReader
     /**
      * @param array{type: string, id: int} $condition
      */
-    private static function conditionSql(array $condition): string
+    private static function conditionSql(array $condition, bool $byCombination): string
     {
         $id = (int) $condition['id'];
+        if ($byCombination && 'attribute' === $condition['type']) {
+            return 'EXISTS (SELECT 1 FROM ' . self::table('product_attribute_combination') . ' y'
+                . ' WHERE y.`id_product_attribute` = pas.`id_product_attribute` AND y.`id_attribute` = ' . $id . ')';
+        }
 
         return match ($condition['type']) {
             'category' => 'EXISTS (SELECT 1 FROM ' . self::table('category_product') . ' x WHERE x.`id_product` = p.`id_product` AND x.`id_category` = ' . $id . ')',

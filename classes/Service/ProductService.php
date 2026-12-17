@@ -19,6 +19,8 @@ use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ProductLinks;
+use Mintfull\MintyMcpServer\Pricing\GuardedCall;
+use Mintfull\MintyMcpServer\Pricing\PriceGuard;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
 use Mintfull\MintyMcpServer\Security\ShopAuthority;
 use Mintfull\MintyMcpServer\Stock\StockService;
@@ -44,6 +46,7 @@ class ProductService
         private readonly ProductTypeSwitch $typeSwitch,
         private readonly StockWriter $stockWriter,
         private readonly StockService $stockReader,
+        private readonly PriceGuard $priceGuard,
         private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository(),
     ) {
     }
@@ -278,7 +281,7 @@ class ProductService
     /**
      * @return array<string, mixed>
      */
-    public function update(int $idProduct, ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops = false): array
+    public function update(int $idProduct, ProductChanges $changes, int $idShop, int $idLang, \Employee $employee, bool $allShops = false, ?GuardedCall $call = null): array
     {
         if ($changes->isEmpty()) {
             throw new InvalidArgumentsException('Nothing to update: pass at least one field to change.');
@@ -287,9 +290,21 @@ class ProductService
         $product = $this->load($idProduct, $idShop);
         $this->assertManageable($idProduct, $employee);
         $ecotaxBefore = (float) $product->ecotax;
+        $priceBefore = (float) $product->price;
         $conversion = $this->apply($product, $changes, $idShop, false);
         $fields = ProductFieldsToUpdate::of($changes, $ecotaxBefore !== (float) $product->ecotax);
         $this->validate($product, $fields);
+
+        // "Maximum price change (%)": refused before anything is written (stock included); the price is
+        // written for this shop only, so its limit is the one read.
+        $breaches = [];
+        if (abs((float) $product->price - $priceBefore) >= 0.000001) {
+            $breach = $this->priceGuard->priceChange($idShop, sprintf('product #%d', $idProduct), $priceBefore, (float) $product->price);
+            $breaches = null === $breach ? [] : [$breach];
+        }
+        if ([] !== $breaches && (null === $call || !$call->confirmed)) {
+            throw PriceGuard::refusal($breaches);
+        }
 
         if (null !== $changes->quantity) {
             if ($product->hasCombinations()) {
@@ -308,6 +323,10 @@ class ProductService
         if (null !== $changes->outOfStock) {
             // The behaviour lives on the stock line: shared by the shops of a group that shares its stock.
             $this->assertSharedStockAllowed($idShop, $allShops, $employee);
+        }
+        if ([] !== $breaches && null !== $call) {
+            // The override is recorded once every check has passed: a call refused later leaves no trace of it.
+            $this->priceGuard->enforce($breaches, $call);
         }
 
         // A partial update on this shop only, as the core's product repository does: a full update
@@ -342,7 +361,7 @@ class ProductService
 
         \Search::indexation(false, $idProduct);
 
-        return $this->answer($this->get($idProduct, $idShop, $idLang), $changes, $conversion, $stock, $idShop);
+        return $this->answer($this->get($idProduct, $idShop, $idLang), $changes, $conversion, $stock, $idShop) + PriceGuard::report($breaches, true);
     }
 
     /**

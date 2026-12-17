@@ -431,7 +431,7 @@ codex mcp login my-shop</code></pre>
   <dt id="tab-history">History</dt>
   <dd>The changes made through MCP, with the values they replaced, and the "See and undo" button (see <a href="#undo">History and undo</a>).</dd>
   <dt id="tab-settings">Settings</dt>
-  <dd>Visible to super administrators only. Server switch, rights allowed on the shop, allowed profiles, applications allowed to connect, login page, e-mail code, compact list of tools, limits and network (see <a href="#settings">Settings</a>).</dd>
+  <dd>Visible to super administrators only. Server switch, rights allowed on the shop, allowed profiles, applications allowed to connect, login page, e-mail code, compact list of tools, business limits on prices, limits and network (see <a href="#settings">Settings</a>).</dd>
 </dl>
 </section>
 
@@ -559,8 +559,11 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_EXTRA_HOSTS</code></th><td>Another application (global)</td><td>Other redirect domains allowed after login. Domains that have their own box (<code>claude.ai</code>, <code>claude.com</code>, <code>chatgpt.com</code>) are refused.</td><td>empty</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_LOGIN_PAGE</code></th><td>Login page</td><td><code>always</code>, Unix timestamp at which it closes, or <code>0</code> (closed). Missing: always open.</td><td>closed</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_OAUTH_EMAIL_CODE</code></th><td>E-mail code at login</td><td>Asks for a 6-digit code after the password.</td><td>1</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_MAX_DISCOUNT_PERCENT</code></th><td>Maximum discount (%) (Advanced options)</td><td>Largest discount, in percent of the price, that cart rules, specific prices, catalog price rules, order discounts and unit prices of order lines may get without <code>confirm_over_limit</code> (whole number, 0 to 100); 0 = no limit. Missing (shop upgraded from an older version): 50.</td><td>50</td></tr>
+<tr><th scope="row"><code>MINTYMCPSERVER_MAX_PRICE_CHANGE_PERCENT</code></th><td>Maximum price change (%) (Advanced options)</td><td>Largest change, up or down, of the price of a product or a combination in one write without <code>confirm_over_limit</code> (whole number, 0 to 1000); 0 = no limit. Missing: 50.</td><td>50</td></tr>
 <tr><th scope="row"><code>MINTYMCPSERVER_COMPACT_TOOLS</code></th><td>Compact list of tools (Advanced options)</td><td>Compact mode.</td><td>1 on a new installation; missing (full list) after an upgrade</td></tr>
 </tbody></table></div>
+<p id="price-limits">Business limits on prices: a tool that would write a discount above "Maximum discount (%)" or move a price by more than "Maximum price change (%)" refuses, with the value, the limit and the name of the setting (code <code>conflict</code>), unless the call passes <code>confirm_over_limit: true</code>, which the AI assistant only does once the user has confirmed. Such a write is recorded in the audit log as <code>pricing.over_limit</code> once every other check has passed and before anything is saved, and the dry run of the tools that have one lists it in <code>over_limit</code>. What is measured: a percentage as is (also when combined with a fixed price); a fixed price of 0 is a 100 % discount; on a specific price, an amount or a fixed price is compared with the regular price tax excluded of the product or combination (without <code>combination_id</code>, of the combination where it takes the most off), converted with the conversion rate of the currency of the price; on a catalog price rule, a fixed price or an amount is compared with the price tax excluded of every product or combination the rule picks on the shop, and the largest discount counts (an amount tax included is first brought to tax excluded with the lowest tax rate of those products, the safe side), and an update that changes the reduction, its tax basis, the fixed price, the currency or the conditions measures the merged rule again; on a cart rule, an amount on a product is compared with the price of that product (of its cheapest combination), an amount on the whole order with its minimum amount when it has one in the same currency and tax basis, otherwise with the average order of the shop over the last 90 days (valid orders, products tax excluded, default currency), and a gift product counts as 100 % of its price; on an order, <code>order_add_discount</code> measures a percentage as is and an amount tax included against the products total tax included of the order, and <code>order_add_product</code> / <code>order_update_product</code> measure a unit price tax excluded against what the customer of the order pays now for that quantity, reductions running included, on the shop and in the currency of the order (a line whose price goes up is not measured). A discount that cannot be compared with anything (no priced product picked, a product without a price on the shop, no order in 90 days, an order without products total, a currency without a conversion rate) is never let through silently: it needs <code>confirm_over_limit</code> whenever the limit is set. Price changes compare the price tax excluded before and after (product price, or product price plus impact for a combination, plus its ecotax when the ecotax is on: the ecotax of the combination, or that of the product when the combination has none). <code>specific_prices_bulk_create</code> skips and lists the products above the limit; <code>combinations_bulk_update</code>, which sets the same values on every combination, is refused as a whole. The limits are read for the shop of the connection; a write for every shop (or a cart rule on several shops) gets the lowest limit set among them, and no limit only when none of them has one. On the Settings page, an empty or non-integer value is refused rather than saved as 0.</p>
 <p>The translation guidelines are stored under <code>MINTYMCPSERVER_TRANSLATION_*</code> keys. The "Who can use an AI assistant?" block ticks the allowed profiles: super administrators always can.</p>
 </section>
 
@@ -968,13 +971,13 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-tax_rules_groups_list"><th scope="row"><code>tax_rules_groups_list</code></th><td>Tax rules groups usable on products, with their rate in the default country.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-manufacturers_list"><th scope="row"><code>manufacturers_list</code></th><td>Lists the brands of the shop.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-product_create"><th scope="row"><code>product_create</code></th><td>Creates a standard or virtual product, disabled unless asked otherwise; texts per language, price excluding or including tax, categories, related products, tags.</td><td><code>products.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
-<tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-product_update"><th scope="row"><code>product_update</code></th><td>Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type). A price change above the shop limit needs <code>confirm_over_limit</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-product_delete"><th scope="row"><code>product_delete</code></th><td>Permanently deletes a product with its images and combinations. Cannot be undone with <code>change_revert</code>; runs as a dry run unless <code>dry_run</code>=false.</td><td><code>products.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-product_duplicate"><th scope="row"><code>product_duplicate</code></th><td>Copies a product as the back-office Duplicate action (combinations, images unless <code>with_images</code>=false, specific prices, features, attachments, categories, tags...) into a disabled copy named "copy of" on this shop, without stock; warns about the reference and barcodes that will exist twice. Runs as a dry run unless <code>dry_run</code>=false; <code>change_revert</code> deletes the copy.</td><td><code>products.create</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combinations_list"><th scope="row"><code>combinations_list</code></th><td>Combinations of a product on this shop: attribute values, reference and barcodes, impacts on price, weight and unit price, ecotax, cost price, minimal quantity, low stock, availability date, default, stock, images, supplier references and the shops each one is on.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-combinations_generate"><th scope="row"><code>combinations_generate</code></th><td>Generates the combinations of a product from attribute values (one per mix of one value of each group), skipping those already there; a standard product becomes a product with combinations. 100 new combinations at most per call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
-<tr id="tool-combination_update"><th scope="row"><code>combination_update</code></th><td>Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, ecotax, cost price, minimal quantity, low stock, availability date, default combination, images, and the reference, price and currency of each supplier.</td><td><code>products.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
-<tr id="tool-combinations_bulk_update"><th scope="row"><code>combinations_bulk_update</code></th><td>Sets the same impacts, ecotax, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-combination_update"><th scope="row"><code>combination_update</code></th><td>Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, ecotax, cost price, minimal quantity, low stock, availability date, default combination, images, and the reference, price and currency of each supplier. A price change (impact, or ecotax when it is on) above the shop limit needs <code>confirm_over_limit</code>.</td><td><code>products.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
+<tr id="tool-combinations_bulk_update"><th scope="row"><code>combinations_bulk_update</code></th><td>Sets the same impacts, ecotax, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most. A price change (impact, or ecotax when it is on) above the shop limit needs <code>confirm_over_limit</code> for the whole call.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combinations_set_shops"><th scope="row"><code>combinations_set_shops</code></th><td>Adds combinations to other shops of the product with the values of this shop, or takes them out of some shops without deleting them elsewhere (their stock there goes, and PrestaShop deletes their specific prices on every shop). Cannot be undone with <code>change_revert</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-combinations_delete"><th scope="row"><code>combinations_delete</code></th><td>Deletes combinations of a product with their stock; the product becomes standard when none is left. Cannot be undone with <code>change_revert</code>.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-category_get"><th scope="row"><code>category_get</code></th><td>A category with its texts in every language and its public URL.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
@@ -1060,19 +1063,19 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
 <tr id="tool-cart_rules_search"><th scope="row"><code>cart_rules_search</code></th><td>Lists the cart rules (discount codes) of the shop, from the most recent to the oldest.</td><td><code>cart_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-cart_rule_get"><th scope="row"><code>cart_rule_get</code></th><td>A cart rule with its conditions, its actions, its translations and its number of uses.</td><td><code>cart_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-cart_rule_create"><th scope="row"><code>cart_rule_create</code></th><td>Creates a cart rule (free shipping, percentage, amount or free product), with or without a code.</td><td><code>cart_rules.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
-<tr id="tool-cart_rule_update"><th scope="row"><code>cart_rule_update</code></th><td>Changes the given fields of a cart rule, for example to end it earlier.</td><td><code>cart_rules.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-cart_rule_create"><th scope="row"><code>cart_rule_create</code></th><td>Creates a cart rule (free shipping, percentage, amount or free product), with or without a code. A discount above the shop limit (an amount against the product, the order minimum or the average order) needs <code>confirm_over_limit</code>.</td><td><code>cart_rules.create</code></td><td>write</td><td>no</td><td>yes</td></tr>
+<tr id="tool-cart_rule_update"><th scope="row"><code>cart_rule_update</code></th><td>Changes the given fields of a cart rule, for example to end it earlier. A new discount above the shop limit (an amount against the product, the order minimum or the average order) needs <code>confirm_over_limit</code>.</td><td><code>cart_rules.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-cart_rule_delete"><th scope="row"><code>cart_rule_delete</code></th><td>Deletes a cart rule; disabling the rule keeps its history. Runs as a dry run unless <code>dry_run</code>=false.</td><td><code>cart_rules.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-price_rules_list"><th scope="row"><code>price_rules_list</code></th><td>Catalog price rules of the shop and of all shops.</td><td><code>price_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-price_rule_get"><th scope="row"><code>price_rule_get</code></th><td>A catalog price rule with its conditions and the number of products it affects.</td><td><code>price_rules.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-price_rule_create"><th scope="row"><code>price_rule_create</code></th><td>Creates a catalog price rule and applies it to the products its conditions select, with an estimate in simulation.</td><td><code>price_rules.create</code></td><td>write</td><td>yes</td><td>yes</td></tr>
-<tr id="tool-price_rule_update"><th scope="row"><code>price_rule_update</code></th><td>Changes a catalog price rule and applies it again; given conditions replace the old ones.</td><td><code>price_rules.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-price_rule_create"><th scope="row"><code>price_rule_create</code></th><td>Creates a catalog price rule and applies it to the products its conditions select, with an estimate in simulation. A discount above the shop limit (a fixed price or an amount against the prices of the products picked) needs <code>confirm_over_limit</code>.</td><td><code>price_rules.create</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-price_rule_update"><th scope="row"><code>price_rule_update</code></th><td>Changes a catalog price rule and applies it again; given conditions replace the old ones. A new discount above the shop limit (a fixed price or an amount against the prices of the products picked) needs <code>confirm_over_limit</code>.</td><td><code>price_rules.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-price_rule_delete"><th scope="row"><code>price_rule_delete</code></th><td>Deletes a catalog price rule and the prices it gave. Cannot be undone: the simulation returns the rule so it can be recreated.</td><td><code>price_rules.delete</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-specific_prices_list"><th scope="row"><code>specific_prices_list</code></th><td>Specific prices of a product or of the shop (running now, of a group, ending soon) with their final price; those generated by a price rule are flagged read only. With a product: its regular price, current price and priorities.</td><td><code>products.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
-<tr id="tool-specific_price_create"><th scope="row"><code>specific_price_create</code></th><td>Gives one product or combination a sale, a fixed price, a group, customer, country or currency price, or a tier price from a quantity, between two dates, simulation first with the final price tax excluded and included. Refused when it overlaps an existing one.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
-<tr id="tool-specific_price_update"><th scope="row"><code>specific_price_update</code></th><td>Changes a specific price written by hand (only the fields given), simulation first with the new final price; refuses those of a price rule.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-specific_price_create"><th scope="row"><code>specific_price_create</code></th><td>Gives one product or combination a sale, a fixed price, a group, customer, country or currency price, or a tier price from a quantity, between two dates, simulation first with the final price tax excluded and included. Refused when it overlaps an existing one, or above the shop discount limit without <code>confirm_over_limit</code>.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-specific_price_update"><th scope="row"><code>specific_price_update</code></th><td>Changes a specific price written by hand (only the fields given), simulation first with the new final price; refuses those of a price rule, and a discount above the shop limit without <code>confirm_over_limit</code>.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 <tr id="tool-specific_price_delete"><th scope="row"><code>specific_price_delete</code></th><td>Deletes a specific price written by hand, simulation first; refuses those of a price rule. The history recreates it.</td><td><code>products.update</code></td><td>write, destructive</td><td>yes</td><td>yes</td></tr>
-<tr id="tool-specific_prices_bulk_create"><th scope="row"><code>specific_prices_bulk_create</code></th><td>Gives the same specific price to the products a catalog filter selects (200 at most), simulation first with old and new prices; products with an overlapping specific price are skipped and listed.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
+<tr id="tool-specific_prices_bulk_create"><th scope="row"><code>specific_prices_bulk_create</code></th><td>Gives the same specific price to the products a catalog filter selects (200 at most), simulation first with old and new prices; products with an overlapping specific price, or a discount above the shop limit (unless <code>confirm_over_limit</code>), are skipped and listed.</td><td><code>products.update</code></td><td>write</td><td>yes</td><td>yes</td></tr>
 </tbody></table></div>
 </section>
 <section id="tools-stock" aria-labelledby="tools-stock-title">
@@ -1149,13 +1152,13 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-order_set_carrier"><th scope="row"><code>order_set_carrier</code></th><td>Changes the carrier of a shipment; PrestaShop recalculates the shipping costs and the totals.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_set_address"><th scope="row"><code>order_set_address</code></th><td>Replaces the delivery or invoice address with another address of the customer; taxes and totals recalculated.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_add_payment"><th scope="row"><code>order_add_payment</code></th><td>Records a payment received for an order, without changing its status.</td><td><code>orders.update</code></td><td>write</td><td>yes</td><td>no</td></tr>
-<tr id="tool-order_add_discount"><th scope="row"><code>order_add_discount</code></th><td>Adds a discount to an order (percentage, amount including tax or free shipping).</td><td><code>orders.update</code></td><td>write</td><td>yes</td><td>no</td></tr>
+<tr id="tool-order_add_discount"><th scope="row"><code>order_add_discount</code></th><td>Adds a discount to an order (percentage, amount including tax or free shipping). A discount above the shop limit (an amount against the products total of the order) needs <code>confirm_over_limit</code>.</td><td><code>orders.update</code></td><td>write</td><td>yes</td><td>no</td></tr>
 <tr id="tool-order_delete_discount"><th scope="row"><code>order_delete_discount</code></th><td>Removes a discount from an order.</td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_generate_invoice"><th scope="row"><code>order_generate_invoice</code></th><td>Generates the invoice of an order that has none; the invoice number is final.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_set_invoice_note"><th scope="row"><code>order_set_invoice_note</code></th><td>Writes or clears the note printed on the PDF invoice.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_resend_status_email"><th scope="row"><code>order_resend_status_email</code></th><td>Sends the customer the e-mail of the current status of the order again; every call sends an e-mail.</td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_add_product"><th scope="row"><code>order_add_product</code></th><td>Adds a product to an order not shipped yet; stock and totals follow. <em>(PrestaShop 8.1 to 9.1 only)</em></td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
-<tr id="tool-order_update_product"><th scope="row"><code>order_update_product</code></th><td>Changes the quantity, the unit price or the invoice of an order line not delivered yet. <em>(PrestaShop 8.1 to 9.1 only)</em></td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_add_product"><th scope="row"><code>order_add_product</code></th><td>Adds a product to an order not shipped yet; stock and totals follow. A unit price too far below the current catalog price (shop discount limit) needs <code>confirm_over_limit</code>. <em>(PrestaShop 8.1 to 9.1 only)</em></td><td><code>orders.update</code></td><td>write</td><td>no</td><td>no</td></tr>
+<tr id="tool-order_update_product"><th scope="row"><code>order_update_product</code></th><td>Changes the quantity, the unit price or the invoice of an order line not delivered yet. A unit price too far below the current catalog price (shop discount limit) needs <code>confirm_over_limit</code>. <em>(PrestaShop 8.1 to 9.1 only)</em></td><td><code>orders.update</code></td><td>write, destructive</td><td>no</td><td>no</td></tr>
 <tr id="tool-order_delete_product"><th scope="row"><code>order_delete_product</code></th><td>Removes a line from an order not delivered yet, without credit slip or voucher; the last line cannot be removed. <em>(PrestaShop 8.1 to 9.1 only)</em></td><td><code>orders.update</code>, <code>orders.delete</code></td><td>write, destructive</td><td>yes</td><td>no</td></tr>
 </tbody></table></div>
 </section>
@@ -1686,7 +1689,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "product_update",
    "title": "Update a product",
-   "description": "Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type).",
+   "description": "Changes only the given fields of a product (price excluding or including tax, stock and out-of-stock behaviour, availability labels and date, ecotax, unit price, on sale flag, low stock alert, status and page of the disabled product, texts, categories, related products, tags, standard or virtual type). A price change above the shop limit needs confirm_over_limit.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1766,7 +1769,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "combination_update",
    "title": "Combinations: edit one",
-   "description": "Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, ecotax, cost price, minimal quantity, low stock, availability date, default combination, images, and the reference, price and currency of each supplier.",
+   "description": "Changes the given fields of one combination: reference, EAN-13, UPC, MPN, ISBN, impacts, ecotax, cost price, minimal quantity, low stock, availability date, default combination, images, and the reference, price and currency of each supplier. A price change (impact, or ecotax when it is on) above the shop limit needs confirm_over_limit.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -1782,7 +1785,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "combinations_bulk_update",
    "title": "Combinations: edit several",
-   "description": "Sets the same impacts, ecotax, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most.",
+   "description": "Sets the same impacts, ecotax, cost price, minimal quantity, low stock or availability date on several combinations of a product (given, holding attribute values, or all), 200 at most. A price change (impact, or ecotax when it is on) above the shop limit needs confirm_over_limit for the whole call.",
    "group": "products",
    "group_label": "Products and categories",
    "rights": [
@@ -2679,7 +2682,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "cart_rule_create",
    "title": "Create a cart rule",
-   "description": "Creates a cart rule (free shipping, percentage, amount or free product), with or without a code.",
+   "description": "Creates a cart rule (free shipping, percentage, amount or free product), with or without a code. A discount above the shop limit (an amount against the product, the order minimum or the average order) needs confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2695,7 +2698,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "cart_rule_update",
    "title": "Update a cart rule",
-   "description": "Changes the given fields of a cart rule, for example to end it earlier.",
+   "description": "Changes the given fields of a cart rule, for example to end it earlier. A new discount above the shop limit (an amount against the product, the order minimum or the average order) needs confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2759,7 +2762,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "price_rule_create",
    "title": "Price rules: create",
-   "description": "Creates a catalog price rule and applies it to the products its conditions select, with an estimate in simulation.",
+   "description": "Creates a catalog price rule and applies it to the products its conditions select, with an estimate in simulation. A discount above the shop limit (a fixed price or an amount against the prices of the products picked) needs confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2775,7 +2778,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "price_rule_update",
    "title": "Price rules: edit",
-   "description": "Changes a catalog price rule and applies it again; given conditions replace the old ones.",
+   "description": "Changes a catalog price rule and applies it again; given conditions replace the old ones. A new discount above the shop limit (a fixed price or an amount against the prices of the products picked) needs confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2823,7 +2826,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "specific_price_create",
    "title": "Specific prices: create on a product",
-   "description": "Gives one product or combination a sale, a fixed price, a group, customer, country or currency price, or a tier price from a quantity, between two dates, simulation first with the final price tax excluded and included. Refused when it overlaps an existing one.",
+   "description": "Gives one product or combination a sale, a fixed price, a group, customer, country or currency price, or a tier price from a quantity, between two dates, simulation first with the final price tax excluded and included. Refused when it overlaps an existing one, or above the shop discount limit without confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2839,7 +2842,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "specific_price_update",
    "title": "Specific prices: edit",
-   "description": "Changes a specific price written by hand (only the fields given), simulation first with the new final price; refuses those of a price rule.",
+   "description": "Changes a specific price written by hand (only the fields given), simulation first with the new final price; refuses those of a price rule, and a discount above the shop limit without confirm_over_limit.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -2871,7 +2874,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "specific_prices_bulk_create",
    "title": "Specific prices: create on many products",
-   "description": "Gives the same specific price to the products a catalog filter selects (200 at most), simulation first with old and new prices; products with an overlapping specific price are skipped and listed.",
+   "description": "Gives the same specific price to the products a catalog filter selects (200 at most), simulation first with old and new prices; products with an overlapping specific price, or a discount above the shop limit (unless confirm_over_limit), are skipped and listed.",
    "group": "promotions",
    "group_label": "Cart rules, price rules and specific prices",
    "rights": [
@@ -3494,7 +3497,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_add_discount",
    "title": "Order: add a discount",
-   "description": "Adds a discount to an order (percentage, amount including tax or free shipping).",
+   "description": "Adds a discount to an order (percentage, amount including tax or free shipping). A discount above the shop limit (an amount against the products total of the order) needs confirm_over_limit.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
@@ -3574,7 +3577,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_add_product",
    "title": "Order: add a product",
-   "description": "Adds a product to an order not shipped yet; stock and totals follow.",
+   "description": "Adds a product to an order not shipped yet; stock and totals follow. A unit price too far below the current catalog price (shop discount limit) needs confirm_over_limit.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
@@ -3590,7 +3593,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "order_update_product",
    "title": "Order: change a product line",
-   "description": "Changes the quantity, the unit price or the invoice of an order line not delivered yet.",
+   "description": "Changes the quantity, the unit price or the invoice of an order line not delivered yet. A unit price too far below the current catalog price (shop discount limit) needs confirm_over_limit.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [

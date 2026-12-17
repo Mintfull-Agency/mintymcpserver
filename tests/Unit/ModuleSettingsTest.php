@@ -100,4 +100,56 @@ final class ModuleSettingsTest extends TestCase
         // Idempotent: a second run finds nothing to move.
         self::assertSame([], $settings->moveNamedApplicationsOutOfExtraHosts());
     }
+
+    /**
+     * @return iterable<string, array{mixed, int, int}>
+     */
+    public static function priceLimitsProvider(): iterable
+    {
+        yield 'no value (shop upgraded from an older version): defaults' => [null, 50, 50];
+        yield 'switched off' => ['0', 0, 0];
+        yield 'set' => ['30', 30, 30];
+        yield 'beyond the bounds' => ['5000', 100, 1000];
+        yield 'negative' => ['-5', 0, 0];
+        yield 'not a number: default' => ['abc', 50, 50];
+    }
+
+    #[DataProvider('priceLimitsProvider')]
+    public function testPriceLimits_StoredValue_IsReadWithAFallback(mixed $stored, int $discount, int $priceChange): void
+    {
+        unset(\Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT], \Configuration::$values[ModuleSettings::KEY_MAX_PRICE_CHANGE_PERCENT]);
+        if (null !== $stored) {
+            \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = $stored;
+            \Configuration::$values[ModuleSettings::KEY_MAX_PRICE_CHANGE_PERCENT] = $stored;
+        }
+        $settings = new ModuleSettings();
+
+        self::assertSame($discount, $settings->maxDiscountPercent(1));
+        self::assertSame($priceChange, $settings->maxPriceChangePercent(1));
+    }
+
+    /**
+     * @return iterable<string, array{mixed, int, int|null}>
+     */
+    public static function percentLimitInputProvider(): iterable
+    {
+        yield 'empty: refused, not 0' => ['', 100, null];
+        yield 'spaces only' => ['  ', 100, null];
+        yield 'missing' => [null, 100, null];
+        yield 'zero: no limit' => ['0', 100, 0];
+        yield 'whole number' => ['30', 100, 30];
+        yield 'spaces around' => [' 30 ', 100, 30];
+        yield 'at the bound' => ['100', 100, 100];
+        yield 'above the bound' => ['101', 100, null];
+        yield 'decimal' => ['12.5', 100, null];
+        yield 'negative' => ['-5', 100, null];
+        yield 'text' => ['abc', 1000, null];
+        yield 'price change bound' => ['1000', 1000, 1000];
+    }
+
+    #[DataProvider('percentLimitInputProvider')]
+    public function testParsePercentLimit_FormValue_IsAWholeNumberWithinTheBoundOrNull(mixed $raw, int $bound, ?int $expected): void
+    {
+        self::assertSame($expected, ModuleSettings::parsePercentLimit($raw, $bound));
+    }
 }
