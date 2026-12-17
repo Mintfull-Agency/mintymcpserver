@@ -88,20 +88,25 @@ class ImageRemover
     }
 
     /**
-     * img/p/1/2/3/123*.*, the layout of Image::getImgFolderStatic(). The folder stays when it holds the
-     * folders of other images (1230 to 1239).
+     * img/p/1/2/3/123*.*, the layout of Image::getImgFolderStatic(). The folder stays, with its index.php,
+     * when it holds the folders of other images (1230 to 1239).
      */
     private function deleteFiles(int $idImage): void
     {
         $folder = rtrim($this->directory ?? _PS_PRODUCT_IMG_DIR_, '/') . '/' . implode('/', str_split((string) $idImage)) . '/';
-        $files = array_merge(glob($folder . $idImage . '-*') ?: [], glob($folder . $idImage . '.*') ?: [], [$folder . 'index.php', $folder . 'fileType']);
-        foreach ($files as $file) {
+        foreach (array_merge(glob($folder . $idImage . '-*') ?: [], glob($folder . $idImage . '.*') ?: []) as $file) {
             if (is_file($file)) {
                 unlink($file);
             }
         }
-        if (is_dir($folder) && [] === array_diff(scandir($folder) ?: ['?'], ['.', '..'])) {
-            rmdir($folder);
+        if (!is_dir($folder) || [] !== array_diff(scandir($folder) ?: ['?'], ['.', '..', 'index.php', 'fileType'])) {
+            return;
         }
+        foreach (['index.php', 'fileType'] as $name) {
+            if (is_file($folder . $name)) {
+                unlink($folder . $name);
+            }
+        }
+        rmdir($folder);
     }
 }

@@ -50,9 +50,21 @@ final class ImageRemoverTest extends TestCase
     {
         self::assertTrue($this->remover()->finish(12, 7, static fn (): bool => false));
 
-        self::assertSame(['3'], array_values(array_diff((array) scandir($this->directory . '/1/2'), ['.', '..'])));
+        // The folder holds the one of image 123: it stays, with its index.php.
+        self::assertSame(['3', 'index.php'], array_values(array_diff((array) scandir($this->directory . '/1/2'), ['.', '..'])));
         self::assertFileExists($this->directory . '/1/2/3/123.jpg');
         self::assertStringContainsString('WHERE `id_product` = 7 ORDER BY `position`', (string) end($this->db->queries));
+    }
+
+    public function testFinish_FolderOfNoOtherImage_IsDeletedWithItsIndex(): void
+    {
+        file_put_contents($this->directory . '/1/2/3/index.php', 'x');
+        file_put_contents($this->directory . '/1/2/3/fileType', 'x');
+
+        self::assertTrue($this->remover()->finish(123, 7, static fn (): bool => false));
+
+        self::assertDirectoryDoesNotExist($this->directory . '/1/2/3');
+        self::assertFileExists($this->directory . '/1/2/index.php');
     }
 
     public function testFinish_CoreCrashedOnceTheRowsWereGone_DeletesTheFilesAndLogs(): void
