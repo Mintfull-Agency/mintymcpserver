@@ -23,7 +23,8 @@ class ProductImageAttacher
     public const FINGERPRINT_TABLE = 'mintymcpserver_image_fingerprint';
 
     public function __construct(
-        private readonly ImagePreparer $preparer = new ImagePreparer(),
+        private readonly ImagePreparer $preparer,
+        private readonly ImageRemover $remover,
     ) {
     }
 
@@ -153,13 +154,8 @@ class ProductImageAttacher
         // ObjectModel::delete() takes the image off these shops only, and deletes it
         // (row, files, combination links) once no shop shows it.
         $image->id_shop_list = $shopIds;
-        if (!$image->delete()) {
-            // Image::delete() also answers false when the rows are gone but the original
-            // file was already missing: the image is deleted all the same.
-            if ($this->exists($idProduct, $idImage)) {
-                throw new \RuntimeException(sprintf('Image %d of product %d could not be removed.', $idImage, $idProduct));
-            }
-            $this->afterLostOriginal($idProduct, $idImage);
+        if (!$this->remover->remove($image)) {
+            throw new \RuntimeException(sprintf('Image %d of product %d could not be removed.', $idImage, $idProduct));
         }
         if ([] === $this->shopsOfImage($idImage)) {
             Db::getInstance()->delete(self::FINGERPRINT_TABLE, '`id_image` = ' . $idImage);
@@ -315,9 +311,9 @@ class ProductImageAttacher
             $types = array_map(static fn (array $type): ImageType => new ImageType((int) $type['id_image_type']), ImageType::getImagesTypes('products') ?: []);
             (new ThumbnailGenerator())->generate($path . '.jpg', array_values($types), $idImage);
         } catch (\Throwable $e) {
-            // Image::delete() also removes the files already written.
+            // The files already written go with it.
             $image->id_shop_list = $this->shopsOfImage($idImage);
-            $image->delete();
+            $this->remover->remove($image);
             throw new \RuntimeException(sprintf('Product %d: %s', $idProduct, $e->getMessage()), 0, $e);
         }
 
@@ -467,23 +463,6 @@ class ProductImageAttacher
             $db->update('image', ['cover' => null], '`id_product` = ' . $idProduct, 0, true);
             $db->update('image', ['cover' => 1], '`id_image` = ' . $idImage);
         }
-    }
-
-    /**
-     * Image::delete() stops before renumbering the positions and deleting the thumbnails
-     * when the original file is missing: both are done here.
-     */
-    private function afterLostOriginal(int $idProduct, int $idImage): void
-    {
-        $folder = _PS_PRODUCT_IMG_DIR_ . Image::getImgFolderStatic($idImage);
-        foreach (glob($folder . $idImage . '-*') ?: [] as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
-        $db = Db::getInstance();
-        $db->execute('SET @position:=0', false);
-        $db->execute('UPDATE `' . _DB_PREFIX_ . 'image` SET `position` = (@position:=@position+1) WHERE `id_product` = ' . $idProduct . ' ORDER BY `position` ASC');
     }
 
     /**

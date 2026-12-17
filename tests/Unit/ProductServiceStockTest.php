@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit;
 
+use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
@@ -31,7 +32,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createStub(StockService::class);
         $reader->method('otherShops')->willReturn([['id' => 2, 'name' => 'Outlet']]);
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader);
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader, $this->createStub(ProductRemover::class));
 
         $this->expectException(ConflictException::class);
         $this->expectExceptionMessage('shared with Outlet (2)');
@@ -45,7 +46,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createMock(StockService::class);
         $reader->expects(self::never())->method('otherShops');
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader);
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader, $this->createStub(ProductRemover::class));
 
         // Stops on the missing name, before any write: enough to see the stock was not consulted.
         $this->expectException(InvalidArgumentsException::class);

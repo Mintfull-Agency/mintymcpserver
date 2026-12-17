@@ -92,6 +92,21 @@ final class ImageRemoverTest extends TestCase
         $this->remover()->finish(12, 7, static fn (): bool => throw new \Error('database'));
     }
 
+    public function testRemoveImages_RowsAlreadyGone_DeletesTheFilesLeft(): void
+    {
+        self::assertTrue($this->remover()->removeImages(7, [12, 123]));
+
+        self::assertFileDoesNotExist($this->directory . '/1/2/12-home_default.jpg');
+        self::assertDirectoryDoesNotExist($this->directory . '/1/2/3');
+    }
+
+    public function testImagesOf_ReadsTheIds(): void
+    {
+        $this->db->rows = [['id_image' => '12'], ['id_image' => '123']];
+
+        self::assertSame([12, 123], $this->remover()->imagesOf(7));
+    }
+
     private function remover(?ModuleLogger $logger = null): ImageRemover
     {
         return new ImageRemover($this->db, $logger ?? $this->createStub(ModuleLogger::class), $this->directory);

@@ -66,6 +66,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Catalog\\ProductFinder' => $baseDir . '/classes/Catalog/ProductFinder.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductMatcher' => $baseDir . '/classes/Catalog/ProductMatcher.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductRedirect' => $baseDir . '/classes/Catalog/ProductRedirect.php',
+    'Mintfull\\MintyMcpServer\\Catalog\\ProductRemover' => $baseDir . '/classes/Catalog/ProductRemover.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTextWriter' => $baseDir . '/classes/Catalog/ProductTextWriter.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTexts' => $baseDir . '/classes/Catalog/ProductTexts.php',
     'Mintfull\\MintyMcpServer\\Catalog\\ProductTypeSwitch' => $baseDir . '/classes/Catalog/ProductTypeSwitch.php',

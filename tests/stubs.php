@@ -157,6 +157,17 @@ if (!class_exists('Shop')) {
             return self::$multistore;
         }
 
+        public const CONTEXT_SHOP = 1;
+        public const CONTEXT_ALL = 4;
+
+        /** Last context set: [type, id]. */
+        public static array $context = [self::CONTEXT_SHOP, 1];
+
+        public static function setContext(int $type, ?int $id = null): void
+        {
+            self::$context = [$type, $id];
+        }
+
         public static function getTotalShops(bool $active = true, ?int $idShopGroup = null): int
         {
             return self::$multistore ? 2 : 1;
