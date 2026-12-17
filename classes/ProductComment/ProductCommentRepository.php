@@ -189,15 +189,31 @@ class ProductCommentRepository
      * Deletes the rows that reference the review, then the review: this order also works on a schema with
      * foreign keys. The module's released versions (6.0.0 to 9.0.0) delete the review first; its development
      * branch has switched to the children first for that reason.
+     *
+     * In a transaction: a failure puts everything back, so a review never stays online without its
+     * grades and votes (nothing could restore them: moderation is not in the history).
      */
     public function delete(int $idReview): bool
     {
+        if (!$this->db->execute('START TRANSACTION')) {
+            return false;
+        }
         $where = '`id_product_comment` = ' . $idReview;
+        $deleted = false;
+        try {
+            $deleted = $this->db->delete('product_comment_grade', $where)
+                && $this->db->delete('product_comment_report', $where)
+                && $this->db->delete('product_comment_usefulness', $where)
+                && $this->db->delete('product_comment', $where)
+                && $this->db->execute('COMMIT');
+        } finally {
+            // Also when a statement throws, as Db does in debug mode.
+            if (!$deleted) {
+                $this->db->execute('ROLLBACK');
+            }
+        }
 
-        return $this->db->delete('product_comment_grade', $where)
-            && $this->db->delete('product_comment_report', $where)
-            && $this->db->delete('product_comment_usefulness', $where)
-            && $this->db->delete('product_comment', $where);
+        return $deleted;
     }
 
     /**

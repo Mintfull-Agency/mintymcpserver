@@ -162,15 +162,62 @@ final class ProductCommentRepositoryTest extends TestCase
         self::assertStringContainsString('WHERE pc.`id_product_comment` = 9 AND pc.`deleted` = 0', $this->db->queries[0]);
     }
 
-    public function testDelete_RemovesTheRowsThatReferenceTheReviewFirst(): void
+    public function testDelete_RemovesTheRowsThatReferenceTheReviewFirstInOneTransaction(): void
     {
         self::assertTrue((new ProductCommentRepository($this->db))->delete(9));
 
         self::assertSame([
+            'START TRANSACTION',
             'DELETE product_comment_grade WHERE `id_product_comment` = 9',
             'DELETE product_comment_report WHERE `id_product_comment` = 9',
             'DELETE product_comment_usefulness WHERE `id_product_comment` = 9',
             'DELETE product_comment WHERE `id_product_comment` = 9',
+            'COMMIT',
         ], $this->db->queries);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function failingStatements(): iterable
+    {
+        yield 'grades' => ['DELETE product_comment_grade'];
+        yield 'reports' => ['DELETE product_comment_report'];
+        yield 'votes' => ['DELETE product_comment_usefulness'];
+        yield 'the review itself' => ['DELETE product_comment WHERE'];
+        yield 'commit' => ['COMMIT'];
+    }
+
+    #[DataProvider('failingStatements')]
+    public function testDelete_AStatementFails_RollsBackAndReportsIt(string $statement): void
+    {
+        $this->db->failOn = $statement;
+
+        self::assertFalse((new ProductCommentRepository($this->db))->delete(9));
+
+        self::assertStringStartsWith($statement, $this->db->queries[count($this->db->queries) - 2]);
+        self::assertSame('ROLLBACK', $this->db->queries[count($this->db->queries) - 1]);
+    }
+
+    public function testDelete_AStatementThrows_RollsBackAndLetsTheErrorThrough(): void
+    {
+        $this->db->failOn = 'DELETE product_comment WHERE';
+        $this->db->throwOnFailure = true;
+
+        try {
+            (new ProductCommentRepository($this->db))->delete(9);
+            self::fail('The database error should go through.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('SQL error', $e->getMessage());
+        }
+        self::assertSame('ROLLBACK', $this->db->queries[count($this->db->queries) - 1]);
+    }
+
+    public function testDelete_NoTransaction_DeletesNothing(): void
+    {
+        $this->db->failOn = 'START TRANSACTION';
+
+        self::assertFalse((new ProductCommentRepository($this->db))->delete(9));
+        self::assertSame(['START TRANSACTION'], $this->db->queries);
     }
 }

@@ -66,10 +66,38 @@ final class ModuleRequirements
     }
 
     /**
+     * productcomments, through ProductComment\ProductCommentRepository (reads, and writes when the
+     * module offers no class to make them) and ProductCommentGateway (the module's own classes).
+     *
+     * Tested range: 5.0.3 (PrestaShop 8.1.0) to 9.0.0 (9.2.0). The install SQL of the versions in
+     * between that PrestaShop ships (6.0.2, 7.0.0 and 8.0.1) creates the same columns.
+     */
+    public static function productComments(): ModuleRequirement
+    {
+        return new ModuleRequirement(
+            'productcomments',
+            'Product reviews',
+            '5.0.3',
+            '9.0.0',
+            [
+                'product_comment' => [
+                    'id_product_comment', 'id_product', 'id_customer', 'id_guest', 'title', 'content',
+                    'customer_name', 'grade', 'validate', 'deleted', 'date_add',
+                ],
+                'product_comment_grade' => ['id_product_comment', 'id_product_comment_criterion', 'grade'],
+                'product_comment_report' => ['id_product_comment', 'id_customer'],
+                'product_comment_usefulness' => ['id_product_comment', 'usefulness'],
+                'product_comment_criterion_lang' => ['id_product_comment_criterion', 'id_lang', 'name'],
+            ],
+            'product_comment*'
+        );
+    }
+
+    /**
      * @return list<ModuleRequirement>
      */
     public static function all(): array
     {
-        return [self::mainMenu(), self::prettyBlocks()];
+        return [self::mainMenu(), self::prettyBlocks(), self::productComments()];
     }
 }

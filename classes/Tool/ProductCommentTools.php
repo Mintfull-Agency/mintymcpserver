@@ -44,7 +44,7 @@ final class ProductCommentTools implements ToolProviderInterface
      * Registers the tools where productcomments runs on the shop; elsewhere their names stay built-in,
      * so that no other module can take them.
      */
-    public static function register(ToolRegistry $registry, self $tools, bool $moduleActive): void
+    public static function register(ToolRegistry $registry, ToolProviderInterface $tools, bool $moduleActive): void
     {
         if ($moduleActive) {
             $registry->addProvider($tools);
@@ -114,7 +114,7 @@ final class ProductCommentTools implements ToolProviderInterface
                 [
                     'id_product_comment' => $review,
                     'action' => Schema::enum(ModerationAction::values(), 'validate (approve), reject (delete) or clear_reports (not abusive).'),
-                    'dry_run' => Schema::boolean('true (default): only describe the change, nothing is saved.'),
+                    'dry_run' => Schema::boolean('true (default): only describe the change, nothing is saved.', true),
                 ],
                 ['id_product_comment', 'action'],
                 Capability::PRODUCT_COMMENTS_MODERATE,

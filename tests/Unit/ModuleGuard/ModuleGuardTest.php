@@ -245,8 +245,9 @@ final class ModuleGuardTest extends TestCase
     {
         $menu = ModuleRequirements::mainMenu();
         $blocks = ModuleRequirements::prettyBlocks();
+        $reviews = ModuleRequirements::productComments();
 
-        self::assertSame(['ps_mainmenu', 'prettyblocks'], array_map(static fn (ModuleRequirement $r): string => $r->module, ModuleRequirements::all()));
+        self::assertSame(['ps_mainmenu', 'prettyblocks', 'productcomments'], array_map(static fn (ModuleRequirement $r): string => $r->module, ModuleRequirements::all()));
         self::assertSame(['linksmenutop', 'linksmenutop_lang'], array_keys($menu->tables));
         self::assertContains('new_window', $menu->tables['linksmenutop']);
         self::assertContains('link', $menu->tables['linksmenutop_lang']);
@@ -254,6 +255,11 @@ final class ModuleGuardTest extends TestCase
         foreach (['id_prettyblocks', 'instance_id', 'config', 'state', 'zone_name', 'position', 'id_shop', 'id_lang', 'date_upd'] as $column) {
             self::assertContains($column, $blocks->tables['prettyblocks']);
         }
+        self::assertSame(
+            ['product_comment', 'product_comment_grade', 'product_comment_report', 'product_comment_usefulness', 'product_comment_criterion_lang'],
+            array_keys($reviews->tables)
+        );
+        self::assertSame([], $reviews->exemptTools);
         foreach (ModuleRequirements::all() as $requirement) {
             self::assertTrue(version_compare($requirement->minTestedVersion, $requirement->maxTestedVersion, '<='), $requirement->module);
         }

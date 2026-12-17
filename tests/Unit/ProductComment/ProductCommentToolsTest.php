@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Tests\Unit\ProductComment;
 
 use Mintfull\MintyMcpServer\Dto\Token;
+use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\History\UndoPolicy;
 use Mintfull\MintyMcpServer\Mcp\Compact\ToolSearch;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
+use Mintfull\MintyMcpServer\ModuleGuard\GuardedToolProvider;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleGuard;
+use Mintfull\MintyMcpServer\ModuleGuard\ModuleRequirements;
 use Mintfull\MintyMcpServer\ProductComment\ModerationAction;
 use Mintfull\MintyMcpServer\ProductComment\ProductCommentService;
 use Mintfull\MintyMcpServer\ProductComment\ReviewFilter;
@@ -63,7 +67,8 @@ final class ProductCommentToolsTest extends TestCase
         self::assertTrue($tool->destructive);
         self::assertFalse($tool->undoable);
         self::assertFalse(UndoPolicy::records($tool));
-        self::assertArrayHasKey('dry_run', $tool->properties);
+        // The module guard reads this default: without it, a call that leaves dry_run out counts as a write.
+        self::assertTrue($tool->properties['dry_run']['default'] ?? null);
     }
 
     public function testList_Filters_AreTurnedIntoAReviewFilter(): void
@@ -169,6 +174,35 @@ final class ProductCommentToolsTest extends TestCase
         foreach (self::NAMES as $name) {
             self::assertNotNull($registry->get($name), $name);
         }
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function guardedModerations(): iterable
+    {
+        yield 'dry_run left out' => [[], 'beforeRead'];
+        yield 'dry run' => [['dry_run' => true], 'beforeRead'];
+        yield 'confirmed' => [['dry_run' => false], 'beforeWrite'];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('guardedModerations')]
+    public function testModerate_ThroughTheGuard_RefusesBeforeTheModuleTablesAreTouched(array $arguments, string $check): void
+    {
+        $guard = $this->createMock(ModuleGuard::class);
+        $guard->expects(self::once())->method($check)->willThrowException(new ConflictException('refused'));
+        $this->service->expects(self::never())->method('moderate');
+        $registry = new ToolRegistry();
+        ProductCommentTools::register($registry, new GuardedToolProvider($this->tools(), ModuleRequirements::productComments(), $guard), true);
+        $tool = $registry->get('product_comment_moderate');
+        self::assertNotNull($tool);
+
+        $this->expectException(ConflictException::class);
+
+        ($tool->handler)(new Args($arguments + ['id_product_comment' => 7, 'action' => 'reject']), $this->context(true, Capability::cases()));
     }
 
     public function testRegister_ModuleAbsent_OffersNothingButKeepsTheNames(): void

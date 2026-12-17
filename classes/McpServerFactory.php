@@ -243,7 +243,7 @@ final class McpServerFactory
         // Product reviews only exist where the productcomments module runs on this shop.
         \Mintfull\MintyMcpServer\Tool\ProductCommentTools::register(
             $registry,
-            \Mintfull\MintyMcpServer\Tool\ProductCommentTools::create($db, $logger),
+            new GuardedToolProvider(\Mintfull\MintyMcpServer\Tool\ProductCommentTools::create($db, $logger), ModuleRequirements::productComments(), $moduleGuard),
             \Mintfull\MintyMcpServer\ProductComment\ProductCommentsModule::isAvailable()
         );
 
