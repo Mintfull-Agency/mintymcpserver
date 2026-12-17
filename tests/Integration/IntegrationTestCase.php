@@ -28,6 +28,12 @@ abstract class IntegrationTestCase extends TestCase
     protected const PAID = 2;
     protected const DELIVERED = 5;
 
+    /** Tables that hold rows of a product, deleted with it. */
+    protected const PRODUCT_TABLES = [
+        'product', 'product_shop', 'product_lang', 'product_attribute', 'product_attribute_shop', 'image', 'image_shop', 'specific_price',
+        'category_product', 'feature_product', 'stock_available', 'product_supplier', 'product_carrier', 'product_download',
+    ];
+
     private static ?McpClient $client = null;
     private static ?ShopDatabase $database = null;
 
@@ -162,6 +168,21 @@ abstract class IntegrationTestCase extends TestCase
     protected static function countRows(string $from, array $params = []): int
     {
         return (int) self::one('SELECT COUNT(*) AS n FROM ' . $from, $params)['n'];
+    }
+
+    /**
+     * Rows of a product in each of PRODUCT_TABLES.
+     *
+     * @return array<string, int>
+     */
+    protected static function productRows(int $idProduct): array
+    {
+        $counts = [];
+        foreach (self::PRODUCT_TABLES as $table) {
+            $counts[$table] = self::countRows('ps_' . $table . ' WHERE id_product = ?', [$idProduct]);
+        }
+
+        return $counts;
     }
 
     protected static function num(mixed $value): float
