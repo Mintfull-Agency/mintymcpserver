@@ -157,8 +157,9 @@ foreach (SHARED_STOCK_PRODUCTS as $idProduct) {
     $row = 'SELECT id_stock_available FROM ' . _DB_PREFIX_ . 'stock_available WHERE id_product = ' . $idProduct
         . ' AND id_product_attribute = 0 AND id_shop = 0 AND id_shop_group = ' . $idSharedGroup;
     if (!Db::getInstance()->getValue($row)) {
-        // Writes the row of the group (id_shop 0), as the group shares its stock.
-        StockAvailable::setQuantity($idProduct, 0, SHARED_STOCK_QUANTITY, $idShared);
+        // Writes the row of the group (id_shop 0), as the group shares its stock. No stock movement:
+        // on 9.0 and 9.1, saving it needs an employee in the context, which a CLI script has not.
+        StockAvailable::setQuantity($idProduct, 0, SHARED_STOCK_QUANTITY, $idShared, false);
     }
     if (!Db::getInstance()->getValue($row)) {
         $fail(sprintf('No stock of product %d in the group sharing its stock.', $idProduct));
