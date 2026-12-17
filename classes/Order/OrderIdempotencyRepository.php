@@ -22,8 +22,15 @@ class OrderIdempotencyRepository
 
     private const KEEP_DAYS = 30;
 
-    public function __construct(private readonly \Db $db)
+    /** @var \Closure(): int */
+    private readonly \Closure $clock;
+
+    /**
+     * @param (\Closure(): int)|null $clock current Unix time, for the tests
+     */
+    public function __construct(private readonly \Db $db, ?\Closure $clock = null)
     {
+        $this->clock = $clock ?? static fn (): int => time();
     }
 
     /**
@@ -32,9 +39,9 @@ class OrderIdempotencyRepository
     public function find(int $idShop, int $idEmployee, string $keyHash): ?array
     {
         $row = $this->db->getRow(
-            'SELECT `request_hash`, `token`, `id_cart`, `id_order`, TIMESTAMPDIFF(SECOND, `date_add`, NOW()) AS `age_seconds`'
+            'SELECT `request_hash`, `token`, `id_cart`, `id_order`, `date_add`'
             . ' FROM `' . _DB_PREFIX_ . self::TABLE . '`' . $this->where($idShop, $idEmployee, $keyHash)
-            . ' AND `date_add` >= NOW() - INTERVAL ' . self::KEEP_DAYS . ' DAY',
+            . ' AND `date_add` >= \'' . $this->keptSince() . '\'',
             false
         );
         if (!is_array($row) || [] === $row) {
@@ -46,7 +53,7 @@ class OrderIdempotencyRepository
             'token' => (string) $row['token'],
             'id_cart' => (int) $row['id_cart'],
             'id_order' => (int) $row['id_order'],
-            'age_seconds' => (int) $row['age_seconds'],
+            'age_seconds' => $this->ageOf((string) $row['date_add']),
         ];
     }
 
@@ -63,7 +70,7 @@ class OrderIdempotencyRepository
         $token = bin2hex(random_bytes(16));
 
         // Keys older than the retention give way: they are purged before the insertion.
-        $this->db->execute('DELETE FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE `date_add` < NOW() - INTERVAL ' . self::KEEP_DAYS . ' DAY');
+        $this->db->execute('DELETE FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE `date_add` < \'' . $this->keptSince() . '\'');
 
         $inserted = $this->db->insert(self::TABLE, [
             'id_shop' => $idShop,
@@ -73,7 +80,7 @@ class OrderIdempotencyRepository
             'token' => $token,
             'id_cart' => 0,
             'id_order' => 0,
-            'date_add' => date('Y-m-d H:i:s'),
+            'date_add' => date('Y-m-d H:i:s', ($this->clock)()),
         ], false, true, \Db::INSERT_IGNORE);
 
         return $inserted && 1 === (int) $this->db->Affected_Rows() ? $token : null;
@@ -95,6 +102,23 @@ class OrderIdempotencyRepository
     public function release(int $idShop, int $idEmployee, string $keyHash, string $token): void
     {
         $this->db->delete(self::TABLE, $this->reservation($idShop, $idEmployee, $keyHash, $token) . ' AND `id_order` = 0');
+    }
+
+    /**
+     * date_add is written with the time of PHP, so its age is measured with it too. With NOW(), a database
+     * in another time zone makes a running reservation look stale, and a retry creates a second order.
+     *
+     * Both times are read back from their local form: when the clocks change, a reservation never looks
+     * older than it is.
+     */
+    private function ageOf(string $dateAdd): int
+    {
+        return (int) strtotime(date('Y-m-d H:i:s', ($this->clock)())) - (int) strtotime($dateAdd);
+    }
+
+    private function keptSince(): string
+    {
+        return date('Y-m-d H:i:s', ($this->clock)() - self::KEEP_DAYS * 86400);
     }
 
     private function reservation(int $idShop, int $idEmployee, string $keyHash, string $token): string
