@@ -10,7 +10,8 @@
 # the database, as on PrestaShop 9. The shop is the official image, installed at start with its demo
 # data (a few minutes). Needs Docker and curl only.
 # Containers are removed at the end; their logs are printed on failure.
-# KEEP=1 keeps the shop running after a successful run, to look at it by hand.
+# KEEP=1 keeps the shop running after a successful run, to look at it by hand. It is then a
+# multistore, unless MULTISTORE=0 skips the multistore tests (to reproduce a single-shop case).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # issue-token.php, phpunit.sh and the tests are shared with the PrestaShop 8 and 9 integration tests.
@@ -38,6 +39,7 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
+        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
         echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         rm -f "$LINT"; exit 0
     fi
@@ -103,5 +105,12 @@ KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-to
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
 echo "== PHPUnit: smoke test and writes"
 # 1.7.8 has the order line tools (ORDER_LINES_EDITABLE=1).
-MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" \
-    ORDER_LINES_EDITABLE=1 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE"
+export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" ORDER_LINES_EDITABLE=1
+"$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE" --exclude-group multistore
+
+if [ "${MULTISTORE:-1}" = 0 ]; then
+    echo "== Second shop: skipped (MULTISTORE=0)"
+else
+    echo "== Second shop: multistore tests"
+    "$SHARED/multistore.sh" "$NET" "$SHOP" "$PORT" "$TEST_IMAGE"
+fi

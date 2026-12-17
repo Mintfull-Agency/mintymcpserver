@@ -22,7 +22,7 @@ final class StockTest extends IntegrationTestCase
         self::assertSame($target - 3, self::stock(8), 'available quantity');
 
         $got = self::tool('stock_get', ['product_id' => 8]);
-        $row = self::one('SELECT physical_quantity, reserved_quantity FROM ps_stock_available WHERE id_product = 8 AND id_product_attribute = 0');
+        $row = self::one('SELECT physical_quantity, reserved_quantity FROM ps_stock_available WHERE id_product = 8 AND id_product_attribute = 0 AND id_shop = 1');
         self::assertSame(
             [$target - 3, (int) $row['physical_quantity'], (int) $row['reserved_quantity']],
             [$got['quantity'], $got['physical_quantity'], $got['reserved_quantity']],

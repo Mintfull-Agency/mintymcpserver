@@ -10,10 +10,12 @@
 # which hides a forgotten composer build-vendor: the script warns about it.
 # The shop is the official image, installed at start with its demo data (PS_INSTALL_AUTO): a few
 # minutes. Steps: the module installs, the back office boots, then PHPUnit (phpunit.sh, in a container): the
-# smoke test calls every read tool, the other tests check the writes in the database.
+# smoke test calls every read tool, the other tests check the writes in the database. Last, the shop
+# becomes a multistore and the multistore tests write through the token of a second shop (multistore.sh).
 # Needs Docker and curl only.
 # Containers are removed at the end; their logs are printed on failure.
-# KEEP=1 keeps the shop running after a successful run, to look at it by hand.
+# KEEP=1 keeps the shop running after a successful run, to look at it by hand. It is then a
+# multistore, unless MULTISTORE=0 skips the multistore tests (to reproduce a single-shop case).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 MODULE=$(cd "${1:-$HERE/../..}" && pwd)
@@ -36,6 +38,7 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
+        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
         echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         exit 0
     fi
@@ -111,4 +114,12 @@ echo "== PHPUnit: smoke test and writes"
 # The tests run in the test network, on the image of the shop (its PHP has curl and pdo_mysql):
 # MCP_CONNECT_TO sends the requests to the shop container on the URL it answers to.
 export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" ORDER_LINES_EDITABLE
-"$HERE/phpunit.sh" "$NET" "$IMAGE"
+"$HERE/phpunit.sh" "$NET" "$IMAGE" --exclude-group multistore
+
+# After the other tests, which run on a single shop, as most shops are.
+if [ "${MULTISTORE:-1}" = 0 ]; then
+    echo "== Second shop: skipped (MULTISTORE=0)"
+else
+    echo "== Second shop: multistore tests"
+    "$HERE/multistore.sh" "$NET" "$SHOP" "$PORT" "$IMAGE"
+fi
