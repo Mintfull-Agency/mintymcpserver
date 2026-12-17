@@ -87,7 +87,8 @@ build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 ```
 
 `KEEP=1` keeps the shop running after a successful run (its URL and login are printed), as a
-multistore unless `MULTISTORE=0` skips the multistore tests. Runs use
+multistore unless `MULTISTORE=0` skips the multistore tests. `INSTALL_TIMEOUT` (seconds, default
+900) bounds the wait for the shop install, which stops at once if the shop container exits. Runs use
 their own container names and a free port, so several can run at once.
 
 ## What was checked (PrestaShop 1.7.8.11, PHP 7.4.33, Flashlight image)
