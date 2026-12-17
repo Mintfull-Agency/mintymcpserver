@@ -443,6 +443,14 @@ if (!class_exists('Db')) {
             return '';
         }
 
+        /** What getNumberError() returns (0: the last query worked). */
+        public int $errorNumber = 0;
+
+        public function getNumberError(): int
+        {
+            return $this->errorNumber;
+        }
+
         public function execute(string $sql, bool $useCache = true): bool
         {
             $this->queries[] = $sql;

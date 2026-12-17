@@ -206,6 +206,18 @@ final class ModuleGuardTest extends TestCase
         $guard->beforeWrite(self::requirement(), 1, 'demo_write');
     }
 
+    public function testCheck_ModuleQueryFailsWithoutException_IsUncheckedNotMissing(): void
+    {
+        $db = new \Db();
+        $db->errorNumber = 1205;
+        $guard = new ModuleGuard(new ModuleRepository($db), $this->createStub(TableColumnsRepository::class), $this->createStub(ModuleLogger::class));
+
+        self::assertSame(GuardResult::UNCHECKED, $guard->check(self::requirement(), 1)->status);
+
+        $db->errorNumber = 0;
+        self::assertSame(GuardResult::NOT_INSTALLED, $guard->check(self::requirement(), 2)->status);
+    }
+
     public function testCheck_SameRequest_ReadsTheDatabaseOncePerModuleAndShop(): void
     {
         $modules = $this->createMock(ModuleRepository::class);

@@ -18,15 +18,16 @@ final class ModuleRequirements
      * ps_mainmenu, through ShopAdmin\MenuRepository and MenuWriter. The item list itself lives in
      * the core configuration table (MOD_BLOCKTOPMENU_ITEMS) and needs no declaration.
      *
-     * Tested range: the versions shipped with PrestaShop 8.1.0 (2.3.2), 8.1.7 and 9.0.0 (2.3.4)
-     * and 9.2.0 (2.3.6), the core versions of the CI.
+     * Tested range: the versions shipped with PrestaShop 1.7.8.11 and 8.1.0 (2.3.2), 8.2.9 and 9.0.0
+     * (2.3.4) and 9.2.0 (2.3.6), core versions of the CI. It starts at 2.3.0, shipped with 1.7.8.0: its
+     * tables have the same columns as those of 2.3.2.
      */
     public static function mainMenu(): ModuleRequirement
     {
         return new ModuleRequirement(
             'ps_mainmenu',
             'Main menu',
-            '2.3.2',
+            '2.3.0',
             '2.3.6',
             [
                 'linksmenutop' => ['id_linksmenutop', 'id_shop', 'new_window'],
