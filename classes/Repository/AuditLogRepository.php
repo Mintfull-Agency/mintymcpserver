@@ -17,10 +17,18 @@ class AuditLogRepository
     /** Choices of the tool filter: more than the tools of the module, so that rights of other modules fit. */
     public const MAX_TOOL_NAMES = 500;
 
+    /** @var \Closure(): int */
+    private readonly \Closure $clock;
+
+    /**
+     * @param (\Closure(): int)|null $clock current Unix time, for the tests
+     */
     public function __construct(
         private readonly \Db $db,
         private readonly ModuleLogger $logger,
+        ?\Closure $clock = null,
     ) {
+        $this->clock = $clock ?? static fn (): int => time();
     }
 
     /**
@@ -75,7 +83,7 @@ class AuditLogRepository
         return (int) $this->db->getValue(
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_mintymcpserver_token` = ' . (int) $idToken
-            . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)'
+            . ' AND `date_add` > \'' . $this->secondsAgo($seconds) . '\''
             . ' AND `status` ' . $previews . ' (\'' . implode('\', \'', AuditEntry::PREVIEW_STATUS_OF) . '\')'
         );
     }
@@ -87,7 +95,7 @@ class AuditLogRepository
     {
         $sql = 'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `tool` = \'' . pSQL($tool) . '\''
-            . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)';
+            . ' AND `date_add` > \'' . $this->secondsAgo($seconds) . '\'';
         if (null !== $status) {
             $sql .= ' AND `status` = \'' . pSQL($status) . '\'';
         }
@@ -112,7 +120,7 @@ class AuditLogRepository
         $sql = 'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `tool` = \'' . pSQL($tool) . '\''
             . ' AND `id_employee` = ' . (int) $idEmployee
-            . ' AND `date_add` > DATE_SUB(NOW(), INTERVAL ' . (int) $seconds . ' SECOND)';
+            . ' AND `date_add` > \'' . $this->secondsAgo($seconds) . '\'';
         if ([] !== $statuses) {
             $sql .= ' AND `status` IN (\'' . implode('\', \'', array_map(static fn (string $status): string => pSQL($status), $statuses)) . '\')';
         }
@@ -192,6 +200,15 @@ class AuditLogRepository
      */
     public function purgeOlderThan(int $days): void
     {
-        $this->db->delete(self::TABLE, '`date_add` < DATE_SUB(NOW(), INTERVAL ' . max(1, $days) . ' DAY)');
+        $this->db->delete(self::TABLE, '`date_add` < \'' . $this->secondsAgo(max(1, $days) * 86400) . '\'');
+    }
+
+    /**
+     * Same clock as date_add, which ObjectModel writes with the time of PHP. NOW() is the one of MySQL: with
+     * another time zone, the calls of the last minute would count for hours, or not at all.
+     */
+    private function secondsAgo(int $seconds): string
+    {
+        return date('Y-m-d H:i:s', ($this->clock)() - $seconds);
     }
 }
