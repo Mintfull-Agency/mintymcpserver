@@ -81,6 +81,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Catalog\\ProductFinder' => __DIR__ . '/../..' . '/classes/Catalog/ProductFinder.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductMatcher' => __DIR__ . '/../..' . '/classes/Catalog/ProductMatcher.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductRedirect' => __DIR__ . '/../..' . '/classes/Catalog/ProductRedirect.php',
+        'Mintfull\\MintyMcpServer\\Catalog\\ProductRemover' => __DIR__ . '/../..' . '/classes/Catalog/ProductRemover.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductTextWriter' => __DIR__ . '/../..' . '/classes/Catalog/ProductTextWriter.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductTexts' => __DIR__ . '/../..' . '/classes/Catalog/ProductTexts.php',
         'Mintfull\\MintyMcpServer\\Catalog\\ProductTypeSwitch' => __DIR__ . '/../..' . '/classes/Catalog/ProductTypeSwitch.php',

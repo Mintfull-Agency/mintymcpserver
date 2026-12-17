@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit;
 
+use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\ProductChanges;
@@ -40,7 +41,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createStub(StockService::class);
         $reader->method('otherShops')->willReturn([['id' => 2, 'name' => 'Outlet']]);
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)));
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $writer, $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)), $this->createStub(ProductRemover::class));
 
         $this->expectException(ConflictException::class);
         $this->expectExceptionMessage('shared with Outlet (2)');
@@ -90,7 +91,7 @@ final class ProductServiceStockTest extends TestCase
         $catalog->method('productShopIds')->willReturn([1]);
         $guard = new PriceGuard(new ModuleSettings(), $audit, $this->createStub(ModuleLogger::class));
 
-        return new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $this->createStub(StockService::class), $guard);
+        return new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $this->createStub(StockService::class), $guard, $this->createStub(ProductRemover::class));
     }
 
     private function call(bool $confirmed): GuardedCall
@@ -113,7 +114,7 @@ final class ProductServiceStockTest extends TestCase
         $reader = $this->createMock(StockService::class);
         $reader->expects(self::never())->method('otherShops');
 
-        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)));
+        $service = new ProductService($catalog, $this->createStub(LanguageResolver::class), new TaxRateResolver(), new ProductTypeSwitch($catalog), $this->createStub(StockWriter::class), $reader, new PriceGuard(new ModuleSettings(), $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class)), $this->createStub(ProductRemover::class));
 
         // Stops on the missing name, before any write: enough to see the stock was not consulted.
         $this->expectException(InvalidArgumentsException::class);
