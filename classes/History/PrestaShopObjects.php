@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\History;
 
 use Mintfull\MintyMcpServer\Catalog\CatalogWriter;
 use Mintfull\MintyMcpServer\Catalog\FeatureWriter;
+use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
 use Mintfull\MintyMcpServer\Cms\CmsReader;
@@ -83,7 +84,7 @@ final class PrestaShopObjects implements ShopObjects
 
     public function delete(object $object): bool
     {
-        return $object instanceof \ObjectModel && (bool) $object->delete();
+        return $object instanceof \ObjectModel && $this->deleteOne($object);
     }
 
     public function authorityShops(string $class, int $id): array
@@ -897,10 +898,17 @@ final class PrestaShopObjects implements ShopObjects
         $object->id_shop_list = $shops;
         if ([] !== $all && [] === array_diff($all, $shops)) {
             // The whole object, as the back office deletes it in the "all shops" context.
-            return (bool) AllShopsContext::run($idShop, static fn (): bool => (bool) $object->delete());
+            return (bool) AllShopsContext::run($idShop, fn (): bool => $this->deleteOne($object));
         }
 
-        return (bool) $object->delete();
+        return $this->deleteOne($object);
+    }
+
+    private function deleteOne(\ObjectModel $object): bool
+    {
+        return $object instanceof \Image
+            ? (new ImageRemover(\Db::getInstance(), $this->logger))->remove($object)
+            : (bool) $object->delete();
     }
 
     private function deletedRows(): DeletedObjectRepository
