@@ -125,7 +125,7 @@ final class CustomerServiceTools implements ToolProviderInterface
                     'id_customer_thread' => Schema::id('Thread id.'),
                     'message' => Schema::string(sprintf('Reply to the customer, plain text, %d characters at most.', CustomerThreadService::MAX_TEXT_LENGTH)),
                     'append_signature' => Schema::boolean('true: add the customer service signature of the shop at the end of the message (default false).'),
-                    'dry_run' => Schema::boolean('true (default): show the e-mail only, nothing is saved or sent.'),
+                    'dry_run' => Schema::boolean('true (default): show the e-mail only, nothing is saved or sent.', true),
                 ],
                 ['id_customer_thread', 'message'],
                 Capability::CUSTOMER_SERVICE_REPLY,

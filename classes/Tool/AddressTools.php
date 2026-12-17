@@ -104,7 +104,7 @@ final class AddressTools implements ToolProviderInterface
                 . 'Runs as a dry run by default: confirm with the user, then call again with dry_run=false.',
                 [
                     'id_address' => Schema::id('Address id.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                 ],
                 ['id_address'],
                 Capability::ADDRESSES_DELETE,

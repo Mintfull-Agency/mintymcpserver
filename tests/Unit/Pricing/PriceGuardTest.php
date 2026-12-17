@@ -136,6 +136,7 @@ final class PriceGuardTest extends TestCase
             self::assertStringContainsString('"Maximum discount (%)"', $e->getMessage());
             self::assertStringContainsString('Nothing was saved', $e->getMessage());
             self::assertStringContainsString('confirm_over_limit true', (string) $e->hint());
+            self::assertStringContainsString('run the dry run again with confirm_over_limit true first', (string) $e->hint());
             self::assertArrayHasKey(PriceGuard::CONFIRM_ARGUMENT, $e->fields());
         }
     }
@@ -191,6 +192,8 @@ final class PriceGuardTest extends TestCase
 
         self::assertSame([['subject' => 'product #3', 'limit' => 'max_discount', 'setting' => 'Maximum discount (%)', 'value_percent' => 60.0, 'limit_percent' => 50]], $refused['over_limit']);
         self::assertStringContainsString('refused', $refused['limit_warning'] ?? '');
+        self::assertStringContainsString('run the dry run again with confirm_over_limit true first', $refused['limit_warning'] ?? '');
+        self::assertStringNotContainsString('dry run again', $confirmed['limit_warning'] ?? '');
         self::assertStringContainsString('audit log', $confirmed['limit_warning'] ?? '');
     }
 

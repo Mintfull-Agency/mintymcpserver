@@ -169,6 +169,12 @@
           <small class="form-text" id="mintymcpserver-price-limits-help">{{ 'Above these limits, the AI assistant must ask you to confirm the value, and the write is recorded in the audit log.'|trans }}</small>
         </fieldset>
 
+        <div class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" name="write_confirmation" value="1" id="mintymcpserver-write-confirmation" {{ writeConfirmation ? 'checked' : '' }} aria-describedby="mintymcpserver-write-confirmation-help">
+          <label class="form-check-label" for="mintymcpserver-write-confirmation"><strong>{{ 'Confirm risky writes with their simulation'|trans }}</strong></label>
+        </div>
+        <small class="form-text" id="mintymcpserver-write-confirmation-help">{{ 'A tool that offers a simulation (dry_run) only writes with the code its simulation returned, for the same changes, within 10 minutes and once. The code proves that the simulation ran with the same changes, not that a person approved them: the AI assistant can chain both calls, and the approval prompt of the AI client remains the human check.'|trans }}</small>
+
         {% if suggestedProxy %}
           <div class="alert alert-info mt-3" role="alert">
             <p class="alert-text">

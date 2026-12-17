@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp\Compact;
 
+use Mintfull\MintyMcpServer\Mcp\Confirmation\ConfirmationRefusal;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\IssuedConfirmation;
+use Mintfull\MintyMcpServer\Mcp\Confirmation\WriteConfirmation;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 
 /**
@@ -39,6 +42,7 @@ final class WriteBatch
         public readonly string $tool,
         public readonly array $items,
         public readonly bool $dryRun,
+        public readonly ?string $confirmationToken = null,
     ) {
     }
 
@@ -75,7 +79,12 @@ final class WriteBatch
             return 'Argument "dry_run" must be true or false.';
         }
 
-        return new self($name, $parsed, $dryRun);
+        $confirmationToken = $arguments[WriteConfirmation::ARGUMENT] ?? null;
+        if (null !== $confirmationToken && !is_string($confirmationToken)) {
+            return sprintf('Argument "%s" must be a string.', WriteConfirmation::ARGUMENT);
+        }
+
+        return new self($name, $parsed, $dryRun, $confirmationToken);
     }
 
     public static function offersDryRun(ToolDefinition $tool): bool
@@ -84,18 +93,84 @@ final class WriteBatch
     }
 
     /**
-     * The 1-based position of the first item that sets dry_run itself, when the tool offers it:
-     * the batch decides it for every item, so that one item cannot run for real in a dry run.
+     * The 1-based position of the first item that sets dry_run or confirmation_token itself: the
+     * batch decides them for every item, so that one item cannot run for real in a dry run.
      */
-    public function itemSettingDryRun(): ?int
+    public function itemSetting(string $argument): ?int
     {
         foreach ($this->items as $index => $item) {
-            if (array_key_exists('dry_run', $item)) {
+            if (array_key_exists($argument, $item)) {
                 return $index + 1;
             }
         }
 
         return null;
+    }
+
+    /**
+     * What a confirmation token of a batch confirms (scope: the batch tool): the tool and these items,
+     * in this order.
+     *
+     * @param list<int>|null $indexes 0-based positions, null for every item
+     *
+     * @return array{name: string, items: list<array<string, mixed>>}
+     */
+    public function confirmedArguments(?array $indexes = null): array
+    {
+        $items = null === $indexes ? $this->items : array_map(fn (int $index): array => $this->items[$index], $indexes);
+
+        return ['name' => $this->tool, 'items' => $items];
+    }
+
+    /**
+     * The 0-based positions of the items that went through.
+     *
+     * @param list<array<string, mixed>> $results
+     *
+     * @return list<int>
+     */
+    public static function succeeded(array $results): array
+    {
+        $indexes = [];
+        foreach ($results as $result) {
+            if (true === $result['ok']) {
+                $indexes[] = (int) $result['index'];
+            }
+        }
+
+        return $indexes;
+    }
+
+    /**
+     * The 0-based positions of the items a dry run can have confirmed: those that went through and do
+     * not say that their write would be refused.
+     *
+     * @param list<array<string, mixed>> $results
+     *
+     * @return list<int>
+     */
+    public static function confirmable(array $results): array
+    {
+        return self::succeeded(array_values(array_filter(
+            $results,
+            static fn (array $result): bool => !WriteConfirmation::wouldBeRefused((array) ($result['result'] ?? []))
+        )));
+    }
+
+    /**
+     * How to fix a real run refused for lack of a valid confirmation_token. Never "send the same batch
+     * again" once a token is spent: the items already saved would be written twice.
+     */
+    public static function refusalHint(ConfirmationRefusal $refusal): string
+    {
+        if (ConfirmationRefusal::USED === $refusal) {
+            return 'Find in changes_list which items were saved, leave them out, then run the batch again with dry_run true for the others: its answer gives a new confirmation_token.';
+        }
+        if (ConfirmationRefusal::OTHER_ARGUMENTS === $refusal) {
+            return 'Send exactly the items the token covers, unchanged and in the same order (confirmation_covers in the answer that gave it), or run the batch with dry_run true for the new list of items.';
+        }
+
+        return $refusal->hint(CompactToolList::BATCH_TOOL);
     }
 
     public function mode(ToolDefinition $tool): string
@@ -198,12 +273,23 @@ final class WriteBatch
      *                                            and "change_id" / "undoable" when it was recorded
      * @param list<int> $notRun 0-based positions of the items that were not run
      * @param string|null $notRunReason self::NOT_RUN_*
+     * @param IssuedConfirmation|null $confirmation token of the items that went through (dry run) or
+     *                                              of the items not run (real run)
+     * @param bool $confirmationRequired whether a real run needs a token on this shop
      *
      * @return array<string, mixed>
      */
-    public function answer(ToolDefinition $tool, array $results, array $notRun = [], ?string $notRunReason = null): array
-    {
-        $ok = count(array_filter($results, static fn (array $result): bool => true === $result['ok']));
+    public function answer(
+        ToolDefinition $tool,
+        array $results,
+        array $notRun = [],
+        ?string $notRunReason = null,
+        ?IssuedConfirmation $confirmation = null,
+        bool $confirmationRequired = false,
+    ): array {
+        $succeeded = self::succeeded($results);
+        $ok = count($succeeded);
+        $confirmable = self::confirmable($results);
         $mode = $this->mode($tool);
         [$results, $truncated] = self::withinAnswerBudget($results);
 
@@ -232,14 +318,20 @@ final class WriteBatch
         if (self::MODE_RUN === $mode) {
             $answer['change_ids'] = $changeIds;
         }
+        if (null !== $confirmation) {
+            $answer[WriteConfirmation::ARGUMENT] = $confirmation->token;
+            $answer['confirmation_expires_at'] = $confirmation->expiresAt->format(\DateTimeInterface::ATOM);
+            $answer['confirmation_covers'] = self::positions(self::MODE_RUN === $mode ? $notRun : $confirmable);
+        }
 
         $steps = [match ($mode) {
             self::MODE_DRY_RUN => 'Nothing was changed: these are previews. Each item is previewed against the shop as it is now: several items on the same object do not add up '
-                . '(two "+10 %" on a price of 10 each preview 11, the real run gives 12.10). Show them to the user, get their confirmation, then call again with dry_run false (fix or drop the failed items first).',
+                . '(two "+10 %" on a price of 10 each preview 11, the real run gives 12.10). Show them to the user, get their confirmation, then ' . $this->howToRun($confirmable, $confirmation, $confirmationRequired),
             self::MODE_CHECK_ONLY => sprintf(
                 '"%s" offers no dry run: it did not run and nothing was changed. Only the declared rights of the tool and its argument schema (names, required, types) were checked; '
-                . 'the checks on the objects and the shop (ids that exist, allowed values, shop context) run only on the real call, with dry_run false. Get the user\'s confirmation first.',
-                $tool->name
+                . 'the checks on the objects and the shop (ids that exist, allowed values, shop context) run only on the real call. Get the user\'s confirmation, then %s',
+                $tool->name,
+                $this->howToRun($confirmable, $confirmation, $confirmationRequired)
             ),
             default => [] === $changeIds
                 ? 'Nothing was recorded in the history for these items (the tool is not recorded, or nothing changed).'
@@ -261,14 +353,14 @@ final class WriteBatch
             $answer['not_run'] = [
                 'reason' => $notRunReason,
                 // Positions only: the client holds the items, and the answer stays bounded.
-                'positions' => array_map(static fn (int $index): int => $index + 1, $notRun),
+                'positions' => self::positions($notRun),
             ];
             $steps[] = sprintf(
                 '%d item(s) were not run (%s) and changed nothing: call %s again with the items at the positions of not_run (1 = first item sent)%s.',
                 count($notRun),
                 self::NOT_RUN_RATE_LIMITED === $notRunReason ? 'rate limit reached, wait one minute' : 'time budget of the request reached',
                 CompactToolList::BATCH_TOOL,
-                self::MODE_RUN === $mode ? ' and the same dry_run' : ''
+                self::MODE_RUN === $mode ? self::howToFinish($confirmation, $confirmationRequired) : ''
             );
         }
         if ($truncated > 0) {
@@ -278,6 +370,62 @@ final class WriteBatch
         $answer['next_step'] = implode(' ', $steps);
 
         return $answer;
+    }
+
+    /**
+     * End of "get their confirmation, then": how a dry run is applied.
+     *
+     * @param list<int> $confirmable
+     */
+    private function howToRun(array $confirmable, ?IssuedConfirmation $confirmation, bool $required): string
+    {
+        if (!$required) {
+            return 'call again with dry_run false (fix or drop first the items that failed or would be refused).';
+        }
+        if ([] === $confirmable) {
+            return 'fix the items and run the dry run again: no item went through, or each would be refused, so there is no confirmation_token.';
+        }
+        if (null === $confirmation) {
+            return 'run the dry run again: no confirmation_token could be issued, so the batch cannot be run yet.';
+        }
+
+        return sprintf(
+            'call again with %s, dry_run false and confirmation_token "%s" (single use, valid until %s).',
+            count($confirmable) === count($this->items)
+                ? 'the same items'
+                : sprintf('only the items at positions %s, unchanged and in this order (the others were not previewed, or would be refused: each needs its own dry run)', implode(', ', self::positions($confirmable))),
+            $confirmation->token,
+            $confirmation->expiresAt->format(\DateTimeInterface::ATOM)
+        );
+    }
+
+    /**
+     * How the items a real run left out are sent again.
+     */
+    private static function howToFinish(?IssuedConfirmation $confirmation, bool $required): string
+    {
+        if (!$required) {
+            return ' and the same dry_run';
+        }
+        if (null === $confirmation) {
+            return ', with dry_run true first to get a new confirmation_token';
+        }
+
+        return sprintf(
+            ', unchanged and in this order, dry_run false and confirmation_token "%s" (already confirmed by the user with the first call; single use, valid until %s)',
+            $confirmation->token,
+            $confirmation->expiresAt->format(\DateTimeInterface::ATOM)
+        );
+    }
+
+    /**
+     * @param list<int> $indexes 0-based
+     *
+     * @return list<int> 1-based, as the client reads them
+     */
+    private static function positions(array $indexes): array
+    {
+        return array_map(static fn (int $index): int => $index + 1, $indexes);
     }
 
     /**

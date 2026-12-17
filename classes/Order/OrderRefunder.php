@@ -181,7 +181,7 @@ class OrderRefunder
                 'order_would_be_cancelled' => $left <= 0,
                 'note' => 'The quantities would leave the order, its totals would be recomputed and the stock put back'
                     . ($left <= 0 ? '; no product would be left, so the order would get the status Canceled and the customer an email' : '')
-                    . '. Call again with dry_run=false once the user has confirmed.',
+                    . '. Call again with the same arguments, dry_run=false and the confirmation_token of this answer once the user has confirmed.',
             ];
         }
 
@@ -247,7 +247,7 @@ class OrderRefunder
 
         if ($dryRun) {
             return ['dry_run' => true] + $answer + [
-                'note' => sprintf('Nothing was written. This %s would be recorded as shown. Show it to the user and call again with dry_run=false once they confirm: it cannot be undone.', $kind),
+                'note' => sprintf('Nothing was written. This %s would be recorded as shown. Show it to the user and call again with the same arguments, dry_run=false and the confirmation_token of this answer once they confirm: it cannot be undone.', $kind),
             ];
         }
 

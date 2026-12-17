@@ -59,8 +59,8 @@ final class Schema
 
     /**
      * @param bool|null $default value used when the argument is omitted, declared as the JSON Schema
-     *                           "default" so clients and wrappers (ModuleGuard\GuardedToolProvider for
-     *                           dry_run) read it from the schema
+     *                           "default": clients, ModuleGuard\GuardedToolProvider and McpServer read
+     *                           it there (required on dry_run)
      *
      * @return array<string, mixed>
      */

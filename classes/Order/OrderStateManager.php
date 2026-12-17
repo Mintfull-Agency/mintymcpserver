@@ -141,7 +141,7 @@ class OrderStateManager
             return [
                 'dry_run' => true,
                 'id_order_state' => $idOrderState,
-                'note' => 'The status would leave the lists (it stays in the history of past orders, as in the back office). Call again with dry_run=false once the user has confirmed.',
+                'note' => 'The status would leave the lists (it stays in the history of past orders, as in the back office). Call again with the same arguments, dry_run=false and the confirmation_token of this answer once the user has confirmed.',
             ];
         }
 
@@ -215,7 +215,7 @@ class OrderStateManager
             return [
                 'dry_run' => true,
                 'id_order_return_state' => $idOrderReturnState,
-                'note' => 'The return status would be deleted for good. Call again with dry_run=false once the user has confirmed.',
+                'note' => 'The return status would be deleted for good. Call again with the same arguments, dry_run=false and the confirmation_token of this answer once the user has confirmed.',
             ];
         }
 

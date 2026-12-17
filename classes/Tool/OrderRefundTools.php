@@ -41,7 +41,7 @@ final class OrderRefundTools implements ToolProviderInterface
     public function getTools(): array
     {
         $order = Schema::id('Order id (see orders_search).');
-        $dryRun = Schema::boolean('Only compute the refund (default true).');
+        $dryRun = Schema::boolean('Only compute the refund (default true).', true);
         $generation = [
             'credit_slip' => Schema::boolean('Generate a credit slip (default true).'),
             'voucher' => Schema::boolean('Generate a voucher of the refunded amount for the customer (default false).'),
@@ -158,7 +158,7 @@ final class OrderRefundTools implements ToolProviderInterface
                 [
                     'id_order' => $order,
                     'lines' => self::linesSchema(false),
-                    'dry_run' => Schema::boolean('Only describe the cancellation (default true).'),
+                    'dry_run' => Schema::boolean('Only describe the cancellation (default true).', true),
                 ],
                 ['id_order', 'lines'],
                 Capability::ORDERS_REFUND,

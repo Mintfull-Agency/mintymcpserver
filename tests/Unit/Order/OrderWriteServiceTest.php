@@ -265,12 +265,45 @@ final class OrderWriteServiceTest extends OrderTestCase
         $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), false, 'order-2026-0001');
     }
 
+    public function testCreate_DryRunWithAKeyThatCreatedTheOrder_DescribesItWithoutBuildingACart(): void
+    {
+        $customers = $this->createMock(CustomerRepository::class);
+        $customers->expects(self::never())->method('isVisibleInShop');
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idOrder: 34));
+        $idempotency->expects(self::never())->method('reserve');
+        $idempotency->expects(self::never())->method('release');
+        $idempotency->expects(self::never())->method('complete');
+
+        $result = $this->writer($customers, $idempotency)->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), true, 'order-2026-0001');
+
+        self::assertTrue($result['dry_run']);
+        self::assertSame(34, $result['id_order']);
+        self::assertSame(34, $result['idempotency_key_used_by']);
+        self::assertStringContainsString('would return that order', $result['idempotency_key']);
+        self::assertStringContainsString('Nothing was created', $result['note']);
+        self::assertArrayNotHasKey('replayed', $result);
+    }
+
+    public function testCreate_DryRunWithAKeyWhoseOrderIsOnlyFoundThroughItsCart_RecordsNothing(): void
+    {
+        \Order::$byCart = [12 => 34];
+        $idempotency = $this->createMock(OrderIdempotencyRepository::class);
+        $idempotency->method('find')->willReturn(self::entry(idCart: 12));
+        $idempotency->expects(self::never())->method('complete');
+
+        $result = $this->writer($this->createMock(CustomerRepository::class), $idempotency)
+            ->create(3, self::LINES, null, null, null, 'ps_wirepayment', 1, [], null, 1, self::employee(), true, 'order-2026-0001');
+
+        self::assertSame(34, $result['idempotency_key_used_by']);
+    }
+
     public function testCreate_DryRunWithAKey_NeitherReplaysNorWritesTheKey(): void
     {
         $customers = $this->createMock(CustomerRepository::class);
         $customers->expects(self::once())->method('isVisibleInShop')->willReturn(false);
         $idempotency = $this->createMock(OrderIdempotencyRepository::class);
-        $idempotency->method('find')->willReturn(self::entry(idOrder: 34));
+        $idempotency->method('find')->willReturn(self::entry(idCart: 12, age: 400));
         $idempotency->expects(self::never())->method('reserve');
         $idempotency->expects(self::never())->method('release');
         $idempotency->expects(self::never())->method('complete');

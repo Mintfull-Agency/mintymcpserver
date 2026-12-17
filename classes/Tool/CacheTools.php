@@ -81,7 +81,7 @@ final class CacheTools implements ToolProviderInterface, PromptProviderInterface
                 . 'On a multistore installation it clears every shop and needs all_shops true.',
                 [
                     'all_shops' => Schema::boolean('Required (true) on a multistore installation: the cache is shared by every shop.'),
-                    'dry_run' => Schema::boolean('true (default): explain the impact only, nothing is cleared.'),
+                    'dry_run' => Schema::boolean('true (default): explain the impact only, nothing is cleared.', true),
                 ],
                 [],
                 Capability::CACHE_CLEAR,

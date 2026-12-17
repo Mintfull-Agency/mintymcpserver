@@ -131,7 +131,7 @@ final class AttributeTools implements ToolProviderInterface
                 . 'Cannot be undone. A group other shops also have, or whose values products of other shops use, is deleted there too: refused unless all_shops is true.',
                 [
                     'attribute_group_id' => Schema::id('Group id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => $allShops,
                 ],
                 ['attribute_group_id'],
@@ -188,7 +188,7 @@ final class AttributeTools implements ToolProviderInterface
                 . 'other shops use, is deleted there too: refused unless all_shops is true.',
                 [
                     'attribute_value_id' => Schema::id('Value id.'),
-                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.'),
+                    'dry_run' => Schema::boolean('true (default): report only, nothing is deleted.', true),
                     'all_shops' => $allShops,
                 ],
                 ['attribute_value_id'],

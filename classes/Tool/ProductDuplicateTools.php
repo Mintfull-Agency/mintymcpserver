@@ -62,7 +62,7 @@ final class ProductDuplicateTools implements ToolProviderInterface
                         ProductDuplicator::NAME_MAX_LENGTH
                     )),
                     'with_images' => Schema::boolean('Copy the images too (default true). false: the copy and its combinations have no image.'),
-                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE),
+                    'dry_run' => Schema::boolean(DryRun::SCHEMA_DEFAULT_TRUE, true),
                     'language' => Schema::language(),
                 ],
                 ['id_product'],
