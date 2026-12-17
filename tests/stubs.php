@@ -119,15 +119,84 @@ if (!class_exists('Order')) {
         public string $reference = 'XKBKNABJK';
         public float $total_paid_tax_incl = 28.56;
         public int $id_currency = 1;
+        public int $id_shop = 1;
+        public int $id_lang = 1;
+        public int $id_customer = 3;
+        public int $id_carrier = 2;
+        public int $current_state = 2;
+        /** What getIdOrderCarrier() returns (0: an order without carrier). */
+        public static int $idOrderCarrier = 4;
 
         public function __construct(int $id = 0)
         {
             $this->id = $id;
         }
 
+        public function getIdOrderCarrier(): int
+        {
+            return self::$idOrderCarrier;
+        }
+
+        public function hasInvoice(): bool
+        {
+            return true;
+        }
+
         public static function getIdByCartId(int $idCart): int|false
         {
             return self::$byCart[$idCart] ?? false;
+        }
+    }
+}
+
+if (!class_exists('OrderState')) {
+    class OrderState
+    {
+        public int $id;
+        public string $name;
+        public bool $deleted = false;
+
+        public function __construct(int $id = 0, ?int $idLang = null)
+        {
+            $this->id = $id;
+            $this->name = 'Status ' . $id;
+        }
+    }
+}
+
+if (!class_exists('OrderCarrier')) {
+    class OrderCarrier
+    {
+        public int $id;
+        public int $id_carrier = 2;
+        public string $tracking_number = '';
+
+        public function __construct(int $id = 0)
+        {
+            $this->id = $id;
+        }
+    }
+}
+
+if (!class_exists('OrderHistory')) {
+    class OrderHistory
+    {
+        /** @var list<int> the statuses given to orders, in order */
+        public static array $states = [];
+        public int $id = 0;
+        public int $id_order = 0;
+        public int $id_employee = 0;
+
+        public function changeIdOrderState(int $idOrderState, Order $order, bool $useExistingPayment = false): void
+        {
+            self::$states[] = $idOrderState;
+        }
+
+        public function addWithemail(bool $autodate = true, array $templateVars = []): bool
+        {
+            $this->id = 1;
+
+            return true;
         }
     }
 }
@@ -195,6 +264,18 @@ if (!class_exists('Validate')) {
         public static function isLoadedObject(mixed $object): bool
         {
             return is_object($object) && !empty($object->id);
+        }
+
+        /** As the core. */
+        public static function isTrackingNumber(string $trackingNumber): bool
+        {
+            return (bool) preg_match('/^[~:#,%&_=\(\)\[\]\.\? \+\-@\/a-zA-Z0-9]+$/', $trackingNumber);
+        }
+
+        /** As the core. */
+        public static function isMessage(string $message): bool
+        {
+            return !preg_match('/[<>{}]/i', $message);
         }
 
         /** As the core: no script, no event attribute (iframes allowed only when asked). */

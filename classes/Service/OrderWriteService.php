@@ -334,15 +334,24 @@ class OrderWriteService
             self::assertNotCancelState($idOrderState, (int) \Configuration::get('PS_OS_CANCELED', null, null, $idShop));
         }
 
+        if (null !== $customerMessage) {
+            $this->assertMessage($customerMessage);
+        }
+
         $order = $this->load($idOrder, $idShop, $employee);
+        // Every field is checked before the first write: a refused tracking number or message must not
+        // leave a status already saved and its email already sent.
+        $newState = null === $idOrderState ? null : $this->newState($order, $idOrderState);
+        $orderCarrier = null === $trackingNumber ? null : $this->trackedShipment($order, $trackingNumber);
+
         if ($dryRun) {
-            return $this->updatePreview($order, $idOrderState, $trackingNumber, $internalNote, $customerMessage);
+            return $this->updatePreview($order, $newState, $orderCarrier, $trackingNumber, $internalNote, $customerMessage);
         }
         $done = [];
         $warnings = [];
 
-        if (null !== $idOrderState) {
-            $warning = $this->changeState($order, $this->newState($order, $idOrderState), $employee);
+        if (null !== $newState) {
+            $warning = $this->changeState($order, $newState, $employee);
             $done[] = 'status changed';
             if (null !== $warning) {
                 $warnings[] = $warning;
@@ -907,37 +916,34 @@ class OrderWriteService
      *
      * @return array<string, mixed>
      */
-    private function updatePreview(\Order $order, ?int $idOrderState, ?string $trackingNumber, ?string $internalNote, ?string $customerMessage): array
+    private function updatePreview(\Order $order, ?\OrderState $newState, ?\OrderCarrier $orderCarrier, ?string $trackingNumber, ?string $internalNote, ?string $customerMessage): array
     {
         $idLang = (int) $order->id_lang;
         $wouldDo = [];
-        if (null !== $idOrderState) {
-            $state = $this->newState($order, $idOrderState);
+        if (null !== $newState) {
             $current = new \OrderState((int) $order->current_state, $idLang);
             $wouldDo[] = sprintf(
                 'status "%s" -> "%s" (%s)',
                 (string) $current->name,
-                (string) $state->name,
+                (string) $newState->name,
                 implode(', ', self::stateEffects(
-                    (bool) $state->send_email,
-                    (bool) $state->invoice && !$order->hasInvoice() && (bool) \Configuration::get('PS_INVOICE', null, null, (int) $order->id_shop),
-                    (bool) $state->paid && !(bool) $current->paid,
-                    (bool) $state->shipped && !(bool) $current->shipped,
-                    (bool) $state->delivery && !(bool) $current->delivery
+                    (bool) $newState->send_email,
+                    (bool) $newState->invoice && !$order->hasInvoice() && (bool) \Configuration::get('PS_INVOICE', null, null, (int) $order->id_shop),
+                    (bool) $newState->paid && !(bool) $current->paid,
+                    (bool) $newState->shipped && !(bool) $current->shipped,
+                    (bool) $newState->delivery && !(bool) $current->delivery
                 ))
             );
         }
-        if (null !== $trackingNumber) {
-            $orderCarrier = $this->trackedShipment($order, $trackingNumber);
+        if (null !== $orderCarrier) {
             $carrier = new \Carrier((int) $orderCarrier->id_carrier, $idLang);
-            $email = '' !== $trackingNumber && (string) $orderCarrier->tracking_number !== $trackingNumber && $carrier->url;
-            $wouldDo[] = sprintf('tracking number "%s" -> "%s" (%s)', (string) $orderCarrier->tracking_number, $trackingNumber, $email ? 'the customer receives the "in transit" email' : 'no email to the customer');
+            $email = '' !== (string) $trackingNumber && (string) $orderCarrier->tracking_number !== $trackingNumber && $carrier->url;
+            $wouldDo[] = sprintf('tracking number "%s" -> "%s" (%s)', (string) $orderCarrier->tracking_number, (string) $trackingNumber, $email ? 'the customer receives the "in transit" email' : 'no email to the customer');
         }
         if (null !== $internalNote) {
             $wouldDo[] = 'internal note replaced (visible only in the back office)';
         }
         if (null !== $customerMessage) {
-            $this->assertMessage($customerMessage);
             $wouldDo[] = 'message sent to the customer by email and shown in their account';
         }
 
@@ -994,8 +1000,8 @@ class OrderWriteService
 
     private function assertMessage(string $text): void
     {
-        if (!\Validate::isMessage($text) || mb_strlen($text) > 1600) {
-            throw new InvalidArgumentsException('The message contains forbidden characters (< > { }) or is longer than 1600 characters.', 'Send plain text, 1600 characters maximum.', ['message' => 'invalid']);
+        if ('' === trim($text) || !\Validate::isMessage($text) || mb_strlen($text) > 1600) {
+            throw new InvalidArgumentsException('The message is empty, contains forbidden characters (< > { }) or is longer than 1600 characters.', 'Send plain text, 1600 characters maximum.', ['message' => 'invalid']);
         }
     }
 
