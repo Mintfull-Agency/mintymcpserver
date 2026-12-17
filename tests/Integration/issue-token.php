@@ -17,7 +17,9 @@ use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\EmployeePermissionChecker;
 use Mintfull\MintyMcpServer\Service\TokenIssuer;
 
-$all = array_map(static function ($capability) { return $capability->value; }, Capability::cases());
+$all = array_map(static function ($capability) {
+    return $capability->value;
+}, Capability::cases());
 Configuration::updateValue(ModuleSettings::KEY_CAPABILITIES, json_encode($all));
 Configuration::updateValue(ModuleSettings::KEY_COMPACT_TOOLS, 0);
 Configuration::updateValue(ModuleSettings::KEY_RATE_LIMIT, 100000);

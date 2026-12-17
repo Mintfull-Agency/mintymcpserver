@@ -224,6 +224,14 @@ docker run --rm --entrypoint "" -v "$PWD":/module -w /module -e _PS_ROOT_DIR_=/v
   prestashop/prestashop-flashlight:8.1.0-8.1-nginx vendor/bin/phpstan analyse -c phpstan-ps8.neon --memory-limit=-1
 ```
 
+Integration tests run the module on a real PrestaShop 8 or 9 (Docker, a throwaway shop of the official `prestashop/prestashop` image, installed at start with its demo data, and MariaDB): install, back office boot, every read tool, then the riskiest writes checked in the database (order creation, its dry run and `idempotency_key`, dry runs of the other order writes, partial and standard refunds, returns with and without restock, stock quantity and movements, `product_update` changing only the fields passed, order lines up to 9.1). They are PHPUnit tests (`tests/Integration/*Test.php`) that run in a container: the host needs Docker only, and the dev dependencies go to a Docker volume, not to the committed `vendor/`. The CI runs them on 8.1.0 (the lowest version supported), 8.2.9, 9.0.0, 9.1.0 and 9.2.0, and on the PrestaShop 1.7.8 build (best effort, see below):
+
+```bash
+tests/Integration/run.sh                                                          # PrestaShop 9.2.0
+PS_IMAGE=prestashop/prestashop:9.0.0-8.1 tests/Integration/run.sh
+KEEP=1 tests/Integration/run.sh                                                   # keep the shop to look at it
+```
+
 ### PrestaShop 8 and 9
 
 The module runs on both from one code base. What differs is kept in a few places:
