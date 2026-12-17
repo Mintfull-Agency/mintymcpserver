@@ -21,7 +21,7 @@ final class AuditLogRepositoryTest extends TestCase
 
     private function repository(): AuditLogRepository
     {
-        return new AuditLogRepository($this->db, new ModuleLogger());
+        return new AuditLogRepository($this->db, new ModuleLogger(), static fn (): int => (int) strtotime('2026-12-17 12:00:30'));
     }
 
     public function testSearch_ToolFilter_EscapedAndAddedToCountAndPage(): void
@@ -105,6 +105,35 @@ final class AuditLogRepositoryTest extends TestCase
         self::assertStringEndsWith('LIMIT ' . AuditLogRepository::MAX_TOOL_NAMES, $this->db->queries[0]);
     }
 
+    /**
+     * @param \Closure(AuditLogRepository): mixed $call
+     */
+    #[DataProvider('windows')]
+    public function testWindow_UsesTheClockOfPhpLikeDateAdd(\Closure $call, string $expected): void
+    {
+        $call($this->repository());
+
+        self::assertStringContainsString($expected, $this->db->queries[0]);
+        self::assertStringNotContainsString('NOW()', $this->db->queries[0]);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(AuditLogRepository): mixed, string}>
+     */
+    public static function windows(): iterable
+    {
+        yield 'calls of a token' => [static fn (AuditLogRepository $log): int => $log->countRecentForToken(9, 60), "`date_add` > '2026-12-17 11:59:30'"];
+        yield 'dry run items of a token' => [static fn (AuditLogRepository $log): int => $log->countRecentPreviewsForToken(9, 60), "`date_add` > '2026-12-17 11:59:30'"];
+        yield 'login attempts' => [static fn (AuditLogRepository $log): int => $log->countRecent('oauth.login', 'denied', '192.0.2.1', null, 900), "`date_add` > '2026-12-17 11:45:30'"];
+        yield 'actions of an employee' => [static fn (AuditLogRepository $log): int => $log->countRecentForEmployee('oauth.test_email', 7, 60), "`date_add` > '2026-12-17 11:59:30'"];
+        yield 'retention' => [static function (AuditLogRepository $log): void {
+            $log->purgeOlderThan(30);
+        }, "`date_add` < '2026-11-17 12:00:30'"];
+        yield 'retention, one day at least' => [static function (AuditLogRepository $log): void {
+            $log->purgeOlderThan(0);
+        }, "`date_add` < '2026-12-16 12:00:30'"];
+    }
+
     public function testCountRecentForEmployee_Statuses_FilteredOnToolEmployeeAndWindow(): void
     {
         $this->db->value = '2';
@@ -112,6 +141,6 @@ final class AuditLogRepositoryTest extends TestCase
         $count = $this->repository()->countRecentForEmployee('oauth.test_email', 7, 60, ['ok', 'error']);
 
         self::assertSame(2, $count);
-        self::assertStringContainsString("`tool` = 'oauth.test_email' AND `id_employee` = 7 AND `date_add` > DATE_SUB(NOW(), INTERVAL 60 SECOND) AND `status` IN ('ok', 'error')", $this->db->queries[0]);
+        self::assertStringContainsString("`tool` = 'oauth.test_email' AND `id_employee` = 7 AND `date_add` > '2026-12-17 11:59:30' AND `status` IN ('ok', 'error')", $this->db->queries[0]);
     }
 }
