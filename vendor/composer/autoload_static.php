@@ -61,6 +61,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\DroppedImageStore' => __DIR__ . '/../..' . '/classes/Catalog/Images/DroppedImageStore.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImageFingerprint' => __DIR__ . '/../..' . '/classes/Catalog/Images/ImageFingerprint.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImagePreparer' => __DIR__ . '/../..' . '/classes/Catalog/Images/ImagePreparer.php',
+        'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImageRemover' => __DIR__ . '/../..' . '/classes/Catalog/Images/ImageRemover.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoAttachments' => __DIR__ . '/../..' . '/classes/Catalog/Images/PhotoAttachments.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoFolders' => __DIR__ . '/../..' . '/classes/Catalog/Images/PhotoFolders.php',
         'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoOrder' => __DIR__ . '/../..' . '/classes/Catalog/Images/PhotoOrder.php',

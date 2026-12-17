@@ -75,7 +75,7 @@ class ProductDuplicationRepository extends SqlReader
      * What the core duplication copies from the product, counted as its helpers read it: the
      * combinations and images of this shop (the copy only gets those: ProductDuplicationGateway
      * drops the clones of images other shops show), the specific prices of this shop or of every
-     * shop, every feature, attachment... of the product.
+     * shop (those of a combination this shop does not have are dropped too), every feature, attachment... of the product.
      *
      * @return array<string, int> keyed as self::CONTENTS
      */
@@ -87,7 +87,8 @@ class ProductDuplicationRepository extends SqlReader
             . ' (SELECT COUNT(*) FROM ' . self::table('product_attribute') . ' pa INNER JOIN ' . self::table('product_attribute_shop') . ' pas'
             . ' ON pas.`id_product_attribute` = pa.`id_product_attribute` AND pas.`id_shop` = ' . $idShop . ' WHERE pa.`id_product` = ' . $id . ') AS combinations,'
             . ' (SELECT COUNT(*) FROM ' . self::table('image_shop') . ' WHERE `id_product` = ' . $id . ' AND `id_shop` = ' . $idShop . ') AS images,'
-            . ' (SELECT COUNT(*) FROM ' . self::table('specific_price') . ' WHERE `id_product` = ' . $id . ' AND `id_cart` = 0 AND `id_shop` IN (0, ' . $idShop . ')) AS specific_prices,'
+            . ' (SELECT COUNT(*) FROM ' . self::table('specific_price') . ' WHERE `id_product` = ' . $id . ' AND `id_cart` = 0 AND `id_shop` IN (0, ' . $idShop . ')'
+            . ' AND (`id_product_attribute` = 0 OR `id_product_attribute` IN (SELECT `id_product_attribute` FROM ' . self::table('product_attribute_shop') . ' WHERE `id_shop` = ' . $idShop . '))) AS specific_prices,'
             . ' (SELECT COUNT(*) FROM ' . self::table('feature_product') . ' WHERE `id_product` = ' . $id . ') AS features,'
             . ' (SELECT COUNT(*) FROM ' . self::table('product_attachment') . ' WHERE `id_product` = ' . $id . ') AS attachments,'
             . ' (SELECT COUNT(*) FROM ' . self::table('category_product') . ' WHERE `id_product` = ' . $id . ') AS categories,'
@@ -115,6 +116,15 @@ class ProductDuplicationRepository extends SqlReader
     public function allImageCount(int $idProduct): int
     {
         return $this->count('SELECT COUNT(*) FROM ' . self::table('image') . ' WHERE `id_product` = ' . $idProduct);
+    }
+
+    /**
+     * Every specific price of the product, whatever its shop: Product::duplicateSpecificPrices() copies them all
+     * before those of other shops are deleted, so the history of the call records them all.
+     */
+    public function allSpecificPriceCount(int $idProduct): int
+    {
+        return $this->count('SELECT COUNT(*) FROM ' . self::table('specific_price') . ' WHERE `id_product` = ' . $idProduct . ' AND `id_cart` = 0');
     }
 
     /**

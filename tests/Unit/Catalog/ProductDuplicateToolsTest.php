@@ -7,6 +7,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\Catalog;
 use Mintfull\MintyMcpServer\Catalog\ProductDuplicationGateway;
 use Mintfull\MintyMcpServer\Catalog\ProductDuplicationRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductDuplicator;
+use Mintfull\MintyMcpServer\CatalogStructure\ShopLinks;
 use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
@@ -55,6 +56,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
     private int $combinationIdentifierCount = 1;
     private int $imageFormats = 8;
     private ?int $allImages = null;
+    private ?int $allSpecificPrices = null;
 
     /** @var list<string> */
     private array $extraFormats = [];
@@ -81,6 +83,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         ]);
         $this->repository->method('combinationIdentifierCount')->willReturnCallback(fn (): int => $this->combinationIdentifierCount);
         $this->repository->method('allImageCount')->willReturnCallback(fn (): int => $this->allImages ?? $this->contents['images']);
+        $this->repository->method('allSpecificPriceCount')->willReturnCallback(fn (): int => $this->allSpecificPrices ?? $this->contents['specific_prices']);
         $this->gateway->method('extraImageFormats')->willReturnCallback(fn (): array => $this->extraFormats);
         $this->gateway->method('productImageFormats')->willReturnCallback(fn (): int => $this->imageFormats);
         $this->gateway->method('copyNamePattern')->willReturnCallback(static fn (int $idLang): string => 1 === $idLang ? 'copie de %s' : 'copy of %s');
@@ -216,6 +219,16 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
         self::assertStringContainsString('"Outlet" (#2)', implode(' ', $result['notes']));
     }
 
+    public function testShopLinks_KnowTheShopsOfAProduct(): void
+    {
+        // The other tests mock ShopLinks, which refuses a table it does not know.
+        $db = new \Db();
+        $db->rows = [['id_shop' => '1'], ['id_shop' => '2']];
+
+        self::assertSame([1, 2], (new ShopLinks($db))->shopsOf('product', 7));
+        self::assertStringContainsString('product_shop` WHERE `id_product` = 7', $db->queries[0]);
+    }
+
     public function testDryRun_SmallProduct_IsNotTooLarge(): void
     {
         $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
@@ -229,8 +242,8 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
      */
     public static function tooLargeProducts(): iterable
     {
-        // 1 product + 2 * 249 combinations (with their stock line) + 1 specific price = 500 history objects: the limit of one change.
-        yield 'combinations' => [['combinations' => 249, 'images' => 0, 'specific_prices' => 1], 8, 'objects'];
+        // 2 for the product + 2 * 248 combinations (with their stock lines) + 2 specific prices = 500 history objects: the limit of one change.
+        yield 'combinations' => [['combinations' => 248, 'images' => 0, 'specific_prices' => 2], 8, 'objects'];
         // 100 images * (14 formats + original) = 1,500 files: still allowed; 15 formats is not.
         yield 'image files' => [['combinations' => 0, 'images' => 100, 'specific_prices' => 0], 15, 'image files'];
     }
@@ -259,7 +272,7 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
 
     public function testJustUnderTheLimits_IsDuplicated(): void
     {
-        $this->contents = ['combinations' => 248, 'images' => 0, 'specific_prices' => 2] + $this->contents;
+        $this->contents = ['combinations' => 248, 'images' => 0, 'specific_prices' => 1] + $this->contents;
         $this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'dry_run' => false]);
 
         $this->contents = ['combinations' => 0, 'images' => 100, 'specific_prices' => 0] + $this->contents;
@@ -361,6 +374,41 @@ final class ProductDuplicateToolsTest extends CatalogStructureTestCase
 
         // Without images nothing is cloned.
         self::assertFalse($this->call($this->tools, 'product_duplicate', ['id_product' => 7, 'with_images' => false])['too_large']);
+    }
+
+    public function testSpecificPricesOfOtherShops_CountTowardsTheGuardAsTheCoreClonesThem(): void
+    {
+        $this->contents = ['combinations' => 200, 'images' => 0, 'specific_prices' => 0] + $this->contents;
+        $this->allSpecificPrices = 98;
+
+        $result = $this->call($this->tools, 'product_duplicate', ['id_product' => 7]);
+
+        self::assertSame(0, $result['will_copy']['specific_prices']);
+        self::assertTrue($result['too_large']);
+        self::assertStringContainsString('98 specific prices make about 500 objects', (string) $result['too_large_reason']);
+    }
+
+    public function testRepository_SpecificPrices_LeaveOutTheOnesTheCopyLoses(): void
+    {
+        $db = new \Db();
+        $db->value = '12';
+        $repository = new ProductDuplicationRepository($db);
+
+        $repository->contents(7, 1);
+        self::assertStringContainsString('`id_shop` IN (0, 1) AND (`id_product_attribute` = 0 OR `id_product_attribute` IN (SELECT `id_product_attribute` FROM', $db->queries[0]);
+
+        self::assertSame(12, $repository->allSpecificPriceCount(7));
+        self::assertStringNotContainsString('id_shop', $db->queries[1]);
+    }
+
+    public function testGateway_PricesStillOnACombinationOfTheSource_AreRemoved(): void
+    {
+        $db = new \Db();
+
+        (new ProductDuplicationGateway($this->createStub(ModuleLogger::class), $db))->removePricesOfSourceCombinations(42);
+
+        self::assertCount(1, $db->queries);
+        self::assertStringStartsWith('DELETE specific_price WHERE `id_product` = 42 AND `id_product_attribute` <> 0 AND `id_product_attribute` NOT IN (SELECT', $db->queries[0]);
     }
 
     public function testImagePlan_DropsTheClonesOfImagesNotOnTheShopAndKeepsItsCover(): void

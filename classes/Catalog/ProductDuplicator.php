@@ -79,7 +79,11 @@ class ProductDuplicator
                 implode(' and ', array_map('strtoupper', $extraFormats))
             );
         }
-        $tooLarge = $this->tooLarge($contents, $withImages ? $this->repository->allImageCount($idSource) : 0);
+        $tooLarge = $this->tooLarge(
+            $contents['combinations'],
+            $withImages ? $this->repository->allImageCount($idSource) : 0,
+            $this->repository->allSpecificPriceCount($idSource)
+        );
         $sourceName = (string) ($texts[$idLang]['name'] ?? '');
 
         $answer = [
@@ -260,20 +264,21 @@ class ProductDuplicator
      * Why the copy cannot be made within one call, null when it can. Within the history limit,
      * the copy is always recorded whole, so change_revert can delete it.
      *
-     * @param array<string, int> $contents
      * @param int $copiedImages images the core clones, those of other shops included (deleted again afterwards)
+     * @param int $copiedPrices specific prices the core clones, those of other shops included (deleted again afterwards)
      */
-    private function tooLarge(array $contents, int $copiedImages): ?string
+    private function tooLarge(int $combinations, int $copiedImages, int $copiedPrices): ?string
     {
-        // Each combination, image and specific price is an object of the history, and so is the stock line of each combination.
-        $objects = 1 + 2 * $contents['combinations'] + $copiedImages + $contents['specific_prices'];
+        // The product and each combination (with the stock line of each), each image and each specific price is an
+        // object of the history. The other relations are written by SQL: the history does not record them.
+        $objects = 2 + 2 * $combinations + $copiedImages + $copiedPrices;
         if ($objects >= ChangeRecording::MAX_OBJECTS) {
             return sprintf(
                 'Product too large to duplicate here: its %d combinations, %d images and %d specific prices make about %d objects, '
                 . 'more than one change of the history holds (%d), so the copy could not be undone.',
-                $contents['combinations'],
+                $combinations,
                 $copiedImages,
-                $contents['specific_prices'],
+                $copiedPrices,
                 $objects,
                 ChangeRecording::MAX_OBJECTS
             );

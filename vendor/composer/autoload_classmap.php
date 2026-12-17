@@ -46,6 +46,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\DroppedImageStore' => $baseDir . '/classes/Catalog/Images/DroppedImageStore.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImageFingerprint' => $baseDir . '/classes/Catalog/Images/ImageFingerprint.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImagePreparer' => $baseDir . '/classes/Catalog/Images/ImagePreparer.php',
+    'Mintfull\\MintyMcpServer\\Catalog\\Images\\ImageRemover' => $baseDir . '/classes/Catalog/Images/ImageRemover.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoAttachments' => $baseDir . '/classes/Catalog/Images/PhotoAttachments.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoFolders' => $baseDir . '/classes/Catalog/Images/PhotoFolders.php',
     'Mintfull\\MintyMcpServer\\Catalog\\Images\\PhotoOrder' => $baseDir . '/classes/Catalog/Images/PhotoOrder.php',

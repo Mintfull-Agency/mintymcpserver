@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Catalog;
 
+use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
 use Mintfull\MintyMcpServer\Exception\NotFoundException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
@@ -156,17 +157,19 @@ class ProductDuplicationGateway
         // Safety net: a fatal error (max_execution_time on a large product) skips the catch below and the
         // history of the call; the half-made copy is deleted when the request ends instead of staying behind.
         $progress = new \ArrayObject(['finished' => false]);
-        register_shutdown_function(function () use ($progress, $copy, $context, $idEmployee): void {
+        register_shutdown_function(function () use ($progress, $copy, $idShop, $context, $idEmployee): void {
             if (true === $progress['finished']) {
                 return;
             }
             $this->logger->error('product_duplicate: the request ended before the copy was finished, the half-made copy is deleted', $context, $idEmployee);
-            $this->deleteHalfMadeCopy($copy, $context, $idEmployee);
+            $this->deleteHalfMadeCopy($copy, $idShop, $context, $idEmployee);
         });
 
         $step = '';
         try {
             $combinationImages = $this->copyRelations($idSource, $idCopy, $step);
+            $step = 'specific prices of the combinations';
+            $this->removePricesOfSourceCombinations($idCopy);
 
             if ($copy->hasAttributes()) {
                 $step = 'default combination';
@@ -188,7 +191,7 @@ class ProductDuplicationGateway
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('product_duplicate: copying the %s failed: %s', $step, $e->getMessage()), $context, $idEmployee);
             $progress['finished'] = true;
-            $this->deleteHalfMadeCopy($copy, $context, $idEmployee);
+            $this->deleteHalfMadeCopy($copy, $idShop, $context, $idEmployee);
 
             throw new ToolException(
                 sprintf('PrestaShop could not copy the %s of the product: the copy was deleted again.', $step),
@@ -253,8 +256,9 @@ class ProductDuplicationGateway
      * The copy is on this shop only, but three core helpers write other shops too: duplicateCarriers()
      * copies the carriers of every shop, duplicateSpecificPrices() the specific prices of every shop, and
      * duplicateProductImages() calls duplicateShops() with the product id as an image id (core bug), which
-     * can put the images on other shops. Those rows would survive a rollback or change_revert (removed from
-     * this shop only): they are dropped here. Specific prices of every shop (id_shop 0) stay.
+     * can put the images on other shops. Dropped here, once the copy is made and before a rollback: the core
+     * deletes the carriers of this shop only, and keeps the files and the row of an image another shop
+     * still shows. Specific prices of every shop (id_shop 0) stay.
      */
     public function removeRowsOfOtherShops(int $idCopy, int $idShop): void
     {
@@ -269,6 +273,20 @@ class ProductDuplicationGateway
             $db->delete('specific_price', '`id_product` = ' . (int) $idCopy . ' AND `id_shop` NOT IN (0, ' . (int) $idShop . ')'),
             'specific prices of other shops'
         );
+    }
+
+    /**
+     * SpecificPrice::duplicate() gives a price of a combination to its copy, but keeps the id of the source
+     * when that combination was not copied (it is not on this shop): the price would apply to nothing.
+     */
+    public function removePricesOfSourceCombinations(int $idCopy): void
+    {
+        $db = $this->db ?? \Db::getInstance();
+        $this->assertDone($db->delete(
+            'specific_price',
+            '`id_product` = ' . (int) $idCopy . ' AND `id_product_attribute` <> 0 AND `id_product_attribute` NOT IN'
+            . ' (SELECT `id_product_attribute` FROM `' . _DB_PREFIX_ . 'product_attribute` WHERE `id_product` = ' . (int) $idCopy . ')'
+        ), 'specific prices of the combinations');
     }
 
     /**
@@ -295,9 +313,10 @@ class ProductDuplicationGateway
         );
         $plan = self::imagePlan(is_array($sourceImages) ? $sourceImages : [], is_array($copyImages) ? $copyImages : []);
 
+        $remover = new ImageRemover($db, $this->logger);
         foreach ($plan['drop'] as $idImage) {
             $image = new \Image($idImage);
-            $this->assertDone(\Validate::isLoadedObject($image) && (bool) $image->delete(), 'images of other shops');
+            $this->assertDone(\Validate::isLoadedObject($image) && $remover->remove($image), 'images of other shops');
         }
         if (null !== $plan['cover']) {
             \Image::deleteCover($idCopy);
@@ -362,12 +381,26 @@ class ProductDuplicationGateway
     }
 
     /**
+     * Deletes the copy whole, whatever step failed: what the core wrote on other shops first, then the
+     * images (ImageRemover: their files may be half copied), then the product.
+     *
      * @param array<string, int> $context
      */
-    private function deleteHalfMadeCopy(\Product $copy, array $context, int $idEmployee): void
+    private function deleteHalfMadeCopy(\Product $copy, int $idShop, array $context, int $idEmployee): void
     {
+        $idCopy = (int) $copy->id;
         try {
-            $deleted = (bool) $copy->delete();
+            $this->removeRowsOfOtherShops($idCopy, $idShop);
+        } catch (\Throwable $e) {
+            // The product is deleted all the same: less is left behind.
+            $this->logger->error('product_duplicate: the rows of the half-made copy on other shops could not be deleted: ' . $e->getMessage(), $context, $idEmployee);
+        }
+        try {
+            $db = $this->db ?? \Db::getInstance();
+            $imagesDeleted = (new ImageRemover($db, $this->logger))->removeAllOf($idCopy);
+            $deleted = (bool) $copy->delete() && $imagesDeleted
+                // Product::delete() of PrestaShop 8.1.0 leaves the carriers.
+                && $db->delete('product_carrier', '`id_product` = ' . $idCopy);
         } catch (\Throwable $e) {
             $this->logger->error('product_duplicate: the half-made copy could not be deleted: ' . $e->getMessage(), $context, $idEmployee);
 
