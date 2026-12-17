@@ -40,6 +40,51 @@ class PriceReader
     }
 
     /**
+     * The catalog price tax excluded a customer gets now on a shop, every reduction running included, in
+     * the given currency (which must have a rate there, see conversionRate()). Read in the context of that
+     * shop, which may not be the one of the connection: an order of another shop can be edited too.
+     * null when it is 0, or when the product is not on the shop.
+     */
+    public function sellingPrice(int $idProduct, int $idProductAttribute, int $quantity, int $idCustomer, int $idCurrency, int $idShop): ?float
+    {
+        $previousContext = \Shop::getContext();
+        $previousId = match ($previousContext) {
+            \Shop::CONTEXT_SHOP => \Shop::getContextShopID(),
+            \Shop::CONTEXT_GROUP => \Shop::getContextShopGroupID(),
+            default => null,
+        };
+        $specificPrice = null;
+        try {
+            \Shop::setContext(\Shop::CONTEXT_SHOP, $idShop);
+            $context = \Context::getContext()->cloneContext();
+            $context->shop = new \Shop($idShop);
+            $context->currency = new \Currency($idCurrency, null, $idShop);
+            $price = (float) \Product::getPriceStatic(
+                $idProduct,
+                false,
+                0 === $idProductAttribute ? null : $idProductAttribute,
+                6,
+                null,
+                false,
+                true,
+                $quantity,
+                false,
+                $idCustomer,
+                null,
+                null,
+                $specificPrice,
+                true,
+                true,
+                $context
+            );
+        } finally {
+            \Shop::setContext($previousContext, $previousId);
+        }
+
+        return $price > 0 ? $price : null;
+    }
+
+    /**
      * The price of a product before any reduction (specific prices, price rules and group reductions
      * left out, ecotax excluded as PriceCalculator does), on the given combination or the default one.
      * null when it is 0: there is nothing to measure a discount against.

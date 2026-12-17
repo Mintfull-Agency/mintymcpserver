@@ -46,6 +46,9 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
     /** @var array<int, list<array<string, mixed>>> */
     private array $sameTarget = [];
 
+    /** @var array<int, array{min: float, max: float}> */
+    private array $impactRanges = [3 => ['min' => 0.0, 'max' => 20.0]];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -55,6 +58,7 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
             7 => ['name' => 'Mug', 'reference' => 'demo_12', 'price' => 11.9, 'id_tax_rules_group' => 1],
         ], array_flip($ids)));
         $this->prices->method('defaultCombinations')->willReturnCallback(static fn (array $ids): array => array_intersect_key([3 => ['id' => 13, 'impact' => 0.0]], array_flip($ids)));
+        $this->prices->method('impactRanges')->willReturnCallback(fn (array $ids): array => array_intersect_key($this->impactRanges, array_flip($ids)));
         $this->prices->method('impacts')->willReturnCallback(static fn (array $ids, int $idShop, ?int $idProduct = null): array => array_intersect_key(
             null === $idProduct || 3 === $idProduct ? [13 => 0.0, 14 => 20.0] : [],
             array_flip($ids)
@@ -486,6 +490,43 @@ final class SpecificPriceToolsTest extends CatalogStructureTestCase
         self::assertSame([7], $result['skipped_over_limit']);
         self::assertSame('product #7', $result['over_limit'][0]['subject']);
         self::assertEqualsWithDelta(84.03, $result['over_limit'][0]['value_percent'], 0.01);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array{min: float, max: float}, float|null, string}>
+     */
+    public static function combinationImpactProvider(): iterable
+    {
+        // The product costs 29 tax excluded, its default combination too.
+        $amount = ['reduction_type' => 'amount', 'reduction' => 10, 'reduction_tax' => false];
+        yield 'amount, cheaper combination at 9: free' => [$amount, ['min' => -20.0, 'max' => 0.0], 100.0, 'product #3 (on its cheapest combination)'];
+        yield 'amount, no cheaper combination: 34 %' => [$amount, ['min' => 0.0, 'max' => 20.0], null, ''];
+        // 20 instead of 29, impact added: 0 instead of 9 on the cheapest one.
+        yield 'fixed price, weighs the most on the cheapest one' => [['price' => 20], ['min' => -20.0, 'max' => 50.0], 100.0, 'product #3 (on its cheapest combination)'];
+        // 40 (raised) - 90 %: 4 of 29 is 86 %, 14 of 129 is 89 %.
+        yield 'fixed price above the price with a percentage, weighs the most on the dearest one' => [
+            ['price' => 40, 'reduction_type' => 'percentage', 'reduction' => 90], ['min' => 0.0, 'max' => 100.0], 89.15, 'product #3 (on its most expensive combination)',
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $terms
+     * @param array{min: float, max: float} $range
+     */
+    #[DataProvider('combinationImpactProvider')]
+    public function testCreate_WholeProduct_IsMeasuredOnTheCombinationWithTheLargestDiscount(array $terms, array $range, ?float $expected, string $subject): void
+    {
+        $this->impactRanges = [3 => $range];
+
+        $result = $this->call($this->tools, 'specific_price_create', ['product_id' => 3] + $terms);
+
+        if (null === $expected) {
+            self::assertArrayNotHasKey('over_limit', $result);
+
+            return;
+        }
+        self::assertEqualsWithDelta($expected, $result['over_limit'][0]['value_percent'], 0.01);
+        self::assertSame($subject, $result['over_limit'][0]['subject']);
     }
 
     public function testBulk_ProductWithoutPriceOnTheShop_IsNotMeasuredButSkipped(): void

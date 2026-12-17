@@ -256,7 +256,7 @@ class CartRuleService
 
     /**
      * The discounts of a rule against the limit: reduction_percent as is; reduction_amount (converted
-     * into the default currency) against the regular price of reduction_product, or for the whole order
+     * into the default currency) against the regular price of reduction_product (its cheapest combination), or for the whole order
      * against minimum_amount (same currency and tax basis) and otherwise against the average order value
      * of the shop over the last AVERAGE_ORDER_DAYS days, 100 % at most; gift_product is 100 % of that
      * product. An amount that cannot be compared with anything needs confirm_over_limit.
@@ -295,7 +295,8 @@ class CartRuleService
             if (null === $rate) {
                 return $this->priceGuard->unmeasured($shops, $subject, 'the currency of the amount has no conversion rate on this shop');
             }
-            $price = $this->prices->regularPrice($reductionProduct, (bool) $rule->reduction_tax);
+            // The customer may have any combination in the cart: the cheapest one gets the largest discount.
+            $price = $this->prices->regularPrice($reductionProduct, (bool) $rule->reduction_tax, $this->cartRules->cheapestCombination($reductionProduct, $idShop));
             if (null === $price) {
                 // A product at 0: there is nothing to take off.
                 return null;

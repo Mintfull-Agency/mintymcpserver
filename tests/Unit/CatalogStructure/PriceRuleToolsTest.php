@@ -33,7 +33,18 @@ final class PriceRuleToolsTest extends CatalogStructureTestCase
         parent::setUp();
         $this->rules = $this->createMock(PriceRuleRepository::class);
         $this->rules->method('conditionTargetExists')->willReturn(true);
-        $this->rules->method('priceRange')->willReturnCallback(fn (array $groups): ?array => null === $this->priceRangeOf ? $this->priceRange : ($this->priceRangeOf)($groups));
+        // The products picked are those at the lowest and at the highest price of the range, without combination.
+        $range = fn (array $groups): ?array => null === $this->priceRangeOf ? $this->priceRange : ($this->priceRangeOf)($groups);
+        $this->rules->method('taxRulesGroups')->willReturnCallback(static fn (array $groups): array => $range($groups)['tax_rules_groups'] ?? []);
+        $this->rules->method('highestDiscount')->willReturnCallback(static function (array $groups, int $idShop, ?float $fixed, float $amount, float $percent) use ($range): ?float {
+            $prices = $range($groups);
+            if (null === $prices) {
+                return null;
+            }
+            $off = static fn (float $price): float => (1 - max(0.0, ($fixed ?? $price) * (1 - $percent / 100) - $amount) / $price) * 100;
+
+            return max(0.0, $off($prices['min']), $off($prices['max']));
+        });
         // 1 EUR (default) = 1.10 USD.
         $this->rules->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [0 => 1.0, 1 => 1.0, 2 => 1.1][$id] ?? null);
         $this->rules->method('currencyId')->willReturnCallback(static fn (string $iso): ?int => ['EUR' => 1, 'USD' => 2, 'GBP' => 3][$iso] ?? null);

@@ -126,6 +126,7 @@ final class CartRuleServiceTest extends TestCase
         // Product 5 costs 40 before any reduction (44 USD).
         yield 'amount on a product, below' => [['reduction_amount' => 10.0, 'reduction_product' => 5], 50, false];
         yield 'amount on a product, above' => [['reduction_amount' => 30.0, 'reduction_product' => 5], 50, true];
+        yield 'amount on a product, above on its cheapest combination' => [['reduction_amount' => 10.0, 'reduction_product' => 6], 50, true];
         yield 'amount in USD on a product, below' => [['reduction_amount' => 20.0, 'reduction_product' => 5, 'reduction_currency' => 2], 50, false];
         yield 'amount in USD on a product, above' => [['reduction_amount' => 30.0, 'reduction_product' => 5, 'reduction_currency' => 2], 50, true];
         yield 'gift product: 100 % of it' => [['gift_product' => 5], 50, true];
@@ -232,6 +233,7 @@ final class CartRuleServiceTest extends TestCase
             return $averageOrder;
         });
         $repository->method('idByCode')->willReturnCallback(static fn (string $code): int => 'TAKEN' === $code ? 3 : 0);
+        $repository->method('cheapestCombination')->willReturnCallback(static fn (int $idProduct): int => 6 === $idProduct ? 12 : 0);
         $repository->method('restrictToShop')->willReturn($restrictToShopSucceeds);
         $repository->method('restrictedShopIds')->willReturn([1]);
         $repository->method('findRowInShop')->willReturn(null);
@@ -258,7 +260,13 @@ final class CartRuleServiceTest extends TestCase
 
         $prices = $this->createStub(PriceReader::class);
         $prices->method('conversionRate')->willReturnCallback(static fn (int $id): ?float => [1 => 1.0, 2 => 1.1][$id] ?? null);
-        $prices->method('regularPrice')->willReturnCallback(static fn (int $idProduct): ?float => 5 === $idProduct ? 40.0 : null);
+        $prices->method('regularPrice')->willReturnCallback(static fn (int $idProduct, bool $withTax, int $idProductAttribute = 0): ?float => match ([$idProduct, $idProductAttribute]) {
+            [5, 0] => 40.0,
+            // Product 6: 40 on its default combination, 15 on combination 12, its cheapest one.
+            [6, 0] => 40.0,
+            [6, 12] => 15.0,
+            default => null,
+        });
         $guard = new PriceGuard(new ModuleSettings(), $auditLog ?? $this->createStub(AuditLogRepository::class), $this->createStub(ModuleLogger::class));
 
         return new CartRuleService($repository, $catalog, $languages, $customers, $guard, $prices);

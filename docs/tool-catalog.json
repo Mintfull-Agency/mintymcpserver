@@ -166,8 +166,8 @@
   "order_generate_invoice": {"group": "orders", "description": "Generates the invoice of an order that has none; the invoice number is final."},
   "order_set_invoice_note": {"group": "orders", "description": "Writes or clears the note printed on the PDF invoice."},
   "order_resend_status_email": {"group": "orders", "description": "Sends the customer the e-mail of the current status of the order again; every call sends an e-mail."},
-  "order_add_product": {"group": "orders", "description": "Adds a product to an order not shipped yet; stock and totals follow. A unit price too far below the regular price (shop discount limit) needs confirm_over_limit."},
-  "order_update_product": {"group": "orders", "description": "Changes the quantity, the unit price or the invoice of an order line not delivered yet. A unit price too far below the regular price (shop discount limit) needs confirm_over_limit."},
+  "order_add_product": {"group": "orders", "description": "Adds a product to an order not shipped yet; stock and totals follow. A unit price too far below the current catalog price (shop discount limit) needs confirm_over_limit."},
+  "order_update_product": {"group": "orders", "description": "Changes the quantity, the unit price or the invoice of an order line not delivered yet. A unit price too far below the current catalog price (shop discount limit) needs confirm_over_limit."},
   "order_delete_product": {"group": "orders", "description": "Removes a line from an order not delivered yet, without credit slip or voucher; the last line cannot be removed."},
 
   "order_refund_partial": {"group": "refunds", "description": "Partial refund of a paid order (quantities, amounts, share of the shipping costs), with a credit slip or a voucher."},

@@ -176,6 +176,33 @@ class SpecificPriceRepository extends SqlReader
         return $defaults;
     }
 
+    /**
+     * Lowest and highest impact of the combinations of each product on the shop, those that bring its
+     * price to 0 left out; no entry for a product without combination.
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, array{min: float, max: float}> by product id
+     */
+    public function impactRanges(array $productIds, int $idShop): array
+    {
+        if ([] === $productIds) {
+            return [];
+        }
+        $rows = $this->rows(
+            'SELECT pas.`id_product`, MIN(pas.`price`) AS min_impact, MAX(pas.`price`) AS max_impact FROM ' . self::table('product_attribute_shop') . ' pas'
+            . ' INNER JOIN ' . self::table('product_shop') . ' ps ON ps.`id_product` = pas.`id_product` AND ps.`id_shop` = pas.`id_shop`'
+            . ' WHERE pas.`id_shop` = ' . $idShop . ' AND ps.`price` + pas.`price` > 0'
+            . ' AND pas.`id_product` IN (' . implode(',', array_map('intval', $productIds)) . ') GROUP BY pas.`id_product`'
+        );
+        $ranges = [];
+        foreach ($rows as $row) {
+            $ranges[(int) $row['id_product']] = ['min' => (float) $row['min_impact'], 'max' => (float) $row['max_impact']];
+        }
+
+        return $ranges;
+    }
+
     public function customerExists(int $idCustomer): bool
     {
         return (bool) $this->db->getValue('SELECT 1 FROM ' . self::table('customer') . ' WHERE `id_customer` = ' . $idCustomer . ' AND `deleted` = 0');

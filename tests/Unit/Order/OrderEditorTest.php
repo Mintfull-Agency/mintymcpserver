@@ -33,7 +33,10 @@ final class OrderEditorTest extends OrderTestCase
     private OrderTextValidator&MockObject $texts;
     private AuditLogRepository&MockObject $auditLog;
     /** @var array<int, float> regular price tax excluded by product (default currency) */
-    private array $regularPrices = [5 => 12.0, 101 => 20.833333];
+    private array $sellingPrices = [5 => 12.0, 101 => 20.833333];
+
+    /** @var list<array{int, int, int, int}> quantity, customer, currency and shop of each price read */
+    private array $pricedFor = [];
     /** @var array<int, float> conversion rate by currency */
     private array $rates = [1 => 1.0, 2 => 1.1];
     /** @var array<string, mixed> */
@@ -534,18 +537,18 @@ final class OrderEditorTest extends OrderTestCase
     public static function unitPriceLimitProvider(): iterable
     {
         // Product 5 costs 12 tax excluded.
-        yield 'at the regular price' => [12.0, 1, false];
+        yield 'at the current price' => [12.0, 1, false];
         yield 'discount below the limit' => [7.0, 1, false];
         yield 'discount above the limit' => [5.0, 1, true];
-        yield 'above the regular price' => [20.0, 1, false];
-        // In USD (1.10): the regular price is 13.20.
+        yield 'above the current price' => [20.0, 1, false];
+        // In USD (1.10): the current price is 13.20.
         yield 'USD, discount below the limit' => [7.0, 2, false];
         yield 'USD, discount above the limit' => [6.0, 2, true];
         yield 'currency without a rate: confirmation needed' => [12.0, 3, true];
     }
 
     #[DataProvider('unitPriceLimitProvider')]
-    public function testAddProduct_UnitPriceAgainstTheRegularPrice_IsRefusedAboveTheLimit(float $price, int $idCurrency, bool $refused): void
+    public function testAddProduct_UnitPriceAgainstTheCurrentPrice_IsRefusedAboveTheLimit(float $price, int $idCurrency, bool $refused): void
     {
         $this->core->method('canEditLines')->willReturn(true);
         $this->givenOrder(['id_currency' => $idCurrency]);
@@ -578,7 +581,7 @@ final class OrderEditorTest extends OrderTestCase
         self::assertSame(90.0, $result['over_limit'][0]['value_percent']);
     }
 
-    public function testUpdateProduct_NewUnitPriceFarBelowTheRegularPrice_IsRefused(): void
+    public function testUpdateProduct_NewUnitPriceFarBelowTheCurrentPrice_IsRefused(): void
     {
         $this->core->method('canEditLines')->willReturn(true);
         $this->givenOrder();
@@ -591,10 +594,37 @@ final class OrderEditorTest extends OrderTestCase
         $this->editor()->updateProduct(7, 1, null, 5.0, 6.0, null, 1, self::employee(), $this->guardedCall(false));
     }
 
+    public function testUpdateProduct_PriceRaisedButStillLow_IsNotMeasured(): void
+    {
+        $this->sellingPrices = [101 => 1000.0];
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder();
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+        $this->core->expects(self::once())->method('updateProduct');
+        $raised = (float) self::line(1)['unit_price_tax_excl'] + 1;
+
+        $result = $this->editor()->updateProduct(7, 1, null, $raised, $raised * 1.2, null, 1, self::employee(), $this->guardedCall(false));
+
+        self::assertTrue($result['changed']);
+    }
+
+    public function testAddProduct_OrderOfAnotherShop_IsPricedOnThatShopForItsCustomer(): void
+    {
+        $this->core->method('canEditLines')->willReturn(true);
+        $this->givenOrder(['id_shop' => 2, 'id_customer' => 9, 'id_currency' => 2]);
+        $this->inspector->method('product')->willReturn(['exists' => true, 'has_combinations' => false, 'combination_ok' => true, 'name' => 'Mug']);
+        $this->inspector->method('productTaxRate')->willReturn(20.0);
+        $this->repository->method('lines')->willReturn([self::line(1)]);
+
+        $this->editor()->addProduct(7, 5, 0, 4, 13.2, null, null, false, 1, self::employee(), $this->guardedCall(false));
+
+        self::assertSame([[4, 9, 2, 2]], $this->pricedFor);
+    }
+
     public function testUpdateProduct_QuantityOnly_IsNotMeasured(): void
     {
         \Configuration::$values[ModuleSettings::KEY_MAX_DISCOUNT_PERCENT] = 1;
-        $this->regularPrices = [101 => 1000.0];
+        $this->sellingPrices = [101 => 1000.0];
         $this->core->method('canEditLines')->willReturn(true);
         $this->givenOrder();
         $this->repository->method('lines')->willReturn([self::line(1)]);
@@ -616,7 +646,11 @@ final class OrderEditorTest extends OrderTestCase
     private function prices(): PriceReader
     {
         $prices = $this->createStub(PriceReader::class);
-        $prices->method('regularPrice')->willReturnCallback(fn (int $idProduct): ?float => $this->regularPrices[$idProduct] ?? null);
+        $prices->method('sellingPrice')->willReturnCallback(function (int $idProduct, int $idProductAttribute, int $quantity, int $idCustomer, int $idCurrency, int $idShop): ?float {
+            $this->pricedFor[] = [$quantity, $idCustomer, $idCurrency, $idShop];
+
+            return isset($this->sellingPrices[$idProduct]) ? $this->sellingPrices[$idProduct] * ($this->rates[$idCurrency] ?? 0.0) : null;
+        });
         $prices->method('conversionRate')->willReturnCallback(fn (int $idCurrency): ?float => $this->rates[$idCurrency] ?? null);
 
         return $prices;

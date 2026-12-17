@@ -75,8 +75,8 @@ final class OrderLineTools implements ToolProviderInterface
             'unit_price_tax_incl' => Schema::number('Unit price tax included, in the order currency. Given alone, the other one is worked out with the tax rate.', 0.0),
             PriceGuard::CONFIRM_ARGUMENT => PriceGuard::schema(),
         ];
-        $limitHelp = ' A unit price that takes more than the shop "Maximum discount (%)" off the regular price of the product (tax excluded, converted '
-            . 'into the order currency) is refused unless confirm_over_limit is true, which the user must confirm first (recorded in the audit log).';
+        $limitHelp = ' A unit price that takes more than the shop "Maximum discount (%)" off what the customer of the order pays now for the product '
+            . '(reductions running included, tax excluded, on the shop and in the currency of the order) is refused unless confirm_over_limit is true, which the user must confirm first (recorded in the audit log).';
 
         return [
             new ToolDefinition(

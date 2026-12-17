@@ -93,6 +93,19 @@ class CartRuleRepository
     }
 
     /**
+     * The combination with the lowest price of a product on the shop, those at 0 left out; 0 without any.
+     */
+    public function cheapestCombination(int $idProduct, int $idShop): int
+    {
+        return (int) $this->db->getValue(
+            'SELECT pas.`id_product_attribute` FROM `' . _DB_PREFIX_ . 'product_attribute_shop` pas'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'product_shop` ps ON (ps.`id_product` = pas.`id_product` AND ps.`id_shop` = pas.`id_shop`)'
+            . ' WHERE pas.`id_product` = ' . $idProduct . ' AND pas.`id_shop` = ' . $idShop . ' AND ps.`price` + pas.`price` > 0'
+            . ' ORDER BY pas.`price` ASC, pas.`id_product_attribute` ASC'
+        );
+    }
+
+    /**
      * @return list<int>
      */
     public function restrictedShopIds(int $idCartRule): array

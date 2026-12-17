@@ -38,8 +38,8 @@ final class PriceRuleTools implements ToolProviderInterface
      */
     public const LARGE_APPLY = 5000;
     private const LIMIT_HELP = 'A discount above the shop "Maximum discount (%)" is refused unless confirm_over_limit is true (the dry run '
-        . 'reports it in over_limit; ask the user before confirming): a percentage as is, a fixed price against the highest price of the products '
-        . 'picked (0 = 100 %), an amount against their lowest price (tax included: brought to tax excluded with their lowest tax rate); with nothing to compare (no priced product picked) confirmation is '
+        . 'reports it in over_limit; ask the user before confirming): a percentage as is, a fixed price (0 = 100 %) or an amount on the '
+        . 'product or combination picked where it takes the most off (tax included: brought to tax excluded with their lowest tax rate); with nothing to compare (no priced product picked) confirmation is '
         . 'needed too. A rule for every shop gets the lowest limit of the shops.';
     /**
      * Arguments of price_rule_update the measure depends on: when one is given, the merged rule is
@@ -267,13 +267,11 @@ final class PriceRuleTools implements ToolProviderInterface
 
     /**
      * The discount of the rule against "Maximum discount (%)" of the shops it applies to (every shop:
-     * the lowest limit among them). A percentage is measured as is, with or without a fixed price. A
-     * fixed price is compared with the highest regular price (product_shop, tax excluded) of the
-     * products the rule picks on the shop of the call, where it takes the most off, and a fixed price
-     * of 0 is 100 %. An amount is compared with their lowest price, where it weighs the most (100 % when
-     * it reaches it); an amount tax included is first brought to tax excluded with the lowest tax rate
-     * of those products, the safe side (the largest amount tax excluded). Prices are converted into the
-     * currency of the rule. When nothing can be compared
+     * the lowest limit among them). A percentage is measured as is, with or without a fixed price, and a
+     * fixed price of 0 is 100 %. Another fixed price or an amount is compared with the regular price (tax
+     * excluded) of every combination of the products the rule picks on the shop of the call: the largest
+     * discount counts. An amount tax included is first brought to tax excluded with the lowest tax rate
+     * of those products, the safe side (the largest amount tax excluded). When nothing can be compared
      * (no product picked has a price, a currency without a rate) the discount needs confirm_over_limit.
      *
      * @return list<LimitBreach>
@@ -292,8 +290,14 @@ final class PriceRuleTools implements ToolProviderInterface
             $values[] = 100.0;
         } elseif ($fixed || (!$percentage && $input->reduction > 0)) {
             $rate = $this->rules->conversionRate($input->idCurrency, $ctx->idShop);
-            $range = null === $rate ? null : $this->rules->priceRange($input->conditionGroups, $ctx->idShop);
-            if (null === $rate || null === $range) {
+            $highest = null === $rate ? null : $this->rules->highestDiscount(
+                $input->conditionGroups,
+                $ctx->idShop,
+                $fixed ? $input->price / $rate : null,
+                $percentage ? 0.0 : $this->amountTaxExcluded($input, $ctx->idShop) / $rate,
+                $percentage ? $input->reduction : 0.0
+            );
+            if (null === $highest) {
                 $breach = $this->guard->unmeasured(
                     $shops,
                     $subject,
@@ -302,14 +306,7 @@ final class PriceRuleTools implements ToolProviderInterface
 
                 return null === $breach ? [] : [$breach];
             }
-            $regular = ($fixed ? $range['max'] : $range['min']) * $rate;
-            $base = $fixed ? $input->price : $regular;
-            $amount = $input->reduction;
-            if (!$percentage && $input->reductionTax) {
-                $amount /= 1 + $this->lowestTaxRate($range['tax_rules_groups'], $ctx->idShop) / 100;
-            }
-            $final = $percentage ? $base * (1 - $input->reduction / 100) : max(0.0, $base - $amount);
-            $values[] = PriceGuard::percentOff($regular, $final) ?? 0.0;
+            $values[] = $highest;
         }
         if ([] === $values) {
             return [];
@@ -317,6 +314,15 @@ final class PriceRuleTools implements ToolProviderInterface
         $breach = $this->guard->discount($shops, $subject, max($values));
 
         return null === $breach ? [] : [$breach];
+    }
+
+    private function amountTaxExcluded(PriceRuleInput $input, int $idShop): float
+    {
+        if (!$input->reductionTax || $input->reduction <= 0) {
+            return $input->reduction;
+        }
+
+        return $input->reduction / (1 + $this->lowestTaxRate($this->rules->taxRulesGroups($input->conditionGroups, $idShop), $idShop) / 100);
     }
 
     /**

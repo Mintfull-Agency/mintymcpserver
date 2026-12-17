@@ -268,6 +268,7 @@ class OrderEditor
             $facts,
             $idProduct,
             $idProductAttribute,
+            $quantity,
             $excl,
             sprintf('the unit price of product #%d%s on order #%d', $idProduct, $idProductAttribute > 0 ? sprintf(' (combination #%d)', $idProductAttribute) : '', $idOrder)
         )]));
@@ -345,11 +346,13 @@ class OrderEditor
         }
 
         $breaches = [];
-        if (abs($excl - (float) $line['unit_price_tax_excl']) > 0.000001) {
+        // A line whose price goes up gets no new discount, however low it was.
+        if ($excl < (float) $line['unit_price_tax_excl'] - 0.000001) {
             $breaches = array_values(array_filter([$this->unitPriceBreach(
                 $facts,
                 (int) $line['product_id'],
                 (int) $line['product_attribute_id'],
+                $newQuantity,
                 $excl,
                 sprintf('the unit price of line #%d of order #%d', $idOrderDetail, $idOrder)
             )]));
@@ -666,13 +669,6 @@ class OrderEditor
     }
 
     /**
-     * Unit prices of a line: the one given, the other worked out with the tax rate.
-     *
-     * @param \Closure(): float $taxRate percent
-     *
-     * @return array{float, float} tax excluded, tax included
-     */
-    /**
      * A discount of an order against "Maximum discount (%)" of the shop of the order: a percentage as
      * is, an amount tax included against the products total tax included of the order (100 % at most;
      * an order without products total cannot be measured). Free shipping is not a discount on prices.
@@ -699,22 +695,23 @@ class OrderEditor
     }
 
     /**
-     * A unit price tax excluded, in the order currency, against the regular price of the product
-     * (converted with the rate of that currency): a price below it is a discount. A product at 0 has
-     * nothing to discount; a currency without a rate cannot be measured.
+     * A unit price tax excluded, in the order currency, against what the customer of the order pays now
+     * for that quantity on the shop of the order, every reduction running included: the catalog price of
+     * a product on sale is not a discount. A product at 0 has nothing to discount; a currency without a
+     * rate cannot be measured.
      *
      * @param array<string, mixed> $facts
      */
-    private function unitPriceBreach(array $facts, int $idProduct, int $idProductAttribute, float $priceTaxExcl, string $subject): ?LimitBreach
+    private function unitPriceBreach(array $facts, int $idProduct, int $idProductAttribute, int $quantity, float $priceTaxExcl, string $subject): ?LimitBreach
     {
         $idShop = (int) $facts['id_shop'];
-        $rate = $this->prices->conversionRate((int) $facts['id_currency'], $idShop);
-        if (null === $rate) {
+        $idCurrency = (int) $facts['id_currency'];
+        if (null === $this->prices->conversionRate($idCurrency, $idShop)) {
             return $this->guard->unmeasured($idShop, $subject, 'the currency of the order has no conversion rate on its shop');
         }
-        $regular = $this->prices->regularPrice($idProduct, false, $idProductAttribute);
+        $current = $this->prices->sellingPrice($idProduct, $idProductAttribute, $quantity, (int) $facts['id_customer'], $idCurrency, $idShop);
 
-        return null === $regular ? null : $this->guard->discount($idShop, $subject, PriceGuard::percentOff($regular * $rate, $priceTaxExcl));
+        return null === $current ? null : $this->guard->discount($idShop, $subject, PriceGuard::percentOff($current, $priceTaxExcl));
     }
 
     /**
@@ -734,6 +731,13 @@ class OrderEditor
         $this->guard->enforce($breaches, $call);
     }
 
+    /**
+     * Unit prices of a line: the one given, the other worked out with the tax rate.
+     *
+     * @param \Closure(): float $taxRate percent
+     *
+     * @return array{float, float} tax excluded, tax included
+     */
     private function prices(?float $priceTaxExcl, ?float $priceTaxIncl, \Closure $taxRate): array
     {
         if (null === $priceTaxExcl && null === $priceTaxIncl) {
