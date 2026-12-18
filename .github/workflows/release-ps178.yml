@@ -1,8 +1,9 @@
 name: PrestaShop 1.7.8 release asset
 
-# Builds the PrestaShop 1.7.8 / PHP 7.4 zip of a published release, smoke tests it, and attaches it
-# to the release as mintymcpserver-ps178-<version>.zip. Best effort (see build/prestashop-1.7.8/README.md):
-# when it fails, the release has no 1.7.8 zip and the main zip is not affected.
+# Builds the PrestaShop 1.7.8 / PHP 7.4 zip of a published release, smoke tests it on PrestaShop
+# 1.7.8.11 (PHP 7.4) and 8.0.5 (PHP 7.4 and 8.1), the versions that install it, and attaches it to the
+# release as mintymcpserver-ps178-<version>.zip. Best effort (see build/prestashop-1.7.8/README.md):
+# when any of them fails, the release has no 1.7.8 zip and the main zip is not affected.
 on:
   release:
     types: [published]
@@ -48,8 +49,36 @@ jobs:
           path: ${{ runner.temp }}/mintymcpserver-ps178-*.zip
           if-no-files-found: error
 
-  attach:
+  # The zip built above, as attached, on the 8.0.x shops that can only use it (the main zip needs 8.1.0).
+  smoke-80:
     needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prestashop: '8.0.5'
+            image: prestashop/prestashop:8.0.5-7.4
+          - prestashop: '8.0.5, PHP 8.1'
+            image: prestashop/prestashop:8.0.5-8.1
+    name: smoke (${{ matrix.prestashop }})
+    steps:
+      # smoke.sh and the integration tests it runs, at the tag of the release.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: mintymcpserver-ps178-release
+          path: ${{ runner.temp }}/zip
+      - name: Unzip
+        run: unzip -q "$RUNNER_TEMP/zip/mintymcpserver-ps178-${TAG#v}.zip" -d "$RUNNER_TEMP/unzipped"
+      - name: Install and smoke test on PrestaShop ${{ matrix.prestashop }}
+        run: PS_IMAGE="${{ matrix.image }}" build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/unzipped/mintymcpserver"
+
+  attach:
+    needs: [build, smoke-80]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -79,9 +79,11 @@ pull request, and the build may lag behind `main` until someone repairs this dir
 to `main` do not have to keep it green.
 
 When a GitHub release is published, `.github/workflows/release-ps178.yml` builds the zip of its tag,
-smoke tests it and attaches it to the release as `mintymcpserver-ps178-<version>.zip`. The build
+smoke tests it on the same three shops as the CI (1.7.8.11 while building, then the zip itself on
+8.0.5 with PHP 7.4 and 8.1, in parallel) and attaches it to the release as
+`mintymcpserver-ps178-<version>.zip` once all three pass. The build
 job, which runs third-party code (Rector, PHPStan, Docker images), has a read-only token that is not
-kept in the checkout; a second job, which only runs `gh release upload`, has the write permission. If it fails,
+kept in the checkout; a second job, which only runs `gh release upload`, has the write permission. If any of them fails,
 that release has no 1.7.8 zip (the main zip is not affected); it can be rerun by hand
 (`workflow_dispatch` with the tag) once the build is repaired. Every CI run also keeps the zip as
 the `mintymcpserver-ps178` artifact, for testing.
