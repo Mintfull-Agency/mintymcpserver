@@ -10,9 +10,9 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * 2.2.0: thank-you and goodwill e-mails to customers (customer_message_send).
- * - the tables mintymcpserver_customer_message and mintymcpserver_customer_message_optout are
- *   created (every statement of sql/install.php is idempotent);
+ * 2.2.0: thank-you and goodwill e-mails to customers (customer_message_send), and drafts of pb_preview.
+ * - the tables mintymcpserver_customer_message, mintymcpserver_customer_message_optout and
+ *   mintymcpserver_pb_preview are created (every statement of sql/install.php is idempotent);
  * - the hook actionListMailThemes adds the templates to the e-mail themes, and they are built with
  *   the theme in use for the languages that have none (the files shipped in mails/en and mails/fr
  *   stay: "Generate emails" in Design > Email Theme rebuilds them with the shop's theme).
