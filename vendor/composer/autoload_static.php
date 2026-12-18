@@ -111,6 +111,8 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMailer' => __DIR__ . '/../..' . '/classes/CustomerMessage/CustomerMailer.php',
         'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageRepository' => __DIR__ . '/../..' . '/classes/CustomerMessage/CustomerMessageRepository.php',
         'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageService' => __DIR__ . '/../..' . '/classes/CustomerMessage/CustomerMessageService.php',
+        'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageStoreException' => __DIR__ . '/../..' . '/classes/CustomerMessage/CustomerMessageStoreException.php',
+        'Mintfull\\MintyMcpServer\\CustomerMessage\\DiscountTarget' => __DIR__ . '/../..' . '/classes/CustomerMessage/DiscountTarget.php',
         'Mintfull\\MintyMcpServer\\CustomerMessage\\MailLayouts' => __DIR__ . '/../..' . '/classes/CustomerMessage/MailLayouts.php',
         'Mintfull\\MintyMcpServer\\CustomerMessage\\MessageText' => __DIR__ . '/../..' . '/classes/CustomerMessage/MessageText.php',
         'Mintfull\\MintyMcpServer\\CustomerMessage\\MessageType' => __DIR__ . '/../..' . '/classes/CustomerMessage/MessageType.php',

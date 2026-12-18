@@ -73,5 +73,7 @@
 "Your profile is not allowed to use an AI assistant on this shop. Ask a super administrator to tick it in Advanced Parameters > MCP server > Settings.": "Votre profil n'est pas autorisé à utiliser un assistant IA sur cette boutique. Demandez à un super administrateur de le cocher dans Paramètres avancés > Serveur MCP > Réglages.",
 "Your session has expired. Please log in again.": "Votre session a expiré. Reconnectez-vous.",
 "Your session has expired. Please try again.": "Votre session a expiré. Recommencez.",
-"sensitive": "sensible"
+"sensitive": "sensible",
+"Only on %product%": "Uniquement sur %product%",
+"Only on the cheapest product of your cart": "Uniquement sur le produit le moins cher de votre panier"
 }

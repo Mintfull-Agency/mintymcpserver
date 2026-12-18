@@ -146,6 +146,14 @@
         <source>Only continue if you have just started this connection yourself.</source>
         <target state="final">Ne continuez que si vous venez de lancer cette connexion vous-même.</target>
       </trans-unit>
+      <trans-unit id="add316785ab87300a7cfe7cba5ce1c9c" approved="yes">
+        <source>Only on %product%</source>
+        <target state="final">Uniquement sur %product%</target>
+      </trans-unit>
+      <trans-unit id="c5e3e684ef28c619bcc07c8111adffb4" approved="yes">
+        <source>Only on the cheapest product of your cart</source>
+        <target state="final">Uniquement sur le produit le moins cher de votre panier</target>
+      </trans-unit>
       <trans-unit id="dc647eb65e6711e155375218212b3964" approved="yes">
         <source>Password</source>
         <target state="final">Mot de passe</target>

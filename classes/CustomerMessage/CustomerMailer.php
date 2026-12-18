@@ -78,6 +78,26 @@ class CustomerMailer
         }
 
         $conditions = [];
+        // First: what the percent or amount applies to, when it is not the whole order.
+        switch (DiscountTarget::of($row)) {
+            case DiscountTarget::ONE_PRODUCT:
+                $product = \Product::getProductName((int) $row['reduction_product'], null, $idLang);
+                $conditions[] = is_string($product) && '' !== $product
+                    ? $this->trans('Only on %product%', ['%product%' => $product], $locale)
+                    : $this->trans('On some products only', [], $locale);
+                break;
+            case DiscountTarget::CHEAPEST_PRODUCT:
+                $conditions[] = $this->trans('Only on the cheapest product of your cart', [], $locale);
+                break;
+            case DiscountTarget::SELECTED_PRODUCTS:
+                // The product conditions of the rule say which ones: the line below, unless there are none.
+                if (!$hasProductRestrictions) {
+                    $conditions[] = $this->trans('On some products only', [], $locale);
+                }
+                break;
+            case DiscountTarget::ORDER:
+                break;
+        }
         if ((float) $row['minimum_amount'] > 0) {
             $conditions[] = $this->trans('From %amount% of purchases', [
                 '%amount%' => $this->price((float) $row['minimum_amount'], (int) $row['minimum_amount_currency'], $idLang),

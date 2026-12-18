@@ -96,6 +96,8 @@ return array(
     'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMailer' => $baseDir . '/classes/CustomerMessage/CustomerMailer.php',
     'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageRepository' => $baseDir . '/classes/CustomerMessage/CustomerMessageRepository.php',
     'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageService' => $baseDir . '/classes/CustomerMessage/CustomerMessageService.php',
+    'Mintfull\\MintyMcpServer\\CustomerMessage\\CustomerMessageStoreException' => $baseDir . '/classes/CustomerMessage/CustomerMessageStoreException.php',
+    'Mintfull\\MintyMcpServer\\CustomerMessage\\DiscountTarget' => $baseDir . '/classes/CustomerMessage/DiscountTarget.php',
     'Mintfull\\MintyMcpServer\\CustomerMessage\\MailLayouts' => $baseDir . '/classes/CustomerMessage/MailLayouts.php',
     'Mintfull\\MintyMcpServer\\CustomerMessage\\MessageText' => $baseDir . '/classes/CustomerMessage/MessageText.php',
     'Mintfull\\MintyMcpServer\\CustomerMessage\\MessageType' => $baseDir . '/classes/CustomerMessage/MessageType.php',
