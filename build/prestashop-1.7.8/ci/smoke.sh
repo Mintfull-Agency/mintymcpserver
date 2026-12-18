@@ -5,7 +5,8 @@
 #   build/prestashop-1.7.8/ci/smoke.sh <build dir>
 #   PS_IMAGE=prestashop/prestashop:8.0.5-7.4 build/prestashop-1.7.8/ci/smoke.sh <build dir>
 #
-# PS_IMAGE picks the shop: 1.7.8.11 by default, 8.0.5 is the other version the CI runs.
+# PS_IMAGE picks the shop: 1.7.8.11 by default; the CI also runs 8.0.5 on PHP 7.4 (8.0.5-7.4) and
+# on PHP 8.1 (8.0.5-8.1).
 #
 # Checks: every PHP file parses on the shop's PHP, the module installs, the back office still
 # boots (a broken services.yml takes it all down on Symfony 3.4), then the PHPUnit integration

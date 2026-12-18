@@ -151,9 +151,13 @@ jobs:
           - prestashop: '1.7.8.11'
             image: prestashop/prestashop:1.7.8.11-7.4
             artifact: true
-          # Last 8.0 release, on the PHP the build declares (7.4).
+          # Last 8.0 release, on the PHP the build declares (7.4) and on the newest PHP 8.0.x runs
+          # (8.1), where deprecations and signature issues of the downgraded code would show.
           - prestashop: '8.0.5'
             image: prestashop/prestashop:8.0.5-7.4
+            artifact: false
+          - prestashop: '8.0.5, PHP 8.1'
+            image: prestashop/prestashop:8.0.5-8.1
             artifact: false
     steps:
       - uses: actions/checkout@v7

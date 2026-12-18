@@ -4,8 +4,12 @@ The module is written for PHP 8.1 and PrestaShop 8.1+ / 9. PrestaShop 1.7.8 runs
 Symfony 3.4 and Twig 1, so it cannot load that code. This directory builds a separate PHP 7.4 variant
 from the same sources, so there is still one code base to maintain.
 
-> PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes. This build lets a shop use the module
-> before (or without) migrating; it is not a reason to stay on 1.7.8.
+**This build is also the one for PrestaShop 8.0.x.** The main zip needs 8.1.0, and this one installs
+on 1.7.8.0 and later: an 8.0.x shop installs `mintymcpserver-ps178-<version>.zip`. It is tested on
+8.0.5 with PHP 7.4 and PHP 8.1 (see [CI and releases](#ci-and-releases)).
+
+> PHP 7.4, PrestaShop 1.7.8 and PrestaShop 8.0 no longer get fixes. This build lets a shop use the
+> module before (or without) migrating; it is not a reason to stay on 1.7.8 or 8.0.
 
 ```bash
 RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcpserver-178
@@ -48,12 +52,13 @@ RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcps
 ## CI and releases
 
 The `prestashop-178` job of `.github/workflows/ci.yml` runs on every push and pull request:
-`build.sh`, then `ci/smoke.sh`, once on a throwaway PrestaShop 1.7.8.11 shop and once on a
-PrestaShop 8.0.5 shop, both on PHP 7.4 (official `prestashop/prestashop` images installed with their
-demo data, + MariaDB, in Docker). The build installs on 1.7.8.0 and later, and the main zip needs
-8.1.0: 8.0.x shops can only use this build, on a core that differs from 1.7.8 (Symfony 4.4). Each run:
+`build.sh`, then `ci/smoke.sh`, on three throwaway shops: PrestaShop 1.7.8.11 on PHP 7.4, and
+PrestaShop 8.0.5 on PHP 7.4 and on PHP 8.1 (official `prestashop/prestashop` images installed with
+their demo data, + MariaDB, in Docker). The build installs on 1.7.8.0 and later, and the main zip
+needs 8.1.0: 8.0.x shops can only use this build, on a core that differs from 1.7.8 (Symfony 4.4,
+PHP up to 8.1, where the code downgraded by Rector could raise deprecations). Each run:
 
-- checks that every PHP file of the build parses on PHP 7.4;
+- checks that every PHP file of the build parses on the PHP of the shop;
 - installs the module;
 - checks that every core class and static method the build calls exists on this PrestaShop
   (`ci/core-api.php`; the ones the sources check before use are listed there);
@@ -87,6 +92,7 @@ Locally, with Docker and Rector:
 RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcpserver-178
 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 PS_IMAGE=prestashop/prestashop:8.0.5-7.4 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
+PS_IMAGE=prestashop/prestashop:8.0.5-8.1 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 ```
 
 `KEEP=1` keeps the shop running after a successful run (its URL and login are printed), as a
@@ -114,6 +120,15 @@ their own container names and a free port, so several can run at once.
 Not checked: PHP 7.1-7.3 (the target is 7.4), PrettyBlocks, undo from the history screen, PHPStan
 against the 1.7.8 core.
 
+## What was checked (PrestaShop 8.0.5, PHP 7.4.33 and 8.1.34, official images)
+
+- the CI smoke test above, on both PHP versions: syntax, install, core API check, back office boot,
+  then the integration tests (16 tests) and the multistore tests (7 tests), nothing skipped (the
+  order line tools are offered on 8.0, as on 1.7.8).
+
+Not checked on 8.0: the back-office screens beyond the boot check, OAuth, PHP 7.2-7.3 and 8.0,
+8.0.0 to 8.0.4.
+
 ## Limits
 
 - `convert.py` works on source patterns (regular expressions with assertions): a change of form on
@@ -136,4 +151,4 @@ against the 1.7.8 core.
   deletes a combination from all its shops or none.
 - The smoke test does not cover the back-office screens beyond the boot check (they were checked by
   hand), nor OAuth.
-- PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes.
+- PHP 7.4, PrestaShop 1.7.8 and PrestaShop 8.0 no longer get fixes.
