@@ -1140,7 +1140,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "Orders" domain</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Required rights</th><th scope="col">Type</th><th scope="col"><code>dry_run</code></th><th scope="col">History</th></tr></thead><tbody>
-<tr id="tool-orders_search"><th scope="row"><code>orders_search</code></th><td>Lists orders with their totals and their status; valid=true keeps only the orders counted in sales.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
+<tr id="tool-orders_search"><th scope="row"><code>orders_search</code></th><td>Lists orders with their totals and their status; valid=true keeps only the orders counted in sales, <code>id_cart_rule</code> the orders that used a voucher.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_get"><th scope="row"><code>order_get</code></th><td>An order: lines, totals, discounts, carrier and tracking, invoice, status history.</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_states_list"><th scope="row"><code>order_states_list</code></th><td>Order statuses with their flags (paid, shipped, delivered, counted as valid).</td><td><code>orders.read</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-order_create_options"><th scope="row"><code>order_create_options</code></th><td>What <code>order_create</code> needs: active payment methods, statuses and carriers.</td><td><code>orders.create</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
@@ -3288,7 +3288,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
   {
    "name": "orders_search",
    "title": "Search orders",
-   "description": "Lists orders with their totals and their status; valid=true keeps only the orders counted in sales.",
+   "description": "Lists orders with their totals and their status; valid=true keeps only the orders counted in sales, id_cart_rule the orders that used a voucher.",
    "group": "orders",
    "group_label": "Orders",
    "rights": [
