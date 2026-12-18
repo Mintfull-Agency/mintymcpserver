@@ -11,7 +11,7 @@ class OrderRepository
     }
 
     /**
-     * @param array{date_from?: ?string, date_to?: ?string, id_order_state?: ?int, id_customer?: ?int, reference?: ?string, valid?: ?bool, payment?: ?string} $filters
+     * @param array{date_from?: ?string, date_to?: ?string, id_order_state?: ?int, id_customer?: ?int, reference?: ?string, valid?: ?bool, payment?: ?string, id_cart_rule?: ?int} $filters
      *
      * @return array{total: int, rows: list<array<string, mixed>>}
      */
@@ -38,6 +38,10 @@ class OrderRepository
         }
         if (!empty($filters['payment'])) {
             $where .= ' AND o.`payment` LIKE \'%' . pSQL(addcslashes((string) $filters['payment'], '%_\\')) . '%\'';
+        }
+        if (!empty($filters['id_cart_rule'])) {
+            $where .= ' AND EXISTS (SELECT 1 FROM `' . _DB_PREFIX_ . 'order_cart_rule` ocr'
+                . ' WHERE ocr.`id_order` = o.`id_order` AND ocr.`id_cart_rule` = ' . (int) $filters['id_cart_rule'] . ' AND ocr.`deleted` = 0)';
         }
 
         $orderBy = match ($sort) {
