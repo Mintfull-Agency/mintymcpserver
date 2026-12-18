@@ -13,7 +13,7 @@ A complete, minimal module serves as a template: [`docs/examples/mintymcpexample
 
 - The rights hook always runs before the tools hook: a tool can require a right declared just before.
 - Both hooks run **module by module**. If your module throws an exception, it is logged (Advanced Parameters > Logs and `var/logs/mintymcpserver-YYYY-MM-DD.log`) with the module name, your module is skipped, and the server and the other modules keep working.
-- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.1'`: 1.1 added the order documents hook). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering.
+- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.2'`: 1.1 added the order documents hook, 1.2 the `openWorld` and `objectRights` arguments of `ToolDefinition`). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering, and the minor number before using what it added: a server older than 1.2 does not know `openWorld` or `objectRights`, and a `ToolDefinition` that passes them throws a PHP `Error` there (your module is skipped). Check `version_compare($params['api_version'] ?? '0', '1.2', '>=')` first.
 - Classes and methods marked `@api` in the code are the public contract. Everything else may change without notice.
 
 ## Step 1: register the module on the hooks
