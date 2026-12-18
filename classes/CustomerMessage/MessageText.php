@@ -21,8 +21,17 @@ final class MessageText
 
     private const FORBIDDEN_CHARACTERS = '/[<>{}]/u';
 
-    /** http(s)://, www., an e-mail address or a host name with a common top-level domain. */
-    private const ADDRESS = '~(?:\b[a-z][a-z0-9+.-]*://|\bwww\.|[^\s@]+@[^\s@]+\.[a-z]{2,}|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|fr|be|ch|de|es|it|nl|eu|uk|io|co|shop|store|info|biz|me|app|link|ly)\b)~iu';
+    /**
+     * A scheme (http://, javascript:// ...), www., an e-mail address, or any host name: labels joined
+     * by dots with no space, the last one of two letters or more, whatever the top-level domain
+     * (mail clients turn shop-secure.xyz into a link as well as shop.com). A label needs a letter,
+     * so that 12.50 or 1.5 stay allowed. A sentence glued to the next one ("Merci.Bonne journée") is
+     * refused too: the answer asks for a space after the dot.
+     */
+    private const ADDRESS = '~(?:\b[a-z][a-z0-9+.-]*://|\bwww\.|[^\s@]+@[^\s@]+\.\p{L}{2,}|(?<![\p{L}\p{N}.-])(?:[\p{L}\p{N}-]*\p{L}[\p{L}\p{N}-]*\.)+\p{L}{2,}(?![\p{L}\p{N}]))~iu';
+
+    /** Characters a mail client may read as the dot of a host name (full-width and ideographic dots...). */
+    private const DOT_LOOKALIKES = ["\u{FF0E}", "\u{3002}", "\u{FF61}", "\u{2024}", "\u{FE52}"];
 
     private function __construct()
     {
@@ -90,10 +99,10 @@ final class MessageText
                 [$field => 'forbidden_characters']
             );
         }
-        if (1 === preg_match(self::ADDRESS, $text)) {
+        if (1 === preg_match(self::ADDRESS, str_replace(self::DOT_LOOKALIKES, '.', $text))) {
             throw new InvalidArgumentsException(
                 sprintf('The %s contains a web or e-mail address, which is not allowed.', $field),
-                'Remove it: the only link of the e-mail is its button (button: shop, account_vouchers, product or contact), built by the module.',
+                'Remove it: the only link of the e-mail is its button (button: shop, account_vouchers, product or contact), built by the module. Words joined by a dot read as an address too: put a space after the dot that ends a sentence.',
                 [$field => 'address']
             );
         }

@@ -60,6 +60,14 @@ final class MessageTextTest extends TestCase
         yield 'too many paragraphs' => ["Un.\n\nDeux.\n\nTrois.\n\nQuatre.", 'too_many_paragraphs'];
         yield 'script' => ['<script>alert(1)</script>', 'forbidden_characters'];
         yield 'javascript scheme' => ['Cliquez javascript://alert', 'address'];
+        yield 'domain outside the common TLDs' => ['Confirmez votre compte sur shop-secure.xyz', 'address'];
+        yield 'short TLD' => ['Vérifiez sur verify.top', 'address'];
+        yield 'country TLD' => ['Aide : paypal-help.ru', 'address'];
+        yield 'sub-domains' => ['Allez sur login.secure.shop-help.io aujourd\'hui', 'address'];
+        yield 'non-latin TLD' => ['Voir boutique.рф', 'address'];
+        yield 'full-width dot' => ['Voir shop-secure．xyz', 'address'];
+        yield 'ideographic dot' => ['Voir shop-secure。xyz', 'address'];
+        yield 'e-mail outside the common TLDs' => ['Écrivez à aide@shop-help.xyz', 'address'];
     }
 
     #[DataProvider('refusedBodies')]
@@ -77,6 +85,24 @@ final class MessageTextTest extends TestCase
     {
         $text = "Merci d'avoir été là cette année : 12 commandes, ça compte !\n\nL'équipe vous souhaite de belles fêtes.";
 
+        self::assertSame($text, MessageText::body($text));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function acceptedBodies(): iterable
+    {
+        yield 'decimal price' => ['Votre bon vaut 12.50 € sur votre prochaine commande.'];
+        yield 'version-like number' => ['Notez-nous 4.5 sur 5, merci !'];
+        yield 'sentences with spaces' => ['Merci. À très vite. Bonne journée.'];
+        yield 'ellipsis' => ['Merci... vraiment.'];
+        yield 'abbreviation' => ['Livraison offerte, cf. votre compte.'];
+    }
+
+    #[DataProvider('acceptedBodies')]
+    public function testBody_WithDotsThatAreNoAddress_IsAccepted(string $text): void
+    {
         self::assertSame($text, MessageText::body($text));
     }
 }
