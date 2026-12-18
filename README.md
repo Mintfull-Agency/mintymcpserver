@@ -248,7 +248,7 @@ tests/Integration/run.sh                                                        
 PS_IMAGE=prestashop/prestashop:9.0.0-8.1 tests/Integration/run.sh
 KEEP=1 tests/Integration/run.sh                                                   # keep the shop to look at it
 KEEP=1 MULTISTORE=0 tests/Integration/run.sh                                      # keep it as a single shop
-INSTALL_TIMEOUT=1800 tests/Integration/run.sh                                     # wait longer for the install (default 900 s)
+INSTALL_TIMEOUT=1800 tests/Integration/run.sh                                     # wait longer for the install (default 600 s)
 ```
 
 ### PrestaShop 8 and 9
