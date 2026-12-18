@@ -7,11 +7,17 @@ namespace Mintfull\MintyMcpServer\CustomerMessage;
 /**
  * Customers a message may go to, the e-mails already sent (daily cap, delay between two messages)
  * and the customers who unsubscribed. The sent e-mails keep no address nor text: the subject only.
+ *
+ * The reads behind the limits and the unsubscriptions fail closed: a database error throws
+ * CustomerMessageStoreException instead of reading as "nothing sent" or "nobody unsubscribed".
+ * They bypass the query cache, since they run again under the lock of the shop (lock()).
  */
 class CustomerMessageRepository
 {
     private const TABLE = 'mintymcpserver_customer_message';
     private const OPTOUT_TABLE = 'mintymcpserver_customer_message_optout';
+    /** Seconds a sending waits for another one of the same shop to finish. */
+    private const LOCK_WAIT_SECONDS = 10;
 
     public function __construct(private readonly \Db $db)
     {
@@ -57,10 +63,15 @@ class CustomerMessageRepository
         }
         $rows = $this->db->executeS(
             'SELECT `id_customer` FROM `' . _DB_PREFIX_ . self::OPTOUT_TABLE . '`'
-            . ' WHERE `id_shop` = ' . (int) $idShop . ' AND `id_customer` IN (' . implode(',', array_map('intval', $idCustomers)) . ')'
+            . ' WHERE `id_shop` = ' . (int) $idShop . ' AND `id_customer` IN (' . implode(',', array_map('intval', $idCustomers)) . ')',
+            true,
+            false
         );
+        if (!is_array($rows)) {
+            throw new CustomerMessageStoreException('The unsubscriptions could not be read: ' . $this->db->getMsgError());
+        }
 
-        return array_map(static fn (array $row): int => (int) $row['id_customer'], is_array($rows) ? $rows : []);
+        return array_map(static fn (array $row): int => (int) $row['id_customer'], $rows);
     }
 
     public function optOut(int $idCustomer, int $idShop): bool
@@ -84,11 +95,18 @@ class CustomerMessageRepository
      */
     public function sentSince(int $idShop, string $since): int
     {
-        return (int) $this->db->getValue(
+        $count = $this->db->getValue(
             'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_shop` = ' . (int) $idShop . ' AND `is_test` = 0 AND `sent` = 1'
-            . ' AND `date_add` >= \'' . pSQL($since) . '\''
+            . ' AND `date_add` >= \'' . pSQL($since) . '\'',
+            false
         );
+        // COUNT(*) always gives a row: false is an error, never "none sent".
+        if (false === $count || null === $count) {
+            throw new CustomerMessageStoreException('The e-mails sent could not be counted: ' . $this->db->getMsgError());
+        }
+
+        return (int) $count;
     }
 
     /**
@@ -107,10 +125,15 @@ class CustomerMessageRepository
             'SELECT `id_customer`, MAX(`date_add`) AS `last_sent` FROM `' . _DB_PREFIX_ . self::TABLE . '`'
             . ' WHERE `id_shop` = ' . (int) $idShop . ' AND `type` = \'' . pSQL($type) . '\' AND `is_test` = 0 AND `sent` = 1'
             . ' AND `id_customer` IN (' . implode(',', array_map('intval', $idCustomers)) . ')'
-            . ' GROUP BY `id_customer`'
+            . ' GROUP BY `id_customer`',
+            true,
+            false
         );
+        if (!is_array($rows)) {
+            throw new CustomerMessageStoreException('The last e-mails sent could not be read: ' . $this->db->getMsgError());
+        }
         $last = [];
-        foreach (is_array($rows) ? $rows : [] as $row) {
+        foreach ($rows as $row) {
             $last[(int) $row['id_customer']] = (string) $row['last_sent'];
         }
 
@@ -140,6 +163,21 @@ class CustomerMessageRepository
             'sent' => $sent ? 1 : 0,
             'date_add' => date('Y-m-d H:i:s'),
         ], true);
+    }
+
+    /**
+     * Lets one sending of the shop at a time check the limits and send (MySQL named lock, held by
+     * the connection until unlock() or its end). false when another one still runs after
+     * LOCK_WAIT_SECONDS, or on a database error.
+     */
+    public function lock(int $idShop): bool
+    {
+        return 1 === (int) $this->db->getValue('SELECT GET_LOCK(\'' . pSQL(self::lockName($idShop)) . '\', ' . self::LOCK_WAIT_SECONDS . ')', false);
+    }
+
+    public function unlock(int $idShop): void
+    {
+        $this->db->getValue('SELECT RELEASE_LOCK(\'' . pSQL(self::lockName($idShop)) . '\')', false);
     }
 
     /**
@@ -185,6 +223,15 @@ class CustomerMessageRepository
         $result = $this->db->delete(self::TABLE, '`id_customer` = ' . (int) $idCustomer);
 
         return $this->db->delete(self::OPTOUT_TABLE, '`id_customer` = ' . (int) $idCustomer) && $result;
+    }
+
+    /**
+     * Named locks are shared by the whole MySQL server: the name carries the database and the table
+     * prefix, so two shops on the same server never wait for each other. 64 characters at most.
+     */
+    private static function lockName(int $idShop): string
+    {
+        return 'mcpmsg_' . substr(sha1(_DB_NAME_ . '|' . _DB_PREFIX_), 0, 20) . '_' . $idShop;
     }
 
     private function customerShopRestriction(int $idShop): string

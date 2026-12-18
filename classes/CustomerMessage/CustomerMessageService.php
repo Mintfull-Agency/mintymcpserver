@@ -19,14 +19,17 @@ use Mintfull\MintyMcpServer\Support\PersonalDataMasker;
  * reserved to them, if any), a title, one to three paragraphs and where the button leads. The
  * module checks everything before showing or sending anything, and the whole call is refused when
  * one recipient does not fit, so nobody gets half a campaign:
- * - a cart rule goes only to the customer it is reserved to, active, not expired, not used up;
+ * - a cart rule goes only to the customer it is reserved to, active, started, not expired, not
+ *   used up, and within the quota of that customer (quantity_per_user);
  * - commercial messages: never to a customer who unsubscribed, never twice within the delay of
  *   the shop, within its 24-hour cap, always with an unsubscribe link;
  * - links come from the button only (a closed list of shop pages).
  *
  * dry_run (default) shows the e-mail; test=true sends that e-mail to the employee only; then the
  * real sending. An e-mail cannot be taken back: each one sent is kept (no address nor text) for
- * the limits and customer_messages_list.
+ * the limits and customer_messages_list. A real sending holds a lock per shop from the check of
+ * the limits to the last e-mail recorded, stops when an e-mail cannot be recorded, and nothing is
+ * sent when the tables behind the limits cannot be read (fail closed).
  */
 class CustomerMessageService
 {
@@ -76,82 +79,122 @@ class CustomerMessageService
             $idProduct = null;
         }
 
-        $limits = new SendLimits($this->settings->messagesDailyCap($idShop), $this->settings->messagesCooldownDays($idShop));
-        $sentLast24Hours = $this->repository->sentSince($idShop, $this->now()->modify('-24 hours')->format('Y-m-d H:i:s'));
-        $prepared = $this->prepare($type, $recipients, $idCustomers, $button, $idShop, $limits);
-        if (!$test) {
-            $limits->assertDailyRoom($sentLast24Hours, count($prepared));
+        // A real sending holds the lock of the shop from the reading of the limits to the last
+        // e-mail recorded: two calls at the same time (two sessions, a retried call) cannot both
+        // pass the daily cap or the delay of a customer.
+        $locked = !$dryRun && !$test;
+        if ($locked && !$this->repository->lock($idShop)) {
+            throw new ConflictException(
+                'Another sending of thank-you or goodwill e-mails is running on this shop. Nothing was sent.',
+                'Wait a minute and call again (with a new dry run first when the shop requires the confirmation of risky writes).'
+            );
         }
+        try {
+            $limits = new SendLimits($this->settings->messagesDailyCap($idShop), $this->settings->messagesCooldownDays($idShop));
+            $sentLast24Hours = $this->repository->sentSince($idShop, $this->now()->modify('-24 hours')->format('Y-m-d H:i:s'));
+            $prepared = $this->prepare($type, $recipients, $idCustomers, $button, $idShop, $limits);
+            if (!$test) {
+                $limits->assertDailyRoom($sentLast24Hours, count($prepared));
+            }
 
-        $first = $prepared[0];
-        $template = $type->template(null !== $first['cart_rule']);
-        $sender = $this->mailer->sender($idShop, (int) $first['customer']['id_lang']);
-        $warnings = $this->warnings($type, $prepared, $template, $idShop);
+            $first = $prepared[0];
+            $template = $type->template(null !== $first['cart_rule']);
+            $sender = $this->mailer->sender($idShop, (int) $first['customer']['id_lang']);
+            $warnings = $this->warnings($type, $prepared, $template, $idShop);
 
-        if ($dryRun) {
-            return [
-                'dry_run' => true,
-                'type' => $type->value,
-                'test' => $test,
-                'email' => [
-                    'subject' => $title,
-                    'subject_note' => 'The shop name is put in front when Advanced Parameters > E-mail asks for it (PS_MAIL_SUBJECT_PREFIX).',
-                    'from' => $sender['from'],
-                    'reply_to' => null !== $sender['reply_to'] ? sprintf('%s <%s>', $sender['reply_to']['name'], $sender['reply_to']['email']) : 'the sender address',
-                    'template' => $template,
-                    'template_files' => $this->templateFiles($template, $prepared, $idShop),
-                    'preview_for_first_recipient' => $this->textPreview($first, $title, $message, $button, $idProduct, $idShop, $test ? $employee['firstname'] : null),
-                ],
-                'recipients' => array_map(fn (array $item): array => $this->presentRecipient($item, $revealPersonalData), $prepared),
-                'send_to' => $test
-                    ? sprintf('Test: one e-mail, the one of the first recipient, to your own address (%s) only.', $revealPersonalData ? $employee['email'] : (string) PersonalDataMasker::email($employee['email']))
-                    : sprintf('%d customer(s), one e-mail each.', count($prepared)),
-                'limits' => [
-                    'per_call' => SendLimits::MAX_RECIPIENTS_PER_CALL,
-                    'per_24_hours' => $limits->dailyCap,
-                    'sent_last_24_hours' => $sentLast24Hours,
-                    'left' => $limits->left($sentLast24Hours),
-                    'days_between_two_messages' => $limits->cooldownDays,
-                ],
-                'warnings' => $warnings,
-                'untrusted_text_notice' => self::UNTRUSTED_NOTICE,
-                'what_happens' => $test
-                    ? ['One e-mail is sent to your own address, as the first recipient would get it (with your first name). Customers get nothing, and no limit is used.']
-                    : [
-                        'Each customer gets the e-mail above, with their own first name and cart rule, from the shop mail server: it cannot be taken back.',
-                        'Each e-mail sent is kept (date, customer, cart rule, subject) for the limits and customer_messages_list.',
+            if ($dryRun) {
+                return [
+                    'dry_run' => true,
+                    'type' => $type->value,
+                    'test' => $test,
+                    'email' => [
+                        'subject' => $title,
+                        'subject_note' => 'The shop name is put in front when Advanced Parameters > E-mail asks for it (PS_MAIL_SUBJECT_PREFIX).',
+                        'from' => $sender['from'],
+                        'reply_to' => null !== $sender['reply_to'] ? sprintf('%s <%s>', $sender['reply_to']['name'], $sender['reply_to']['email']) : 'the sender address',
+                        'template' => $template,
+                        'template_files' => $this->templateFiles($template, $prepared, $idShop),
+                        'preview_for_first_recipient' => $this->textPreview($first, $title, $message, $button, $idProduct, $idShop, $test ? $employee['firstname'] : null),
                     ],
-                'next_step' => $test
-                    ? 'Show this to the user and call again with dry_run=false to send the test.'
-                    : 'Show this e-mail and the recipients to the user; a test first (test=true, with its own dry run) shows the real e-mail. Call again with the same arguments and dry_run=false once they confirm.',
+                    'recipients' => array_map(fn (array $item): array => $this->presentRecipient($item, $revealPersonalData), $prepared),
+                    'send_to' => $test
+                        ? sprintf('Test: one e-mail, the one of the first recipient, to your own address (%s) only.', $revealPersonalData ? $employee['email'] : (string) PersonalDataMasker::email($employee['email']))
+                        : sprintf('%d customer(s), one e-mail each.', count($prepared)),
+                    'limits' => [
+                        'per_call' => SendLimits::MAX_RECIPIENTS_PER_CALL,
+                        'per_24_hours' => $limits->dailyCap,
+                        'sent_last_24_hours' => $sentLast24Hours,
+                        'left' => $limits->left($sentLast24Hours),
+                        'days_between_two_messages' => $limits->cooldownDays,
+                    ],
+                    'warnings' => $warnings,
+                    'untrusted_text_notice' => self::UNTRUSTED_NOTICE,
+                    'what_happens' => $test
+                        ? ['One e-mail is sent to your own address, as the first recipient would get it (with your first name). Customers get nothing, and no limit is used.']
+                        : [
+                            'Each customer gets the e-mail above, with their own first name and cart rule, from the shop mail server: it cannot be taken back.',
+                            'Each e-mail sent is kept (date, customer, cart rule, subject) for the limits and customer_messages_list.',
+                        ],
+                    'next_step' => $test
+                        ? 'Show this to the user and call again with dry_run=false to send the test.'
+                        : 'Show this e-mail and the recipients to the user; a test first (test=true, with its own dry run) shows the real e-mail. Call again with the same arguments and dry_run=false once they confirm.',
+                ];
+            }
+
+            if ($test) {
+                return $this->sendTest($type, $first, $title, $message, $button, $idProduct, $idShop, $employee, $idToken, $sender['reply_to']);
+            }
+
+            $results = [];
+            $sentCount = 0;
+            $notAttempted = [];
+            $stopped = false;
+            foreach ($prepared as $item) {
+                $customer = $item['customer'];
+                $idCustomer = (int) $customer['id_customer'];
+                if ($stopped) {
+                    $notAttempted[] = $idCustomer;
+                    continue;
+                }
+                $sent = $this->deliver($type, $item, $title, $message, $button, $idProduct, $idShop, (string) $customer['email'], trim($customer['firstname'] . ' ' . $customer['lastname']), (string) $customer['firstname'], (int) $employee['id'], $sender['reply_to']);
+                $recorded = $this->repository->record($idShop, $idCustomer, (int) $employee['id'], $idToken, $type->value, (int) ($item['cart_rule']['id_cart_rule'] ?? 0), $title, false, $sent);
+                $sentCount += $sent ? 1 : 0;
+                $results[] = ['id_customer' => $idCustomer, 'sent' => $sent];
+                if (!$recorded) {
+                    // Unrecorded, this e-mail would escape the daily cap and the delay of the customer: stop here.
+                    $this->logger->error(sprintf('Customer message: the e-mail to customer %d could not be recorded in the module tables, the sending stopped.', $idCustomer), [
+                        'id_customer' => $idCustomer,
+                    ], (int) $employee['id']);
+                    $stopped = true;
+                }
+            }
+
+            $failed = count($results) - $sentCount;
+
+            $answer = [
+                'dry_run' => false,
+                'type' => $type->value,
+                'sent' => $sentCount,
+                'failed' => $failed,
+                'results' => $results,
+                'note' => match (true) {
+                    $stopped => 'The sending stopped: an e-mail could not be recorded (see the module log), so the daily cap and the delay per customer could not be kept. The customers in not_attempted got nothing; do not retry until the module tables are fixed, and do not retry the ones that were sent.',
+                    0 === $failed => 'Sent. An e-mail cannot be taken back.',
+                    default => 'Some e-mails could not be sent (the shop mail server refused them; see Advanced Parameters > Logs). Do not retry the ones that were sent.',
+                },
             ];
-        }
+            if ($stopped) {
+                $answer['not_attempted'] = $notAttempted;
+            }
 
-        if ($test) {
-            return $this->sendTest($type, $first, $title, $message, $button, $idProduct, $idShop, $employee, $idToken, $sender['reply_to']);
+            return $answer;
+        } catch (CustomerMessageStoreException $e) {
+            throw $this->storeUnavailable($e, (int) $employee['id']);
+        } finally {
+            if ($locked) {
+                $this->repository->unlock($idShop);
+            }
         }
-
-        $results = [];
-        $sentCount = 0;
-        foreach ($prepared as $item) {
-            $customer = $item['customer'];
-            $idCustomer = (int) $customer['id_customer'];
-            $sent = $this->deliver($type, $item, $title, $message, $button, $idProduct, $idShop, (string) $customer['email'], trim($customer['firstname'] . ' ' . $customer['lastname']), (string) $customer['firstname'], (int) $employee['id'], $sender['reply_to']);
-            $this->repository->record($idShop, $idCustomer, (int) $employee['id'], $idToken, $type->value, (int) ($item['cart_rule']['id_cart_rule'] ?? 0), $title, false, $sent);
-            $sentCount += $sent ? 1 : 0;
-            $results[] = ['id_customer' => $idCustomer, 'sent' => $sent];
-        }
-
-        return [
-            'dry_run' => false,
-            'type' => $type->value,
-            'sent' => $sentCount,
-            'failed' => count($results) - $sentCount,
-            'results' => $results,
-            'note' => 0 === count($results) - $sentCount
-                ? 'Sent. An e-mail cannot be taken back.'
-                : 'Some e-mails could not be sent (the shop mail server refused them; see Advanced Parameters > Logs). Do not retry the ones that were sent.',
-        ];
     }
 
     /**
@@ -163,7 +206,11 @@ class CustomerMessageService
     {
         $found = $this->repository->search($idShop, $idCustomer, $withTests, $limit, $offset);
         $limits = new SendLimits($this->settings->messagesDailyCap($idShop), $this->settings->messagesCooldownDays($idShop));
-        $sentLast24Hours = $this->repository->sentSince($idShop, $this->now()->modify('-24 hours')->format('Y-m-d H:i:s'));
+        try {
+            $sentLast24Hours = $this->repository->sentSince($idShop, $this->now()->modify('-24 hours')->format('Y-m-d H:i:s'));
+        } catch (CustomerMessageStoreException $e) {
+            throw $this->storeUnavailable($e, null);
+        }
 
         return [
             'total' => $found['total'],
@@ -332,6 +379,20 @@ class CustomerMessageService
             $row = null;
 
             return sprintf('cart rule #%d has no use left (quantity 0)', $idCartRule);
+        }
+        $from = strtotime((string) $row['date_from']);
+        if (false !== $from && $from > $now->getTimestamp()) {
+            $row = null;
+
+            return sprintf('cart rule #%d only starts on %s: the customer could not use it yet (change date_from with cart_rule_update, or send it then)', $idCartRule, date('Y-m-d H:i', $from));
+        }
+        // The quota of the customer, counted as the cart does (CartRule::checkValidity()).
+        $perCustomer = (int) $row['quantity_per_user'];
+        $used = $this->cartRules->usesByCustomer($idCartRule, $idCustomer);
+        if ($used >= $perCustomer) {
+            $row = null;
+
+            return sprintf('customer #%d already used cart rule #%d %d time(s), its limit per customer (quantity_per_user %d)', $idCustomer, $idCartRule, $used, $perCustomer);
         }
 
         return null;
@@ -524,7 +585,10 @@ class CustomerMessageService
             (int) $employee['id'],
             $replyTo
         );
-        $this->repository->record($idShop, (int) $first['customer']['id_customer'], (int) $employee['id'], $idToken, $type->value, (int) ($first['cart_rule']['id_cart_rule'] ?? 0), $subject, true, $sent);
+        if (!$this->repository->record($idShop, (int) $first['customer']['id_customer'], (int) $employee['id'], $idToken, $type->value, (int) ($first['cart_rule']['id_cart_rule'] ?? 0), $subject, true, $sent)) {
+            // A test uses no limit: only customer_messages_list (with_tests) misses it.
+            $this->logger->warning('Customer message: the test e-mail could not be recorded in the module tables.', [], (int) $employee['id']);
+        }
 
         return [
             'dry_run' => false,
@@ -566,6 +630,16 @@ class CustomerMessageService
         }
 
         return $presented;
+    }
+
+    private function storeUnavailable(CustomerMessageStoreException $e, ?int $idEmployee): ConflictException
+    {
+        $this->logger->error('Customer message: ' . $e->getMessage(), [], $idEmployee);
+
+        return new ConflictException(
+            'The e-mails already sent and the unsubscriptions cannot be read, so the daily cap and the delay per customer cannot be checked. Nothing was sent.',
+            'Ask an administrator to upgrade the module in Modules > Module Manager (it creates the missing tables) and to check the module log (var/logs/mintymcpserver-*.log).'
+        );
     }
 
     private static function escape(string $value): string
