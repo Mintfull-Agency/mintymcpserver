@@ -57,8 +57,12 @@ final class CustomerMessageTools implements ToolProviderInterface
                 . 'link) and where the button leads; the module adds the greeting with the first name, the cart rule (code, value, end date, '
                 . 'conditions in the customer\'s language), the button and an unsubscribe link. Refused as a whole when one customer does not '
                 . 'fit (unsubscribed, already got one within the delay of the shop, cart rule not theirs, expired or used up) or over the '
-                . 'daily cap of the shop. dry_run is true by default and shows the e-mail and the recipients: show them to the user, send a '
-                . 'test to your own address first (test=true, dry_run=false), then call again with dry_run=false once they confirm. '
+                . 'daily cap of the shop. dry_run is true by default and shows the e-mail and the recipients: show them to the user. The test '
+                . 'and the real sending are two writes, each with its own dry run. Test first: call with test=true (dry run), then with '
+                . 'test=true and dry_run=false, which sends the e-mail to your own address only. Then the real sending: call with test=false '
+                . '(dry run), and once the user confirms, with test=false and dry_run=false. When the shop requires confirmation, each '
+                . 'dry_run=false call passes the confirmation_token of the dry run made with the same arguments: the token of the test does '
+                . 'not cover the real sending. '
                 . 'Not recorded in the history (changes_list): an e-mail cannot be taken back; customer_messages_list shows what was sent. '
                 . 'For news about an order use order_update (customer_message); to answer a customer service thread, customer_thread_reply.',
                 [

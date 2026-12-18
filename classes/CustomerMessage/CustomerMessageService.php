@@ -123,7 +123,7 @@ class CustomerMessageService
                     ],
                 'next_step' => $test
                     ? 'Show this to the user and call again with dry_run=false to send the test.'
-                    : 'Show this e-mail and the recipients to the user; sending a test first (test=true) shows the real e-mail. Call again with dry_run=false once they confirm.',
+                    : 'Show this e-mail and the recipients to the user; a test first (test=true, with its own dry run) shows the real e-mail. Call again with the same arguments and dry_run=false once they confirm.',
             ];
         }
 
