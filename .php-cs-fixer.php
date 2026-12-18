@@ -20,4 +20,6 @@ return (new PhpCsFixer\Config())
         'no_unused_imports' => true,
     ])
     ->setRiskyAllowed(true)
+    // The code targets PHP 8.1 syntax; this only lets the fixer start on a PHP newer than it knows (8.6 on dev machines).
+    ->setUnsupportedPhpVersionAllowed(true)
     ->setFinder($finder);
