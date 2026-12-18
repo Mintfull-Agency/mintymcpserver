@@ -48,8 +48,10 @@ RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcps
 ## CI and releases
 
 The `prestashop-178` job of `.github/workflows/ci.yml` runs on every push and pull request:
-`build.sh`, then `ci/smoke.sh`, which on a throwaway PrestaShop 1.7.8.11 / PHP 7.4 shop (official
-`prestashop/prestashop` image installed with its demo data, + MariaDB, in Docker):
+`build.sh`, then `ci/smoke.sh`, once on a throwaway PrestaShop 1.7.8.11 shop and once on a
+PrestaShop 8.0.5 shop, both on PHP 7.4 (official `prestashop/prestashop` images installed with their
+demo data, + MariaDB, in Docker). The build installs on 1.7.8.0 and later, and the main zip needs
+8.1.0: 8.0.x shops can only use this build, on a core that differs from 1.7.8 (Symfony 4.4). Each run:
 
 - checks that every PHP file of the build parses on PHP 7.4;
 - installs the module;
@@ -84,6 +86,7 @@ Locally, with Docker and Rector:
 ```bash
 RECTOR=/path/to/vendor/bin/rector build/prestashop-1.7.8/build.sh /tmp/mintymcpserver-178
 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
+PS_IMAGE=prestashop/prestashop:8.0.5-7.4 build/prestashop-1.7.8/ci/smoke.sh /tmp/mintymcpserver-178
 ```
 
 `KEEP=1` keeps the shop running after a successful run (its URL and login are printed), as a

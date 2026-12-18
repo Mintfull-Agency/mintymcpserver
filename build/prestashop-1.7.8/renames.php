@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 return [
     'classes' => [
-        // PrestaShop 8.0 moved the class index generator into a namespace.
+        // PrestaShop 8.1.0 moved the class index generator into a namespace (prestashop/autoload).
         'PrestaShop\Autoload\PrestashopAutoload' => 'PrestaShopAutoload',
         // The 1.7.8 order handlers and refund services take the Symfony 3.4 translator.
         'Symfony\Contracts\Translation\TranslatorInterface' => 'Symfony\Component\Translation\TranslatorInterface',

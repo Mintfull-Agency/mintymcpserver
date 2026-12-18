@@ -133,15 +133,28 @@ jobs:
         run: test "${{ needs.integration-matrix.result }}" = success
 
   # PrestaShop 1.7.8 variant (PHP 7.4), built from the same sources by build/prestashop-1.7.8/:
-  # build, PHP 7.4 syntax, install on a 1.7.8.11 shop (official image), back office boot, then the
-  # same integration tests as the main sources (tests/Integration).
-  # The zip is kept as an artifact.
+  # build, PHP 7.4 syntax, install on a shop of each version below (official image), back office
+  # boot, then the same integration tests as the main sources (tests/Integration).
+  # The build installs on 1.7.8.0 and later, so on 8.0.x too: the main zip needs 8.1.0, so 8.0.x
+  # shops can only use this one, and their core differs from 1.7.8 (Symfony 4.4, PHP up to 8.1).
+  # The zip is kept as an artifact (from the 1.7.8.11 run: the build is the same for both).
   prestashop-178:
-    name: PrestaShop 1.7.8 build
+    name: PrestaShop 1.7.8 build (${{ matrix.prestashop }})
     runs-on: ubuntu-latest
     # Best effort, with no named owner: a red run here does not block a pull request. The build may
     # lag behind main until someone repairs build/prestashop-1.7.8/ (see its README).
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prestashop: '1.7.8.11'
+            image: prestashop/prestashop:1.7.8.11-7.4
+            artifact: true
+          # Last 8.0 release, on the PHP the build declares (7.4).
+          - prestashop: '8.0.5'
+            image: prestashop/prestashop:8.0.5-7.4
+            artifact: false
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -155,11 +168,13 @@ jobs:
           composer -d "$RUNNER_TEMP/rector" require --no-interaction --no-progress rector/rector:2.9.2 phpstan/phpstan:2.3.7
       - name: Build
         run: RECTOR="$RUNNER_TEMP/rector/vendor/bin/rector" build/prestashop-1.7.8/build.sh "$RUNNER_TEMP/mintymcpserver"
-      - name: Install and integration tests on PrestaShop 1.7.8.11
-        run: build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/mintymcpserver"
+      - name: Install and integration tests on PrestaShop ${{ matrix.prestashop }}
+        run: PS_IMAGE="${{ matrix.image }}" build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/mintymcpserver"
       - name: Zip
+        if: matrix.artifact
         run: cd "$RUNNER_TEMP" && zip -qr mintymcpserver-ps178.zip mintymcpserver
-      - uses: actions/upload-artifact@v7
+      - if: matrix.artifact
+        uses: actions/upload-artifact@v7
         with:
           name: mintymcpserver-ps178
           path: ${{ runner.temp }}/mintymcpserver-ps178.zip
