@@ -45,7 +45,7 @@ class MintyMcpServer extends Module
     {
         $this->name = 'mintymcpserver';
         $this->tab = 'administration';
-        $this->version = '2.1.0';
+        $this->version = '2.2.0';
         $this->author = 'Mintfull Agency';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -106,7 +106,8 @@ class MintyMcpServer extends Module
 
             return false;
         }
-        // Templates of the messages to customers with the e-mail theme in use; the shipped ones stay otherwise.
+        // Templates of the messages to customers with the e-mail theme in use, for the languages without one
+        // (the shipped en and fr files stay: the module translations are not loaded in this request).
         MailLayouts::generate(new ModuleLogger());
 
         return true;
