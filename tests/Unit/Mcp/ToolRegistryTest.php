@@ -205,6 +205,155 @@ final class ToolRegistryTest extends TestCase
         (new ToolRegistry($this->catalog()))->add(new ToolDefinition('mass_revert', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
     }
 
+    public function testAddProvider_LastToolInvalid_RegistersNoneOfItsToolsAndPrompts(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+
+        try {
+            $registry->addProvider(self::provider(
+                [self::tool('reports_read', Capability::STATS_READ), self::tool('Invalid name', Capability::STATS_READ)],
+                [new PromptDefinition('reports_prompt', 'Reports', 'Reports', [], [Capability::STATS_READ], static fn (): string => '')]
+            ));
+            self::fail('A provider with an invalid tool was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertNull($registry->get('reports_read'));
+        self::assertNull($registry->prompt('reports_prompt'));
+        self::assertSame([], $registry->all());
+    }
+
+    public function testAddProvider_InvalidPrompt_RegistersNoneOfItsTools(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+
+        try {
+            $registry->addProvider(self::provider(
+                [self::tool('reports_read', Capability::STATS_READ)],
+                [new PromptDefinition('reports_prompt', 'Reports', 'Reports', [], [], static fn (): string => '')]
+            ));
+            self::fail('A provider with an invalid prompt was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertNull($registry->get('reports_read'));
+    }
+
+    public function testAddProvider_SameNameTwice_IsRefusedWhole(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+
+        try {
+            $registry->addProvider(self::provider([self::tool('reports_read', Capability::STATS_READ), self::tool('reports_read', Capability::STATS_READ)]));
+            self::fail('A provider that names a tool twice was accepted.');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('reports_read', $e->getMessage());
+        }
+
+        self::assertNull($registry->get('reports_read'));
+    }
+
+    public function testAddProvider_ValidTools_AreAllRegistered(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->addProvider(self::provider(
+            [self::tool('reports_read', Capability::STATS_READ), self::tool('reports_list', Capability::STATS_READ)],
+            [new PromptDefinition('reports_prompt', 'Reports', 'Reports', [], [Capability::STATS_READ], static fn (): string => '')]
+        ));
+
+        self::assertSame(['reports_read', 'reports_list'], array_map(static fn (ToolDefinition $tool): string => $tool->name, $registry->all()));
+        self::assertNotNull($registry->prompt('reports_prompt'));
+    }
+
+    public function testAdd_ObjectRightsOfAModuleClass_AreKeptThroughTheDryRunContract(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $objectRights = ['MyModule\\Entity\\Report' => ['delete' => self::right()], 'MyModuleLegacyReport' => ['delete' => Capability::PRODUCTS_DELETE]];
+        $registry->add(new ToolDefinition(
+            'reports_create',
+            'Create',
+            'Create',
+            ['dry_run' => ['type' => 'boolean']],
+            [],
+            self::right(),
+            static fn (): array => [],
+            readOnly: false,
+            objectRights: $objectRights,
+        ));
+
+        $tool = $registry->get('reports_create');
+        self::assertNotNull($tool);
+        self::assertArrayHasKey('confirmation_token', $tool->properties, 'The tool went through DryRunContract.');
+        self::assertSame($objectRights, $tool->objectRights);
+        self::assertSame($objectRights, $tool->withHandler(static fn (): array => [])->objectRights);
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function invalidObjectRightsProvider(): iterable
+    {
+        $delete = ['delete' => Capability::PRODUCTS_DELETE];
+        yield 'core class of the maps' => [['Product' => $delete], 'Product'];
+        yield 'core class an undo never removes' => [['Customer' => $delete], 'Customer'];
+        yield 'legacy core class out of the maps' => [['TaxRulesGroup' => $delete], 'TaxRulesGroup'];
+        yield 'namespaced core class' => [['PrestaShop\\PrestaShop\\Core\\Thing' => $delete], 'PrestaShop'];
+        yield 'leading backslash' => [['\\MyModule\\Report' => $delete], 'no leading backslash'];
+        yield 'list instead of a map' => [[$delete], 'class names'];
+        yield 'create right' => [['MyModule\\Report' => ['create' => Capability::PRODUCTS_CREATE]], 'never undoable'];
+        yield 'create next to delete' => [['MyModule\\Report' => $delete + ['create' => Capability::PRODUCTS_CREATE]], 'one key'];
+        yield 'right as a string' => [['MyModule\\Report' => ['delete' => 'products.delete']], 'write right'];
+        yield 'read right' => [['MyModule\\Report' => ['delete' => Capability::PRODUCTS_READ]], 'write right'];
+        yield 'undeclared module right' => [['MyModule\\Report' => ['delete' => new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'delete', 'Undeclared')]], 'mymodule.undeclared'];
+    }
+
+    /**
+     * @param array<mixed> $objectRights
+     */
+    #[DataProvider('invalidObjectRightsProvider')]
+    public function testAdd_InvalidObjectRights_AreRefused(array $objectRights, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        (new ToolRegistry($this->catalog()))->add(new ToolDefinition('reports_create', 'Create', 'Create', [], [], self::right(), static fn (): array => [], readOnly: false, objectRights: $objectRights));
+    }
+
+    public function testAdd_ObjectRightsOnAReadOnlyTool_AreRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('readOnly: false');
+
+        (new ToolRegistry($this->catalog()))->add(new ToolDefinition('reports_read', 'Read', 'Read', [], [], Capability::STATS_READ, static fn (): array => [], objectRights: ['MyModule\\Report' => ['delete' => Capability::PRODUCTS_DELETE]]));
+    }
+
+    /**
+     * @param list<ToolDefinition> $tools
+     * @param list<PromptDefinition> $prompts
+     */
+    private static function provider(array $tools, array $prompts = []): ToolProviderInterface
+    {
+        return new class ($tools, $prompts) implements ToolProviderInterface, PromptProviderInterface {
+            /**
+             * @param list<ToolDefinition> $tools
+             * @param list<PromptDefinition> $prompts
+             */
+            public function __construct(private readonly array $tools, private readonly array $prompts)
+            {
+            }
+
+            public function getTools(): array
+            {
+                return $this->tools;
+            }
+
+            public function getPrompts(): array
+            {
+                return $this->prompts;
+            }
+        };
+    }
+
     private function catalog(): RightCatalog
     {
         $catalog = new RightCatalog();

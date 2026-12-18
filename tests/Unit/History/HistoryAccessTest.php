@@ -10,11 +10,16 @@ use Mintfull\MintyMcpServer\History\HistoryAccess;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
 use Mintfull\MintyMcpServer\Mcp\ToolRegistry;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\ExtensionRight;
+use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Security\RightInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HistoryAccessTest extends TestCase
 {
+    private const MODULE_CLASS = 'MyModule\\Entity\\Booking';
+
     private InMemoryChangeStore $store;
     private HistoryAccess $access;
 
@@ -88,6 +93,91 @@ final class HistoryAccessTest extends TestCase
     public function testShowsValues_ToolThatLogsItsArguments_IsTrue(): void
     {
         self::assertTrue($this->access->showsValues($this->store->add(1, [self::record()], 'product_update', 1)));
+    }
+
+    /**
+     * @return iterable<string, array{list<RightInterface>, bool, string|null}>
+     */
+    public static function provideModuleCreations(): iterable
+    {
+        yield 'the delete right its tool declared' => [[Capability::PRODUCTS_UPDATE, self::bookingsDelete()], false, null];
+        yield 'without it' => [[Capability::PRODUCTS_UPDATE], false, HistoryAccess::DENIED_MISSING_RIGHT];
+        yield 'without it, super administrator in the back office' => [[Capability::PRODUCTS_UPDATE], true, HistoryAccess::DENIED_MISSING_RIGHT];
+    }
+
+    /**
+     * @param list<RightInterface> $granted
+     */
+    #[DataProvider('provideModuleCreations')]
+    public function testDenial_UndoOfAModuleObjectCreation_NeedsTheRightItsToolDeclared(array $granted, bool $backOfficeSuperAdmin, ?string $expected): void
+    {
+        $set = $this->store->add(1, [self::creation(self::MODULE_CLASS), self::record()], 'booking_create', 1);
+
+        $denial = $this->moduleAccess()->denial($set, self::employee(1, $backOfficeSuperAdmin), self::rights($granted), $backOfficeSuperAdmin);
+
+        self::assertSame($expected, $denial['reason'] ?? null);
+        if (null !== $expected) {
+            self::assertSame('mymodule.bookings.delete', $denial['right'] ?? null);
+        }
+    }
+
+    public function testDenial_ModuleObjectCreatedByAnotherTool_IsStillUncovered(): void
+    {
+        // The declaration covers the change sets of booking_create only.
+        $set = $this->store->add(1, [self::creation(self::MODULE_CLASS)], 'booking_import', 1);
+
+        self::assertSame(
+            ['reason' => HistoryAccess::DENIED_UNCOVERED_OBJECT, 'right' => self::MODULE_CLASS],
+            $this->moduleAccess()->denial($set, self::employee(1, true), self::rights([Capability::PRODUCTS_UPDATE, self::bookingsDelete()]))
+        );
+    }
+
+    public function testDenial_UndoOfAnUndoOfAModuleTool_ReadsTheDeclarationOfTheOriginalTool(): void
+    {
+        $this->store->add(1, [self::record()], 'booking_create', 1);
+        $redo = $this->store->add(2, [self::creation(self::MODULE_CLASS)], 'change_revert', 1, 1);
+
+        self::assertSame(HistoryAccess::DENIED_MISSING_RIGHT, $this->moduleAccess()->denial($redo, self::employee(1), self::rights([Capability::PRODUCTS_UPDATE]))['reason'] ?? null);
+        self::assertNull($this->moduleAccess()->denial($redo, self::employee(1), self::rights([Capability::PRODUCTS_UPDATE, self::bookingsDelete()])));
+    }
+
+    public function testDenial_ModuleObjectNotDeclared_IsUncoveredEvenWithADeclarationForAnotherClass(): void
+    {
+        $set = $this->store->add(1, [self::creation('MyModule\\Entity\\Room')], 'booking_create', 1);
+
+        self::assertSame(HistoryAccess::DENIED_UNCOVERED_OBJECT, $this->moduleAccess()->denial($set, self::employee(1), self::rights([Capability::PRODUCTS_UPDATE, self::bookingsDelete()]))['reason'] ?? null);
+    }
+
+    private function moduleAccess(): HistoryAccess
+    {
+        $catalog = new RightCatalog();
+        $catalog->register(self::bookingsDelete(), 'mymodule');
+        $registry = new ToolRegistry($catalog);
+        foreach (['booking_create', 'booking_import'] as $name) {
+            $registry->add(new ToolDefinition(
+                $name,
+                'T',
+                'D',
+                [],
+                [],
+                Capability::PRODUCTS_UPDATE,
+                static fn (): array => [],
+                readOnly: false,
+                objectRights: 'booking_create' === $name ? [self::MODULE_CLASS => ['delete' => self::bookingsDelete()]] : [],
+            ));
+        }
+
+        return new HistoryAccess($this->store, $registry);
+    }
+
+    private static function bookingsDelete(): ExtensionRight
+    {
+        return new ExtensionRight('mymodule.bookings.delete', 'AdminMyModuleBookings', 'delete', 'Delete bookings');
+    }
+
+    private static function creation(string $class): ChangeRecord
+    {
+        return new ChangeRecord(ChangeOperation::CREATE, $class, 9, 'X', ['fingerprint' => 'f']);
     }
 
     private static function record(): ChangeRecord

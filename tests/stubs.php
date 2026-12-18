@@ -688,3 +688,11 @@ if (!class_exists('FeatureValue')) {
         public bool $custom = false;
     }
 }
+
+// --- core class detection (ToolRegistry: a legacy core class is defined as an override of XxxCore) ---
+
+if (!class_exists('TaxRulesGroupCore')) {
+    class TaxRulesGroupCore
+    {
+    }
+}

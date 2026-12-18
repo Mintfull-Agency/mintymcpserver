@@ -23,6 +23,10 @@ final class ToolDefinition
      * @param list<RightInterface> $alsoRequires complementary rights (e.g. personal data for addresses)
      * @param bool|null $undoable false: the history does not record this write tool (sent e-mails,
      *                            payments...); null: the default rule of History\UndoPolicy
+     * @param array<string, array{delete: RightInterface}> $objectRights for the ObjectModel classes of the module
+     *                                                                   that this tool creates: the right an undo
+     *                                                                   checks before deleting such an object, as
+     *                                                                   History\ObjectRights does for core classes
      * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
      */
     public function __construct(
@@ -39,6 +43,7 @@ final class ToolDefinition
         public readonly bool $logArguments = true,
         public readonly array $alsoRequires = [],
         public readonly ?bool $undoable = null,
+        public readonly array $objectRights = [],
     ) {
     }
 
@@ -65,6 +70,7 @@ final class ToolDefinition
             $this->logArguments,
             $this->alsoRequires,
             $this->undoable,
+            $this->objectRights,
         );
     }
 
