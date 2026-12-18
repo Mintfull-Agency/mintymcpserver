@@ -234,6 +234,7 @@
   "pb_add_block": {"group": "prettyblocks", "description": "Adds a block to a zone in one language; remote media copied to the shop."},
   "pb_update_block": {"group": "prettyblocks", "description": "Changes some fields of a block; either every value is written or none."},
   "pb_delete_block": {"group": "prettyblocks", "description": "Deletes a block from its zone, in its language only."},
+  "pb_preview": {"group": "prettyblocks", "description": "Shows a zone as it would look after some changes, on a temporary page of the shop theme, without changing the shop."},
   "pb_duplicate_block": {"group": "prettyblocks", "description": "Copies a block as it is into the same zone or another one of the same language."},
   "pb_move_block": {"group": "prettyblocks", "description": "Moves a block within its zone or to another zone of the same language."},
   "pb_add_item": {"group": "prettyblocks", "description": "Adds a repeatable item to a block (slide, card, link...)."},

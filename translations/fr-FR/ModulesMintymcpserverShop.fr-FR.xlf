@@ -102,6 +102,14 @@
         <source>Password</source>
         <target state="final">Mot de passe</target>
       </trans-unit>
+      <trans-unit id="1e2cbc2c8fa8132ae755ac62dc0f2cb7" approved="yes">
+        <source>Preview of a change</source>
+        <target state="final">Aperçu d'une modification</target>
+      </trans-unit>
+      <trans-unit id="30a229d1cd30b755fe6cd36763055a03" approved="yes">
+        <source>Preview of the zone %zone%: this change is not published, only people who have this link see it. The link expires on %date%.</source>
+        <target state="final">Aperçu de la zone %zone% : cette modification n'est pas publiée, seules les personnes qui ont ce lien la voient. Le lien expire le %date%.</target>
+      </trans-unit>
       <trans-unit id="32ea8c154d5f96878f5ba0eb8d5455cb" approved="yes">
         <source>Products, customers (without personal data), orders, vouchers, sales figures and site content. %client% cannot change anything.</source>
         <target state="final">Produits, clients (sans leurs données personnelles), commandes, bons de réduction, chiffres de vente et contenu du site. %client% ne peut rien modifier.</target>
@@ -145,6 +153,14 @@
       <trans-unit id="a19d95a6de9d5713ca95c469138c6faa" approved="yes">
         <source>This connection cannot continue</source>
         <target state="final">Cette connexion ne peut pas aboutir</target>
+      </trans-unit>
+      <trans-unit id="49d15215a646576a5c0b843bb9572e5a" approved="yes">
+        <source>This preview cannot be shown: the installed PrettyBlocks version is not supported by the preview.</source>
+        <target state="final">Cet aperçu ne peut pas être affiché : la version de PrettyBlocks installée n'est pas prise en charge par l'aperçu.</target>
+      </trans-unit>
+      <trans-unit id="57863878efa2deef48dcfe30be0ace5f" approved="yes">
+        <source>This preview link does not exist or has expired. Ask the AI assistant for a new preview.</source>
+        <target state="final">Ce lien d'aperçu n'existe pas ou a expiré. Demandez un nouvel aperçu à l'assistant IA.</target>
       </trans-unit>
       <trans-unit id="0dde8b19260f2fb05670a582d04de68a" approved="yes">
         <source>Too many codes were sent to your e-mail. Wait %minutes% minutes, then try again.</source>
