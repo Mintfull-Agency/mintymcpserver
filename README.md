@@ -60,7 +60,7 @@ It creates the module tables, registers its hooks (employee deletion, module rou
 
 ### PrestaShop 1.7.8 and 8.0
 
-PrestaShop 1.7.8 (PHP 7.4) and PrestaShop 8.0.x (tested on PHP 7.4 and 8.1) use a separate zip built from the same sources, attached to each GitHub release as `mintymcpserver-ps178-<version>.zip` when its build passes: see [`build/prestashop-1.7.8/README.md`](build/prestashop-1.7.8/README.md). It is best effort, with no named owner: the CI builds and smoke tests it on every pull request (job `prestashop-178`), but a failure there does not block `main`, so a release may come without it.
+PrestaShop 1.7.8 (PHP 7.4) and PrestaShop 8.0.x (tested on PHP 7.4 and 8.1) use a separate zip built from the same sources, attached to each GitHub release as `mintymcpserver-ps178-<version>.zip` when its build and its smoke tests on 1.7.8.11 and 8.0.5 pass: see [`build/prestashop-1.7.8/README.md`](build/prestashop-1.7.8/README.md). It is best effort, with no named owner: the CI builds and smoke tests it on every pull request (job `prestashop-178`), but a failure there does not block `main`, so a release may come without it.
 
 **PHP 7.4, PrestaShop 1.7.8 and PrestaShop 8.0 no longer get fixes.** This zip lets a shop use the module before migrating; it is not a reason to stay on 1.7.8 or 8.0.
 
