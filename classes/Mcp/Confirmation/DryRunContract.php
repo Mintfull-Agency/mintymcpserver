@@ -74,6 +74,7 @@ final class DryRunContract
             logArguments: $tool->logArguments,
             alsoRequires: $tool->alsoRequires,
             undoable: $tool->undoable,
+            objectRights: $tool->objectRights,
         );
     }
 }

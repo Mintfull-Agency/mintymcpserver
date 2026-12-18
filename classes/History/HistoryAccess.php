@@ -77,8 +77,9 @@ final class HistoryAccess
         }
         // Undoing a creation deletes, undoing a deletion creates: the right of that act too, as if
         // the caller ran the delete or create tool (the original tool may only hold the other one).
+        // For an object of a module, the right its tool declared (ToolDefinition::$objectRights).
         foreach ($set->records as $record) {
-            $right = ObjectRights::extraRightFor($record);
+            $right = ObjectRights::extraRightFor($record, $tool);
             if (false === $right) {
                 if (!($superAdminDecidesUnknown && $employee->isSuperAdmin())) {
                     return ['reason' => self::DENIED_UNCOVERED_OBJECT, 'right' => $record->objectType];

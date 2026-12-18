@@ -12,8 +12,8 @@ A complete, minimal module serves as a template: [`docs/examples/mintymcpexample
 | `actionMintyMcpServerRegisterTools` | `$params['registry']` (`ToolRegistry`), `$params['api_version']` | Add tools and prompts |
 
 - The rights hook always runs before the tools hook: a tool can require a right declared just before.
-- Both hooks run **module by module**. If your module throws an exception, it is logged (Advanced Parameters > Logs and `var/logs/mintymcpserver-YYYY-MM-DD.log`) with the module name, your module is skipped, and the server and the other modules keep working.
-- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.1'`: 1.1 added the order documents hook). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering.
+- Both hooks run **module by module**. If your module throws an exception, it is logged (Advanced Parameters > Logs and `var/logs/mintymcpserver-YYYY-MM-DD.log`) with the module name, your module is skipped, and the server and the other modules keep working. `addProvider()` checks every tool and prompt of the provider before registering any: one invalid tool leaves none of them registered. What an earlier `addProvider()` or `add()` call of your module registered stays.
+- `$params['api_version']` is `McpServerFactory::EXTENSION_API_VERSION` (currently `'1.2'`: 1.1 added the order documents hook, 1.2 the `objectRights` of `ToolDefinition`). The minor number increases when the contract grows without breaking anything, the major number only when it breaks. Check the major number before registering.
 - Classes and methods marked `@api` in the code are the public contract. Everything else may change without notice.
 
 ## Step 1: register the module on the hooks
@@ -122,10 +122,25 @@ Good practices:
 - **History**: a writing tool is recorded by default, unless it requires a right of the orders group (`orders.*`, `order_statuses.*`, `carriers.*`, `shipping.update`, `carts.read`) or `cache.clear` (rule in `History\UndoPolicy`); `undoable: true` forces recording (the carrier and shipping tools use it). Pass `undoable: false` to `ToolDefinition` when rolling back would make no sense or would be dangerous (e-mail sent, call to an external service, money movement); the call stays in the audit log.
 - **Writes the history cannot fully undo**: two kinds of writes need a decision, the others are undone as usual (updates of your module's ObjectModels included):
   - **Direct SQL write** (`Db::getInstance()->insert()`, `update()`, `delete()`, `execute()`): it is not captured. A call that only writes through SQL leaves nothing in the history; one that also writes through ObjectModels or `Configuration::updateValue()` (from PrestaShop 9.1.0; the core may do so in cascade) is listed, and its undo only puts those back, leaving the SQL changes in place. Pass `undoable: false` in that case.
-  - **Creation of an ObjectModel of your module**: undoing it deletes the object, so the server checks the matching delete right, which it only knows for core classes (`History\ObjectRights`). Through MCP, the change set is then hidden from `changes_list` and refused by `change_revert` and `changes_revert_batch`, even for a super administrator, and the refusal covers the whole call, core objects included. Only a super administrator can still undo it, from the back-office **History**. Keep the default recording if that undo is useful; pass `undoable: false` if it makes no sense, knowing that the call then loses every undo, including the one of its other writes.
+  - **Creation of an ObjectModel of your module**: undoing it deletes the object, so the server checks the matching delete right. It knows it for core classes (`History\ObjectRights`); for the classes of your module, declare it with `objectRights` (API 1.2, see below). Without it, the change set is hidden from `changes_list` and refused by `change_revert` and `changes_revert_batch`, even for a super administrator, and the refusal covers the whole call, core objects included: only a super administrator can still undo it, from the back-office **History**. If you cannot declare it, keep the default recording if that undo is useful, or pass `undoable: false` if it makes no sense, knowing that the call then loses every undo, including the one of its other writes.
   - A **deletion** of an ObjectModel of your module is recorded but never undoable (only the core classes of `History\DeletionPolicy::RESTORABLE` can be created again), and neither is the rest of the call: the history already says so, `undoable: false` is not needed for it.
 
-  With `undoable: false`, the call stays in the audit log. Extension tools have no way yet to make these writes undoable ([issue #10](https://github.com/Mintfull-Agency/mintymcpserver/issues/10)).
+  With `undoable: false`, the call stays in the audit log. Extension tools have no way yet to make direct SQL writes undoable ([issue #10](https://github.com/Mintfull-Agency/mintymcpserver/issues/10)).
+- **Undoing the creation of your objects** (`objectRights`, from API 1.2): map each ObjectModel class of your module that the tool creates to the right an undo checks before deleting such an object, as if the caller ran your delete tool:
+
+  ```php
+  new ToolDefinition(
+      'mymodule_booking_create',
+      // ...
+      readOnly: false,
+      objectRights: [Booking::class => ['delete' => $bookingsDelete]],
+  );
+  ```
+
+  - The class is matched exactly as `get_class()` names it: use `Booking::class` (no leading backslash). A PrestaShop class (namespaced under `PrestaShop\` or `PrestaShopBundle\`, or a legacy class with its `XxxCore`) is refused: its undo rules are fixed by the server.
+  - `delete` is the only key: deletions of module objects are never undoable, so no create right applies. The right must be a write right, built-in or declared in the rights hook, or the tool is refused at registration.
+  - The declaration only covers the change sets of this tool (and the undos of its undos). The caller needs the rights of the tool plus this one; a super administrator too, through MCP and in the back office.
+  - Check `version_compare($params['api_version'] ?? '0', '1.2', '>=')` before passing it: older versions of the server do not know the argument (PHP `Error`, your module is skipped).
 
 ## Step 4: add a prompt
 
@@ -203,7 +218,7 @@ How the server publishes them:
 - **Instance**: a static method is called as is; otherwise the class is built with `new` and no argument. A constructor with required arguments is refused: ps_mcp_server builds class-typed constructor parameters itself (the SDK's container), this server does not, so such a tool only works there. Fetch the services inside the method, or make the parameters optional.
 - **Answer**: an array or an object is returned as JSON (`json_encode()`, as the SDK does: a DTO with public properties included), a list or a scalar as `{"result": ...}`, a `ToolOutput` as is. A `CallToolResult` answers with its structured content; with `isError: true`, its text is returned to the client as a refusal. An exception whose class ends with `ToolCallException` (`PsMcpToolCallException`...) is returned to the client with its message; any other becomes an internal error with a reference.
 - **Audit log**: only the argument names are logged, since they may hold personal data (an e-mail to search for). `meta: ['minty/log_arguments' => true]` logs the values.
-- **History**: `meta: ['minty/undoable' => false]` keeps a write out of the history, `true` forces it in (see History above). Set it to `false` for a tool that mixes direct SQL writes with ObjectModel or configuration writes; for a tool that creates an ObjectModel of its module, see the trade-off under Writes the history cannot fully undo above.
+- **History**: `meta: ['minty/undoable' => false]` keeps a write out of the history, `true` forces it in (see History above). Set it to `false` for a tool that mixes direct SQL writes with ObjectModel or configuration writes; for a tool that creates an ObjectModel of its module, see the trade-off under Writes the history cannot fully undo above: `objectRights` is only available to tools added through the hook, as `ToolDefinition` takes it.
 - **Errors**: a tool that cannot be published is logged with the module name and skipped, the others stay available. Each error is logged once per module version (again after an upgrade or a cache clear).
 
 ## Add files to an order export (optional, since 1.1)

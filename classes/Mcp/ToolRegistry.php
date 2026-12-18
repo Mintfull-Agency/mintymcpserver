@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp;
 
+use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
@@ -48,16 +49,34 @@ final class ToolRegistry
         }
     }
 
+    /**
+     * Registers every tool and prompt of the provider, or none: all of them are checked first, so that
+     * a module whose last tool is invalid is skipped whole, as its log entry says, instead of leaving
+     * the tools before it registered.
+     */
     public function addProvider(ToolProviderInterface $provider): void
     {
+        $tools = [];
         foreach ($provider->getTools() as $tool) {
-            $this->add($tool);
+            $checked = $this->checkedTool($tool);
+            if (isset($tools[$checked->name])) {
+                throw new \InvalidArgumentException(sprintf('MCP tool "%s" is already registered.', $checked->name));
+            }
+            $tools[$checked->name] = $checked;
         }
+        $prompts = [];
         if ($provider instanceof PromptProviderInterface) {
             foreach ($provider->getPrompts() as $prompt) {
-                $this->addPrompt($prompt);
+                $this->checkPrompt($prompt);
+                if (isset($prompts[$prompt->name])) {
+                    throw new \InvalidArgumentException(sprintf('MCP prompt "%s" is already registered.', $prompt->name));
+                }
+                $prompts[$prompt->name] = $prompt;
             }
         }
+
+        $this->tools += $tools;
+        $this->prompts += $prompts;
     }
 
     /**
@@ -78,6 +97,12 @@ final class ToolRegistry
 
     public function addPrompt(PromptDefinition $prompt): void
     {
+        $this->checkPrompt($prompt);
+        $this->prompts[$prompt->name] = $prompt;
+    }
+
+    private function checkPrompt(PromptDefinition $prompt): void
+    {
         // 56 characters at most: audited as "prompt:<name>" in a 64-character column.
         if (1 !== preg_match('/^[a-z][a-z0-9_]{1,55}\z/', $prompt->name)) {
             throw new \InvalidArgumentException(sprintf('Invalid MCP prompt name "%s".', $prompt->name));
@@ -97,8 +122,6 @@ final class ToolRegistry
             }
         }
         $this->assertKnownRights('Prompt', $prompt->name, $prompt->capabilities);
-
-        $this->prompts[$prompt->name] = $prompt;
     }
 
     public function prompt(string $name): ?PromptDefinition
@@ -121,6 +144,15 @@ final class ToolRegistry
 
     public function add(ToolDefinition $tool): void
     {
+        $checked = $this->checkedTool($tool);
+        $this->tools[$checked->name] = $checked;
+    }
+
+    /**
+     * The tool as it is registered, once every check passed. Registers nothing.
+     */
+    private function checkedTool(ToolDefinition $tool): ToolDefinition
+    {
         if (1 !== preg_match('/^[a-z][a-z0-9_]{1,63}\z/', $tool->name)) {
             throw new \InvalidArgumentException(sprintf('Invalid MCP tool name "%s".', $tool->name));
         }
@@ -139,9 +171,10 @@ final class ToolRegistry
         }
         self::assertValidSchema($tool);
         $this->assertKnownRights('Tool', $tool->name, $tool->requiredCapabilities());
+        $this->assertValidObjectRights($tool);
 
         // A write that offers a dry run gets the confirmation_token argument its dry_run=false calls need (McpServer).
-        $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
+        return DryRunContract::withConfirmationArgument($tool);
     }
 
     public function get(string $name): ?ToolDefinition
@@ -211,6 +244,55 @@ final class ToolRegistry
                 throw new \InvalidArgumentException(sprintf('Tool "%s": required argument "%s" is not in its properties.', $tool->name, is_scalar($name) ? (string) $name : gettype($name)));
             }
         }
+    }
+
+    /**
+     * ToolDefinition::$objectRights only covers ObjectModel classes of modules: a core class keeps the rule
+     * of History\ObjectRights, which a tool cannot loosen. The class is matched exactly as get_class()
+     * names it (MyObject::class), and the right must be a write right the catalog knows.
+     */
+    private function assertValidObjectRights(ToolDefinition $tool): void
+    {
+        if ([] === $tool->objectRights) {
+            return;
+        }
+        if ($tool->readOnly) {
+            throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights is for tools that create objects (readOnly: false).', $tool->name));
+        }
+        $rights = [];
+        foreach ($tool->objectRights as $class => $entry) {
+            if (!is_string($class) || 1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*\z/', $class)) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights must map class names, as MyObject::class gives them (no leading backslash), to their rights.', $tool->name));
+            }
+            if (ObjectRights::hasOwnRule($class) || self::isCoreClass($class)) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights cannot cover the PrestaShop class "%s", whose undo rules are fixed (History\\ObjectRights).', $tool->name, $class));
+            }
+            if (!is_array($entry) || ['delete'] !== array_keys($entry)) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Tool "%s": objectRights of "%s" takes one key, "delete": the right an undo of its creation checks. A deletion of a module object is never undoable, so no "create" right applies.',
+                    $tool->name,
+                    $class
+                ));
+            }
+            if (!$entry['delete'] instanceof RightInterface || !$entry['delete']->isWrite()) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": the "delete" right of "%s" in objectRights must be a write right (create, update or delete).', $tool->name, $class));
+            }
+            $rights[] = $entry['delete'];
+        }
+        $this->assertKnownRights('Tool', $tool->name, $rights);
+    }
+
+    /**
+     * Classes of PrestaShop itself: the namespaced ones, and the legacy ones, each defined as an
+     * override of its XxxCore class.
+     */
+    private static function isCoreClass(string $class): bool
+    {
+        if (str_starts_with($class, 'PrestaShop\\') || str_starts_with($class, 'PrestaShopBundle\\')) {
+            return true;
+        }
+
+        return !str_contains($class, '\\') && class_exists($class . 'Core');
     }
 
     /**
