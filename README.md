@@ -57,11 +57,11 @@ php ../bin/console prestashop:module install mintymcpserver
 
 It creates the module tables, registers its hooks (employee deletion, module routes, history capture, GDPR erasure), declares the three extension hooks, and adds the **Advanced Parameters > MCP server** tab. Defaults on a new installation: server enabled, read-only rights without personal data, OAuth enabled, compact tool list enabled, login page closed, e-mail code required. Uninstalling drops the module tables, its settings, the translation guidelines, the photos waiting to be attached and the order document archives not expired yet.
 
-### PrestaShop 1.7.8
+### PrestaShop 1.7.8 and 8.0
 
-PrestaShop 1.7.8 (PHP 7.4) uses a separate zip built from the same sources, attached to each GitHub release as `mintymcpserver-ps178-<version>.zip` when its build passes: see [`build/prestashop-1.7.8/README.md`](build/prestashop-1.7.8/README.md). It is best effort, with no named owner: the CI builds and smoke tests it on every pull request (job `prestashop-178`), but a failure there does not block `main`, so a release may come without it.
+PrestaShop 1.7.8 (PHP 7.4) and PrestaShop 8.0.x (tested on PHP 7.4 and 8.1) use a separate zip built from the same sources, attached to each GitHub release as `mintymcpserver-ps178-<version>.zip` when its build passes: see [`build/prestashop-1.7.8/README.md`](build/prestashop-1.7.8/README.md). It is best effort, with no named owner: the CI builds and smoke tests it on every pull request (job `prestashop-178`), but a failure there does not block `main`, so a release may come without it.
 
-**PHP 7.4 and PrestaShop 1.7.8 no longer get security fixes.** This zip lets a shop use the module before migrating; it is not a reason to stay on 1.7.8.
+**PHP 7.4, PrestaShop 1.7.8 and PrestaShop 8.0 no longer get fixes.** This zip lets a shop use the module before migrating; it is not a reason to stay on 1.7.8 or 8.0.
 
 ### Upgrade
 

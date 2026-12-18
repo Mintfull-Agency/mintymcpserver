@@ -3,6 +3,10 @@
 # integration tests on it.
 #
 #   build/prestashop-1.7.8/ci/smoke.sh <build dir>
+#   PS_IMAGE=prestashop/prestashop:8.0.5-7.4 build/prestashop-1.7.8/ci/smoke.sh <build dir>
+#
+# PS_IMAGE picks the shop: 1.7.8.11 by default; the CI also runs 8.0.5 on PHP 7.4 (8.0.5-7.4) and
+# on PHP 8.1 (8.0.5-8.1).
 #
 # Checks: every PHP file parses on the shop's PHP, the module installs, the back office still
 # boots (a broken services.yml takes it all down on Symfony 3.4), then the PHPUnit integration
@@ -103,7 +107,7 @@ docker cp "$SHARED/issue-token.php" "$SHOP":/tmp/mmcp-ci/issue-token.php
 KEY=$(docker exec -u www-data -w /var/www/html "$SHOP" php /tmp/mmcp-ci/issue-token.php)
 case "$KEY" in mcp_*) ;; *) echo "No access key: $KEY"; exit 1 ;; esac
 echo "== PHPUnit: smoke test and writes"
-# 1.7.8 has the order line tools (ORDER_LINES_EDITABLE=1).
+# 1.7.8 and 8.0 have the order line tools (ORDER_LINES_EDITABLE=1).
 export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SHOP:80" MCP_KEY="$KEY" MCP_DB_HOST="$DB" ORDER_LINES_EDITABLE=1
 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE" --exclude-group multistore
 
