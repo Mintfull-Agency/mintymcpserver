@@ -18,7 +18,10 @@ use PrestaShop\PrestaShop\Core\MailTemplate\ThemeInterface;
  *   footer, fonts and colours are the shop's;
  * - actionListMailThemes adds them to every e-mail theme: "Generate emails" in the back office and
  *   a new language rebuild them with the core ones, into mails/<iso>/ of the module;
- * - install and upgrade build them once for the theme in use and the installed languages.
+ * - install and upgrade build them for the theme in use, only for the languages that have no file
+ *   yet: the module translations are not loaded in the request of an install, so a template built
+ *   then would carry the English fixed texts; the files shipped in mails/en and mails/fr stay until
+ *   "Generate emails", which runs once the translations are loaded.
  *
  * A theme other than classic gets the modern layouts (the only ones whose components are known).
  * mails/en and mails/fr hold files built from modern, used until a generation runs; a shop changes
@@ -65,9 +68,10 @@ final class MailLayouts
     }
 
     /**
-     * Builds the templates of the module with the e-mail theme in use, for every installed language.
-     * Never fails the install: without the Symfony container (or on any error) the files shipped
-     * in mails/en and mails/fr stay, and "Generate emails" in the back office builds them later.
+     * Builds the templates of the module with the e-mail theme in use, for the installed languages
+     * that have none in mails/<iso>/ (never over a file there: see the class comment). Never fails
+     * the install: without the Symfony container (or on any error) "Generate emails" in the back
+     * office builds them later.
      *
      * @return int number of languages built
      */
@@ -99,14 +103,16 @@ final class MailLayouts
                 if (null === $language) {
                     continue;
                 }
+                $wrote = false;
                 foreach (MessageType::templates() as $name) {
                     $layout = self::findLayout($theme, $name);
-                    if (null === $layout) {
+                    if (null === $layout || self::exists((string) $row['iso_code'], $name)) {
                         continue;
                     }
                     self::write((string) $row['iso_code'], $name, $renderer->renderHtml($layout, $language), $renderer->renderTxt($layout, $language));
+                    $wrote = true;
                 }
-                ++$built;
+                $built += $wrote ? 1 : 0;
             }
 
             return $built;
@@ -126,6 +132,16 @@ final class MailLayouts
         }
 
         return null;
+    }
+
+    /**
+     * A template of the module already in mails/<iso>/ (shipped, or built by "Generate emails").
+     */
+    public static function exists(string $iso, string $name, ?string $root = null): bool
+    {
+        $folder = ($root ?? dirname(__DIR__, 2)) . '/mails/' . $iso;
+
+        return is_file($folder . '/' . $name . '.html') || is_file($folder . '/' . $name . '.txt');
     }
 
     private static function write(string $iso, string $name, string $html, string $txt): void
