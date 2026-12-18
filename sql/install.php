@@ -223,4 +223,23 @@ return [
         UNIQUE KEY `token_hash` (`token_hash`),
         KEY `expires_at` (`expires_at`)
     ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // Drafts of pb_preview (PrettyBlocks\PreviewStore): a PrettyBlocks zone as it would be after a
+    // change, rendered by the "preview" front controller. Only the hash of the link key is stored. Kept 1 hour.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_pb_preview` (
+        `id_pb_preview` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        `key_hash` CHAR(64) NOT NULL,
+        `id_shop` INT UNSIGNED NOT NULL,
+        `id_lang` INT UNSIGNED NOT NULL,
+        `id_employee` INT UNSIGNED NOT NULL,
+        `id_mintymcpserver_token` INT UNSIGNED NOT NULL,
+        `zone_name` VARCHAR(255) NOT NULL,
+        `blocks` LONGTEXT NOT NULL,
+        `expires_at` DATETIME NOT NULL,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_pb_preview`),
+        UNIQUE KEY `key_hash` (`key_hash`),
+        KEY `token` (`id_mintymcpserver_token`),
+        KEY `expires_at` (`expires_at`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
 ];

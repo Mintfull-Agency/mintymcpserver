@@ -19,4 +19,5 @@ return [
     'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_change_set`',
     'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_order_idempotency`',
     'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_write_confirmation`',
+    'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_pb_preview`',
 ];

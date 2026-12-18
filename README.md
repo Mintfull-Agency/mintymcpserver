@@ -7,7 +7,7 @@ Minty MCP Server (`mintymcpserver`) is a standalone module for PrestaShop 8.1 to
 **Full documentation** (merchants, administrators, developers, reference of every tool): [`docs/index.html`](docs/index.html), a self-contained page to open in a browser. Extension guide: [`docs/EXTENDING.md`](docs/EXTENDING.md).
 
 <!-- tool-counts:start -->
-221 MCP tools declared (197 always offered, 18 with PrettyBlocks, 3 with productcomments, 3 on PrestaShop 8.1 to 9.1 only, so 218 on a PrestaShop 9.2 shop with PrettyBlocks and productcomments), plus 4 compact mode tools and 7 prompts. 99 read, 122 write, 63 accept `dry_run`, 91 record their writes in the history.
+222 MCP tools declared (197 always offered, 19 with PrettyBlocks, 3 with productcomments, 3 on PrestaShop 8.1 to 9.1 only, so 219 on a PrestaShop 9.2 shop with PrettyBlocks and productcomments), plus 4 compact mode tools and 7 prompts. 100 read, 122 write, 63 accept `dry_run`, 91 record their writes in the history.
 <!-- tool-counts:end -->
 
 ## Features
