@@ -529,6 +529,12 @@ class McpAdminController extends AbstractAdminController
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
+            $saved = $this->settings->saveMessageLimits(
+                $request->request->getInt('messages_daily_cap', ModuleSettings::DEFAULT_MESSAGES_DAILY_CAP),
+                $request->request->getInt('messages_cooldown_days', ModuleSettings::DEFAULT_MESSAGES_COOLDOWN_DAYS),
+                \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
+                \Shop::isFeatureActive() ? $idShop : null
+            ) && $saved;
 
             $saved
                 ? $this->addFlash('success', $this->trans('Settings saved. They apply to existing connections on their next call.', [], self::DOMAIN))
@@ -571,6 +577,10 @@ class McpAdminController extends AbstractAdminController
             'maxPriceChangePercent' => $this->settings->maxPriceChangePercent($idShop),
             'maxDiscountBound' => ModuleSettings::MAX_DISCOUNT_PERCENT_BOUND,
             'maxPriceChangeBound' => ModuleSettings::MAX_PRICE_CHANGE_PERCENT_BOUND,
+            'messagesDailyCap' => $this->settings->messagesDailyCap($idShop),
+            'messagesDailyCapBound' => ModuleSettings::MESSAGES_DAILY_CAP_BOUND,
+            'messagesCooldownDays' => $this->settings->messagesCooldownDays($idShop),
+            'messagesCooldownDaysBound' => ModuleSettings::MESSAGES_COOLDOWN_DAYS_BOUND,
             'trustedProxies' => implode(', ', $this->settings->trustedProxies()),
             'suggestedProxy' => $this->suggestedProxy($request),
             'presetChoices' => $this->presetChoices(Capability::toValues(Capability::cases())),

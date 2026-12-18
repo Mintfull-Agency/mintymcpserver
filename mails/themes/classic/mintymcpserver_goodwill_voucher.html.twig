@@ -1,0 +1,28 @@
+{# Thank-you or goodwill message with the cart rule reserved to the customer (customer_message_send, type goodwill). #}
+{% extends '@Modules/mintymcpserver/mails/themes/classic/_mintymcpserver_message.html.twig' %}
+
+{% block mintymcpserver_voucher %}
+<tr>
+  <td class="space_footer">&nbsp;</td>
+</tr>
+<tr>
+  <td class="box" style="border:1px solid #D6D4D4;background-color:#f8f8f8;">
+    <table class="table">
+      <tr>
+        <td width="10">&nbsp;</td>
+        <td>
+          <font size="2" face="{{ languageDefaultFont }}Open-sans, sans-serif" color="#555454">
+            <p style="border-bottom:1px solid #D6D4D4;"><strong>{voucher_value}</strong></p>
+            <span>
+              {{ 'Code: [1]{voucher_code}[/1]'|trans({'[1]': '<strong>', '[/1]': '</strong>'}, 'Modules.Mintymcpserver.Shop', locale)|raw }}<br/>
+              {{ 'Valid until {voucher_valid_until}'|trans({}, 'Modules.Mintymcpserver.Shop', locale) }}<br/>
+              {voucher_conditions}
+            </span>
+          </font>
+        </td>
+        <td width="10">&nbsp;</td>
+      </tr>
+    </table>
+  </td>
+</tr>
+{% endblock %}

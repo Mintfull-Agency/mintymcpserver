@@ -1,0 +1,63 @@
+{#
+  Messages to customers (customer_message_send), classic e-mail theme: built like the core layouts
+  (mails/themes/classic/core/voucher.html.twig), on the theme components. The values in braces are
+  filled in by Mail::Send when the e-mail goes out.
+#}
+{% extends '@MailThemes/classic/components/layout.html.twig' %}
+
+{% block content %}
+<tr>
+  <td align="center" class="titleblock">
+    <font size="2" face="{{ languageDefaultFont }}Open-sans, sans-serif" color="#555454">
+      <span class="title">{title}</span>
+    </font>
+  </td>
+</tr>
+<tr>
+  <td class="space_footer">&nbsp;</td>
+</tr>
+<tr>
+  <td class="box" style="border:1px solid #D6D4D4;">
+    <table class="table">
+      <tr>
+        <td width="10">&nbsp;</td>
+        <td>
+          <font size="2" face="{{ languageDefaultFont }}Open-sans, sans-serif" color="#555454">
+            {# Spans, as in the core layouts: the classic theme styles .box p as a heading. #}
+            <span>{{ 'Hello {firstname},'|trans({}, 'Modules.Mintymcpserver.Shop', locale) }}</span><br/><br/>
+            <span style="white-space:pre-line;">{message}</span>
+          </font>
+        </td>
+        <td width="10">&nbsp;</td>
+      </tr>
+    </table>
+  </td>
+</tr>
+{% block mintymcpserver_voucher %}{% endblock %}
+<tr>
+  <td class="space_footer">&nbsp;</td>
+</tr>
+<tr>
+  <td align="center">
+    <table border="0" cellpadding="0" cellspacing="0" role="presentation">
+      <tr>
+        <td align="center" bgcolor="{color}" style="border-radius:3px;background:{color};padding:10px 24px;">
+          <a href="{button_url}" target="_blank" style="color:#ffffff;text-decoration:none;font-weight:bold;">
+            <font size="2" face="{{ languageDefaultFont }}Open-sans, sans-serif" color="#ffffff">{button_label}</font>
+          </a>
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+<tr>
+  <td class="space_footer">&nbsp;</td>
+</tr>
+<tr>
+  <td align="center">
+    <font size="1" face="{{ languageDefaultFont }}Open-sans, sans-serif" color="#777777">
+      {{ 'You get this e-mail as a customer of {shop_name}. [1]Stop these e-mails[/1]'|trans({'[1]': '<a href="{unsubscribe_url}" target="_blank" style="color:#777777;">', '[/1]': '</a>'}, 'Modules.Mintymcpserver.Shop', locale)|raw }}
+    </font>
+  </td>
+</tr>
+{% endblock %}

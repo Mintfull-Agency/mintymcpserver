@@ -22,6 +22,7 @@ final class SensitiveRight
         Capability::CACHE_CLEAR,
         Capability::CUSTOMER_SERVICE_REPLY,
         Capability::PRODUCT_COMMENTS_MODERATE,
+        Capability::CUSTOMER_MESSAGES_SEND,
     ];
 
     public static function isHighlighted(RightInterface $right): bool
