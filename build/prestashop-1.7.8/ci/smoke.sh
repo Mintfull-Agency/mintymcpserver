@@ -46,7 +46,7 @@ cleanup() {
     status=$?
     if [ $status -eq 0 ] && [ -n "${KEEP:-}" ]; then
         echo "Shop kept: http://localhost:$PORT/ (back office /admin-dev, demo@prestashop.com / prestashop_demo)"
-        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
+        [ "${MULTISTORE:-1}" = 0 ] || echo "Multistore: second shop on http://shop2.localhost:$PORT/, shops sharing their stock on http://shop3.localhost:$PORT/ and http://shop4.localhost:$PORT/ (MULTISTORE=0 to keep a single shop)"
         echo "Remove it with: docker rm -fv $SHOP $DB && docker network rm $NET"
         rm -f "$LINT"; exit 0
     fi
@@ -112,8 +112,8 @@ export MCP_BASE_URL="http://localhost:$PORT" MCP_CONNECT_TO="localhost:$PORT:$SH
 "$SHARED/phpunit.sh" "$NET" "$TEST_IMAGE" --exclude-group multistore
 
 if [ "${MULTISTORE:-1}" = 0 ]; then
-    echo "== Second shop: skipped (MULTISTORE=0)"
+    echo "== Multistore: skipped (MULTISTORE=0)"
 else
-    echo "== Second shop: multistore tests"
+    echo "== Multistore: second shop and shared stock"
     "$SHARED/multistore.sh" "$NET" "$SHOP" "$PORT" "$TEST_IMAGE"
 fi

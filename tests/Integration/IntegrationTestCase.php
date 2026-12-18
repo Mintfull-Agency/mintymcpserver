@@ -19,8 +19,9 @@ use PHPUnit\Framework\TestCase;
  * MariaDB container, for the tests that read the database) and ORDER_LINES_EDITABLE (0 or 1, from
  * the PrestaShop version: the tests do not take it from the module, which could hide the order
  * line tools by mistake).
- * The multistore tests also read MCP_SHOP2_BASE_URL, MCP_SHOP2_CONNECT_TO (optional) and MCP_SHOP2 (the
- * JSON line of setup-multistore.php: id_shop, id_customer, id_address, key of the second shop).
+ * The multistore tests also read MCP_MULTISTORE (the JSON line of setup-multistore.php) and
+ * MCP_MULTISTORE_TARGET (optional, host:port the requests to the other shops go to): see
+ * MultistoreTestCase.
  */
 abstract class IntegrationTestCase extends TestCase
 {

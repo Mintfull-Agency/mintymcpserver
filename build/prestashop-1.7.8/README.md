@@ -71,7 +71,7 @@ PHP up to 8.1, where the code downgraded by Rector could raise deprecations). Ea
   then the writes checked in the database as on PrestaShop 8 and 9 (order creation, its dry run and
   `idempotency_key`, refunds, returns, stock, `product_update`, order lines), the smoke writes no
   other test covers (cancel products, feature and attribute values), and last the multistore tests
-  on a second shop (`multistore.sh`). Any internal error
+  on a second shop and on a group of shops sharing their stock (`multistore.sh`). Any internal error
   fails the job: error code `internal_error`, or a `(reference ...)` in the message.
 
 The job is **best effort, with no named owner** (`continue-on-error`): a red run does not block a
