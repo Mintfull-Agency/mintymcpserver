@@ -16,10 +16,13 @@
 # Containers are removed at the end; their logs are printed on failure.
 # KEEP=1 keeps the shop running after a successful run, to look at it by hand. It is then a
 # multistore, unless MULTISTORE=0 skips the multistore tests (to reproduce a single-shop case).
+# INSTALL_TIMEOUT (seconds, default 600) bounds the wait for the shop install (wait-shop.sh, shared
+# by run.sh and the 1.7.8 smoke.sh); the wait stops at once if the shop container exits (failed install).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 MODULE=$(cd "${1:-$HERE/../..}" && pwd)
 IMAGE=${PS_IMAGE:-prestashop/prestashop:9.2.0-8.1}
+"$HERE/wait-shop.sh" --check
 DB_IMAGE=${DB_IMAGE:-mariadb:11.4}
 # A free port and per-run names, so that two runs on one machine do not collide.
 free_port() {
@@ -77,12 +80,8 @@ docker run -d --name "$SHOP" --network "$NET" -p "127.0.0.1:$PORT:80" \
 # it rm -rf before running the script as usual. PS_COUNTRY=fr: the
 # address of the demo customer the tests order for is in France, and the installer activates the
 # default country only on some versions (1.7.8): elsewhere carrier 2 cannot deliver it.
-ready=
-# -L: on PrestaShop 8 the home page redirects to the URL of the language.
-for i in $(seq 1 300); do
-    [ "$(curl -s -L -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = 200 ] && ready=1 && break; sleep 2
-done
-[ -n "$ready" ] || { echo "The shop was not installed and answering 200 within 600 s"; exit 1; }
+# Apache answers once the installer is done; a failed install stops the container (the cleanup prints its logs).
+"$HERE/wait-shop.sh" "$SHOP" "$PORT"
 PS_VERSION=$(docker exec -w /var/www/html "$SHOP" php -r 'require "vendor/autoload.php"; echo PrestaShop\PrestaShop\Core\Version::VERSION;')
 docker exec "$SHOP" php -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'; echo "PrestaShop $PS_VERSION"
 # The only place that knows from which version the order line tools are gone: from PrestaShop 9.2 the
