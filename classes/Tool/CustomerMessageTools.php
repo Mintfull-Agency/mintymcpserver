@@ -92,7 +92,7 @@ final class CustomerMessageTools implements ToolProviderInterface
                     ),
                     'id_product' => Schema::id('Product of the button when button is "product": active and visible in this shop.'),
                     'test' => Schema::boolean('true: send the e-mail of the first recipient to your own address only (with your first name); customers get nothing and no limit is used.'),
-                    'dry_run' => Schema::boolean('true (default): show the e-mail and the recipients, nothing is sent.'),
+                    'dry_run' => Schema::boolean('true (default): show the e-mail and the recipients, nothing is sent.', true),
                 ],
                 ['type', 'recipients', 'title', 'message'],
                 Capability::CUSTOMER_MESSAGES_SEND,
