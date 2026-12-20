@@ -38,7 +38,7 @@ README_FILE = ROOT / 'README.md'
 
 # Positional parameters of ToolDefinition::__construct() and PromptDefinition::__construct().
 TOOL_PARAMS = ['name', 'title', 'description', 'properties', 'required', 'capability', 'handler',
-               'readOnly', 'destructive', 'idempotent', 'logArguments', 'alsoRequires', 'undoable']
+               'readOnly', 'destructive', 'idempotent', 'logArguments', 'alsoRequires', 'undoable', 'openWorld']
 PROMPT_PARAMS = ['name', 'title', 'description', 'arguments', 'rights', 'builder']
 
 # Tools offered only on some shops (see McpServerFactory::buildRegistry()).
@@ -269,6 +269,7 @@ def parse_sources() -> tuple[list[dict], list[dict]]:
                             'read_only': read_only,
                             'destructive': bound.get('destructive', 'false') == 'true',
                             'idempotent': bound.get('idempotent', 'true') != 'false',
+                            'open_world': bound.get('openWorld', 'false') == 'true',
                             'dry_run': "'dry_run'" in properties,
                             'recorded_in_history': records_in_history(name, read_only, bound.get('undoable'), rights, caps_by_value),
                             'availability': AVAILABILITY.get(path.name, 'always'),
@@ -330,6 +331,7 @@ def catalog_json(tools: list[dict], prompts: list[dict], data: dict, version: st
             'read_only': tool['read_only'],
             'destructive': tool['destructive'],
             'idempotent': tool['idempotent'],
+            'open_world': tool['open_world'],
             'dry_run': tool['dry_run'],
             'recorded_in_history': tool['recorded_in_history'],
             'availability': tool['availability'],
@@ -351,6 +353,7 @@ def catalog_json(tools: list[dict], prompts: list[dict], data: dict, version: st
             'rights': 'Every right the caller needs (all of them). An empty list: no right of its own.',
             'read_only': 'true: the tool never changes the shop.',
             'destructive': 'true: the tool deletes or overwrites data (MCP destructiveHint).',
+            'open_world': 'true: the tool reaches outside the shop, e.g. it downloads a file from an address given in its arguments (MCP openWorldHint).',
             'dry_run': 'true: the tool takes a dry_run argument; run it with dry_run true first, then with the same arguments, dry_run false and the confirmation_token of the dry run.',
             'recorded_in_history': 'true: its writes are recorded and can be undone with change_revert; null: decided by the tool it runs.',
             'availability': 'always, prettyblocks (PrettyBlocks module active), productcomments (productcomments module active), prestashop_9.0_9.1, compact_mode.',

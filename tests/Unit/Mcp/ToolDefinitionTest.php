@@ -28,6 +28,7 @@ final class ToolDefinitionTest extends TestCase
             logArguments: false,
             alsoRequires: [Capability::PERSONAL_DATA_READ],
             undoable: false,
+            openWorld: true,
         );
         $handler = static fn (Args $args): array => ['handler' => 'new'];
 
@@ -44,5 +45,14 @@ final class ToolDefinitionTest extends TestCase
             }
             self::assertSame($property->getValue($tool), $property->getValue($copy), $property->getName());
         }
+    }
+
+    public function testToMcpArray_OpenWorld_IsAnnouncedAsOpenWorldHint(): void
+    {
+        $inside = new ToolDefinition('demo_read', 'Demo', 'Reads.', [], [], Capability::CONTENT_READ, static fn (): array => []);
+        $outside = new ToolDefinition('demo_import', 'Demo', 'Imports.', [], [], Capability::CONTENT_UPDATE, static fn (): array => [], readOnly: false, openWorld: true);
+
+        self::assertFalse($inside->toMcpArray()['annotations']['openWorldHint']);
+        self::assertTrue($outside->toMcpArray()['annotations']['openWorldHint']);
     }
 }

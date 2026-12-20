@@ -196,11 +196,13 @@ final class AttributeReader
             // Defaults of the MCP specification: a tool that does not say it only reads may destroy, and repeat its effect.
             $destructive = !$readOnly && false !== ($annotations['destructiveHint'] ?? null);
             $idempotent = $readOnly ? false !== ($annotations['idempotentHint'] ?? null) : true === ($annotations['idempotentHint'] ?? null);
+            // Default of the MCP specification too: a tool that does not say it stays inside the shop may reach outside.
+            $openWorld = false !== ($annotations['openWorldHint'] ?? null);
 
             /** @var class-string $className */
             $className = $class->getName();
 
-            return new AttributeTool($module, $className, $methodName, $name, $title, $description, $properties, $required, $readOnly, $destructive, $idempotent, $meta);
+            return new AttributeTool($module, $className, $methodName, $name, $title, $description, $properties, $required, $readOnly, $destructive, $idempotent, $meta, $openWorld);
         } catch (\Throwable $e) {
             $onError(sprintf('The MCP tool %s of the module %s is skipped: %s', $where, $module, $e->getMessage()));
 

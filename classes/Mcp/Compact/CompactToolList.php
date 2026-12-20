@@ -226,7 +226,9 @@ final class CompactToolList
             readOnly: false,
             destructive: true,
             idempotent: false,
-            logArguments: false
+            logArguments: false,
+            // It runs any write tool, those that download a file from another site included.
+            openWorld: true
         );
     }
 
@@ -255,7 +257,9 @@ final class CompactToolList
                 readOnly: false,
                 destructive: true,
                 idempotent: false,
-                logArguments: false
+                logArguments: false,
+                // It runs any write tool, those that download a file from another site included.
+                openWorld: true
             )
             : new ToolDefinition(
                 self::READ_TOOL,

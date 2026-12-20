@@ -58,6 +58,7 @@ final class AttributeToolAdapter
             logArguments: $logArguments,
             undoable: $undoable,
             alsoRequires: $alsoRequires,
+            openWorld: $tool->openWorld,
         );
     }
 

@@ -45,6 +45,11 @@ final class CompactToolListTest extends TestCase
         self::assertTrue($write['destructiveHint']);
         self::assertFalse($write['readOnlyHint']);
         self::assertTrue($response['result']['tools'][2]['annotations']['readOnlyHint']);
+        // The write runners may run a tool that downloads a file from another site; the read runner never does.
+        self::assertTrue($write['openWorldHint']);
+        self::assertTrue($response['result']['tools'][4]['annotations']['openWorldHint']);
+        self::assertFalse($response['result']['tools'][2]['annotations']['openWorldHint']);
+        self::assertFalse($response['result']['tools'][1]['annotations']['openWorldHint']);
     }
 
     public function testToolsList_FullMode_IsUnchanged(): void
