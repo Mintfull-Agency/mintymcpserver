@@ -169,6 +169,41 @@ final class CustomerMessageServiceTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function refusedCodes(): iterable
+    {
+        yield 'domain' => ['secure-shop.xyz'];
+        yield 'sentence with an address' => ['Activate it at secure-shop.xyz/login'];
+        yield 'markup' => ['<a href=x>GO</a>'];
+        yield 'e-mail' => ['help@shop.test'];
+        yield 'too long' => [str_repeat('A', 65)];
+    }
+
+    #[DataProvider('refusedCodes')]
+    public function testSend_CartRuleCodeOutsideTheStrictSet_IsRefused(string $code): void
+    {
+        $this->cartRules->method('findRowInShop')->willReturn(5);
+        $this->cartRules->method('findRow')->willReturn(['code' => $code] + self::cartRule(5, 10));
+        $this->mailer->expects(self::never())->method('send');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage('cart rule #5 has a code that cannot go into an e-mail');
+
+        $this->send([['id_customer' => 10, 'id_cart_rule' => 5]]);
+    }
+
+    public function testSend_CartRuleWithoutCode_IsAccepted(): void
+    {
+        $this->cartRules->method('findRowInShop')->willReturn(5);
+        $this->cartRules->method('findRow')->willReturn(['code' => ''] + self::cartRule(5, 10));
+
+        $result = $this->send([['id_customer' => 10, 'id_cart_rule' => 5]]);
+
+        self::assertSame('mintymcpserver_goodwill_voucher', $result['email']['template']);
+    }
+
     public function testSend_CartRuleWithUsesLeftForTheCustomer_IsAccepted(): void
     {
         $this->cartRules->method('findRowInShop')->willReturn(5);
