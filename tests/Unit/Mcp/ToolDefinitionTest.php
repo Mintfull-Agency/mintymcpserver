@@ -28,6 +28,7 @@ final class ToolDefinitionTest extends TestCase
             logArguments: false,
             alsoRequires: [Capability::PERSONAL_DATA_READ],
             undoable: false,
+            objectRights: ['MyModuleItem' => ['delete' => Capability::CONTENT_UPDATE]],
         );
         $handler = static fn (Args $args): array => ['handler' => 'new'];
 

@@ -205,6 +205,81 @@ final class ToolRegistryTest extends TestCase
         (new ToolRegistry($this->catalog()))->add(new ToolDefinition('mass_revert', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
     }
 
+    public function testAddProvider_OneToolRefused_RegistersNoneOfItsToolsAndPrompts(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(self::tool('reports_list', self::right()));
+        $provider = new class () implements ToolProviderInterface, PromptProviderInterface {
+            public function getTools(): array
+            {
+                return [
+                    new ToolDefinition('reports_export', 'T', 'D', [], [], Capability::STATS_READ, static fn (): array => []),
+                    new ToolDefinition('reports_purge', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false),
+                ];
+            }
+
+            public function getPrompts(): array
+            {
+                return [new PromptDefinition('reports_brief', 'Brief', 'Brief', [], [Capability::STATS_READ], static fn (): string => '')];
+            }
+        };
+
+        try {
+            $registry->addProvider($provider);
+            self::fail('A tool without a right was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertNull($registry->get('reports_export'), 'The valid tool before the refused one is not left behind.');
+        self::assertNull($registry->prompt('reports_brief'));
+        self::assertNotNull($registry->get('reports_list'), 'Tools registered before the provider stay.');
+        // Nothing of the provider holds its names: once fixed, it registers.
+        $registry->add(self::tool('reports_export', Capability::STATS_READ));
+    }
+
+    public function testAdd_ObjectRightsForAModuleClass_AreKept(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(self::writeTool(['MyModuleReport' => ['delete' => self::right()]]));
+
+        self::assertSame('mymodule.reports.update', $registry->get('reports_create')?->objectRights['MyModuleReport']['delete']->id());
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function invalidObjectRightsProvider(): iterable
+    {
+        yield 'core class with a right of its own' => [['Product' => ['delete' => Capability::PRODUCTS_UPDATE]], 'Product'];
+        yield 'customer account, never removed by an undo' => [['Customer' => ['delete' => Capability::CUSTOMERS_UPDATE]], 'Customer'];
+        yield 'namespaced customer account' => [['MyModule\\Customer' => ['delete' => Capability::CUSTOMERS_UPDATE]], 'Customer'];
+        yield 'leading backslash, never what get_class() gives' => [['\\MyModuleReport' => ['delete' => Capability::STATS_READ]], 'MyModuleReport'];
+        yield 'read right' => [['MyModuleReport' => ['delete' => Capability::STATS_READ]], 'MyModuleReport'];
+        yield 'no delete key' => [['MyModuleReport' => ['create' => Capability::PRODUCTS_CREATE]], 'MyModuleReport'];
+        yield 'not a right' => [['MyModuleReport' => ['delete' => 'mymodule.reports.update']], 'MyModuleReport'];
+        yield 'right no module declared' => [['MyModuleReport' => ['delete' => new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'delete', 'Undeclared')]], 'mymodule.undeclared'];
+    }
+
+    /**
+     * @param array<mixed> $objectRights
+     */
+    #[DataProvider('invalidObjectRightsProvider')]
+    public function testAdd_InvalidObjectRights_AreRefused(array $objectRights, string $named): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($named);
+
+        (new ToolRegistry($this->catalog()))->add(self::writeTool($objectRights));
+    }
+
+    /**
+     * @param array<mixed> $objectRights
+     */
+    private static function writeTool(array $objectRights): ToolDefinition
+    {
+        return new ToolDefinition('reports_create', 'T', 'D', [], [], self::right(), static fn (): array => [], readOnly: false, objectRights: $objectRights);
+    }
+
     private function catalog(): RightCatalog
     {
         $catalog = new RightCatalog();

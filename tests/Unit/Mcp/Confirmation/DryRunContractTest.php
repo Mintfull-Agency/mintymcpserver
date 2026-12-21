@@ -51,6 +51,36 @@ final class DryRunContractTest extends TestCase
         self::assertTrue($registry->isVisibleFor($tool, self::anyContext()));
     }
 
+    public function testWithConfirmationArgument_KeepsEveryPropertyButTheSchemaAndTheDescription(): void
+    {
+        // Every property differs from its default, so a property the copy drops shows.
+        $tool = new ToolDefinition(
+            'thing_delete',
+            'Delete',
+            'Delete',
+            ['dry_run' => ['type' => 'boolean']],
+            ['dry_run'],
+            Capability::PRODUCTS_DELETE,
+            static fn (): array => [],
+            readOnly: false,
+            destructive: true,
+            idempotent: false,
+            logArguments: false,
+            alsoRequires: [Capability::PERSONAL_DATA_READ],
+            undoable: true,
+            objectRights: ['MyModuleItem' => ['delete' => Capability::PRODUCTS_DELETE]],
+        );
+
+        $copy = DryRunContract::withConfirmationArgument($tool);
+
+        self::assertNotSame($tool, $copy);
+        foreach ((new \ReflectionClass(ToolDefinition::class))->getProperties() as $property) {
+            if (!in_array($property->getName(), ['properties', 'description'], true)) {
+                self::assertSame($property->getValue($tool), $property->getValue($copy), $property->getName());
+            }
+        }
+    }
+
     public function testRegistry_ReadOnlyOrWithoutDryRun_IsUnchanged(): void
     {
         $registry = new ToolRegistry();

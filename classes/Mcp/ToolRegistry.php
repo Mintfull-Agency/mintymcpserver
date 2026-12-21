@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp;
 
+use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
@@ -48,15 +49,28 @@ final class ToolRegistry
         }
     }
 
+    /**
+     * All or nothing: when one tool or prompt of the provider is refused, none of them is registered,
+     * so that a provider the log reports as skipped does not leave part of its tools behind.
+     */
     public function addProvider(ToolProviderInterface $provider): void
     {
-        foreach ($provider->getTools() as $tool) {
-            $this->add($tool);
-        }
-        if ($provider instanceof PromptProviderInterface) {
-            foreach ($provider->getPrompts() as $prompt) {
-                $this->addPrompt($prompt);
+        $tools = $this->tools;
+        $prompts = $this->prompts;
+        try {
+            foreach ($provider->getTools() as $tool) {
+                $this->add($tool);
             }
+            if ($provider instanceof PromptProviderInterface) {
+                foreach ($provider->getPrompts() as $prompt) {
+                    $this->addPrompt($prompt);
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->tools = $tools;
+            $this->prompts = $prompts;
+
+            throw $e;
         }
     }
 
@@ -139,6 +153,7 @@ final class ToolRegistry
         }
         self::assertValidSchema($tool);
         $this->assertKnownRights('Tool', $tool->name, $tool->requiredCapabilities());
+        $this->assertValidObjectRights($tool);
 
         // A write that offers a dry run gets the confirmation_token argument its dry_run=false calls need (McpServer).
         $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
@@ -210,6 +225,25 @@ final class ToolRegistry
             if (!is_string($name) || !array_key_exists($name, $tool->properties)) {
                 throw new \InvalidArgumentException(sprintf('Tool "%s": required argument "%s" is not in its properties.', $tool->name, is_scalar($name) ? (string) $name : gettype($name)));
             }
+        }
+    }
+
+    /**
+     * objectRights name classes of the module, as get_class() gives them, each with the write right
+     * an undo of its creation requires. A class whose undo rights the server sets itself is refused:
+     * a module can neither lower them nor make a created customer account removable.
+     */
+    private function assertValidObjectRights(ToolDefinition $tool): void
+    {
+        foreach ($tool->objectRights as $class => $rights) {
+            $class = (string) $class;
+            if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*\z/', $class) || ObjectRights::isCovered($class)) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights only takes ObjectModel classes of its module, written as get_class() gives them; "%s" is not one.', $tool->name, $class));
+            }
+            if (!is_array($rights) || ['delete'] !== array_keys($rights) || !$rights['delete'] instanceof RightInterface || !$rights['delete']->isWrite()) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights["%s"] must be ["delete" => the write right that undoing its creation requires].', $tool->name, $class));
+            }
+            $this->assertKnownRights('Tool', $tool->name, [$rights['delete']]);
         }
     }
 
