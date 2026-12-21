@@ -1,0 +1,20 @@
+ 
+
+{shop_url}
+
+{title}
+
+Bonjour {firstname},
+{message}
+
+{voucher_value}
+Code : {voucher_code}
+{voucher_validity}
+{voucher_conditions}
+
+[{button_label}]({button_url})
+
+Vous recevez cet e-mail en tant que client de {shop_name}. [Ne plus recevoir ces e-mails]({unsubscribe_url})
+
+[{shop_name}]({shop_url})
+Powered by [PrestaShop](https://www.prestashop-project.org/)

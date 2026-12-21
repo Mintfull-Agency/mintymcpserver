@@ -561,5 +561,10 @@
 "%module%: could not be checked, the %tools% tools do not write into it": "%module% : vérification impossible, les outils %tools% n'y écrivent pas",
 "See the module log (var/logs/mintymcpserver-*.log) for the database error.": "L'erreur de base de données est dans le journal du module (var/logs/mintymcpserver-*.log).",
 "%module% %version% is not enabled on this shop: the %tools% tools do not write into it": "%module% %version% n'est pas activé sur cette boutique : les outils %tools% n'y écrivent pas",
-"%module% is not installed: the %tools% tools do not write into it": "%module% n'est pas installé : les outils %tools% n'y écrivent pas"
+"%module% is not installed: the %tools% tools do not write into it": "%module% n'est pas installé : les outils %tools% n'y écrivent pas",
+"Days before the same customer can get another one (0 = no delay)": "Jours avant qu'un même client puisse en recevoir un autre (0 = sans délai)",
+"Send thank-you and goodwill e-mails to customers, with their cart rule": "Envoyer des e-mails de remerciement et de geste commercial aux clients, avec leur bon de réduction",
+"Thank-you and goodwill e-mails go through the shop mail server, which is not made for bulk sending. Beyond a few dozen a day, use your e-mailing tool.": "Les e-mails de remerciement et de geste commercial partent par le serveur d'e-mail de la boutique, qui n'est pas fait pour l'envoi en masse. Au-delà de quelques dizaines par jour, utilisez votre outil d'e-mailing.",
+"Thank-you e-mails to customers per 24 hours (0 = none)": "E-mails de remerciement aux clients par 24 heures (0 = aucun)",
+"\"Thank-you e-mails to customers per 24 hours\" must be a whole number from 0 to %cap% and \"Days before the same customer can get another one\" from 0 to %days%. Nothing was saved.": "« E-mails de remerciement aux clients par 24 heures » doit être un nombre entier de 0 à %cap% et « Jours avant qu'un même client puisse en recevoir un autre » de 0 à %days%. Rien n'a été enregistré."
 }

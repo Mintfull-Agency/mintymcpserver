@@ -223,4 +223,32 @@ return [
         UNIQUE KEY `token_hash` (`token_hash`),
         KEY `expires_at` (`expires_at`)
     ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // E-mails sent to customers by customer_message_send (CustomerMessage\CustomerMessageRepository):
+    // the daily cap of the shop and the delay before writing to the same customer again. No address
+    // nor message text: the subject only. Test e-mails to the employee are kept with is_test = 1.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_customer_message` (
+        `id_customer_message` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        `id_shop` INT UNSIGNED NOT NULL,
+        `id_customer` INT UNSIGNED NOT NULL,
+        `id_employee` INT UNSIGNED NOT NULL,
+        `id_mintymcpserver_token` INT UNSIGNED NULL DEFAULT NULL,
+        `type` VARCHAR(32) NOT NULL,
+        `id_cart_rule` INT UNSIGNED NOT NULL DEFAULT 0,
+        `subject` VARCHAR(255) NOT NULL DEFAULT \'\',
+        `is_test` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+        `sent` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_customer_message`),
+        KEY `shop_date` (`id_shop`, `date_add`),
+        KEY `customer_date` (`id_customer`, `date_add`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // Customers who asked, from the link of such an e-mail, not to get them any more.
+    'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . 'mintymcpserver_customer_message_optout` (
+        `id_customer` INT UNSIGNED NOT NULL,
+        `id_shop` INT UNSIGNED NOT NULL,
+        `date_add` DATETIME NOT NULL,
+        PRIMARY KEY (`id_customer`, `id_shop`)
+    ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
 ];

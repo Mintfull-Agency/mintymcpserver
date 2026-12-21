@@ -35,8 +35,8 @@ final class BuiltInDryRunDefaultsTest extends TestCase
             array_filter($withDryRun, static fn (ToolDefinition $tool): bool => !is_bool($tool->properties[DryRunContract::ARGUMENT]['default'] ?? null))
         );
         self::assertSame([], array_values($missing), 'dry_run without a boolean JSON Schema default');
-        // The catalog of docs/index.html counts 63 tools with dry_run: none of them was left out here.
-        self::assertCount(63, $withDryRun);
+        // The catalog of docs/index.html counts 64 tools with dry_run: none of them was left out here.
+        self::assertCount(64, $withDryRun);
     }
 
     private static function builtInRegistry(): ToolRegistry

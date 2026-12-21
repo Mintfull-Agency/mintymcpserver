@@ -199,6 +199,17 @@
               <input type="number" min="1" max="3650" id="mintymcpserver-retention" name="log_retention_days" class="form-control" value="{{ logRetentionDays }}">
             </div>
           </div>
+          <div class="form-row">
+            <div class="form-group col-md-4">
+              <label class="form-control-label" for="mintymcpserver-messages-cap">{{ 'Thank-you e-mails to customers per 24 hours (0 = none)'|trans }}</label>
+              <input type="number" min="0" max="{{ messagesDailyCapBound }}" step="1" id="mintymcpserver-messages-cap" name="messages_daily_cap" class="form-control" value="{{ messagesDailyCap }}" aria-describedby="mintymcpserver-messages-help">
+            </div>
+            <div class="form-group col-md-4">
+              <label class="form-control-label" for="mintymcpserver-messages-cooldown">{{ 'Days before the same customer can get another one (0 = no delay)'|trans }}</label>
+              <input type="number" min="0" max="{{ messagesCooldownDaysBound }}" step="1" id="mintymcpserver-messages-cooldown" name="messages_cooldown_days" class="form-control" value="{{ messagesCooldownDays }}" aria-describedby="mintymcpserver-messages-help">
+            </div>
+          </div>
+          <small class="form-text mb-3" id="mintymcpserver-messages-help">{{ 'Thank-you and goodwill e-mails go through the shop mail server, which is not made for bulk sending. Beyond a few dozen a day, use your e-mailing tool.'|trans }}</small>
           <div class="form-group">
             <label class="form-control-label" for="mintymcpserver-proxies">{{ 'Trusted reverse proxies (all shops)'|trans }}</label>
             <input type="text" id="mintymcpserver-proxies" name="trusted_proxies" class="form-control" value="{{ trustedProxies }}" placeholder="10.0.0.0/8" aria-describedby="mintymcpserver-proxies-help">

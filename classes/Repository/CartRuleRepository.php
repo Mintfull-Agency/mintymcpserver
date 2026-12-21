@@ -135,6 +135,21 @@ class CartRuleRepository
         );
     }
 
+    /**
+     * Orders of this customer that used the cart rule, failed payments excluded: what
+     * CartRule::checkValidity() compares with quantity_per_user.
+     */
+    public function usesByCustomer(int $idCartRule, int $idCustomer): int
+    {
+        return (int) $this->db->getValue(
+            'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'orders` o'
+            . ' INNER JOIN `' . _DB_PREFIX_ . 'order_cart_rule` ocr ON (ocr.`id_order` = o.`id_order`)'
+            . ' WHERE o.`id_customer` = ' . (int) $idCustomer . ' AND ocr.`id_cart_rule` = ' . (int) $idCartRule
+            . ' AND o.`current_state` != ' . (int) \Configuration::get('PS_OS_ERROR'),
+            false
+        );
+    }
+
     public function idByCode(string $code): int
     {
         return (int) $this->db->getValue(
