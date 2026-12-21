@@ -124,13 +124,37 @@ final class ProductRemoverTest extends TestCase
         self::assertSame([\Shop::CONTEXT_SHOP, self::SHOP], \Shop::$context);
     }
 
-    public function testRemove_CoreStopsAgain_SaysTheProductIsPartlyDeleted(): void
+    /**
+     * @dataProvider stoppedAgain
+     *
+     * @param \Closure(): bool $secondDelete
+     */
+    public function testRemove_CoreStopsAgain_CleansUpThenSaysTheProductIsPartlyDeleted(\Closure $secondDelete): void
     {
-        $product = $this->product([fn (): bool => $this->rowsGone(false), static fn (): bool => false]);
+        $product = $this->product([fn (): bool => $this->rowsGone(false, new \Error('a module')), $secondDelete]);
 
-        $this->expectException(ToolException::class);
-        $this->expectExceptionMessage('The product is deleted, but');
-        $this->remover()->remove($product, self::SHOP);
+        try {
+            $this->remover()->remove($product, self::SHOP);
+            self::fail('The partial deletion is hidden.');
+        } catch (ToolException $e) {
+            self::assertStringStartsWith('The product is deleted, but', $e->getMessage());
+        }
+        self::assertSame(2, $product->calls);
+        self::assertSame([
+            'DELETE stock_available WHERE `id_product` = 7',
+            'DELETE product_carrier WHERE `id_product` = 7',
+            'DELETE mintymcpserver_image_fingerprint WHERE `id_image` IN (12, 13)',
+        ], $this->db->queries);
+        self::assertSame([\Shop::CONTEXT_SHOP, self::SHOP], \Shop::$context);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): bool}>
+     */
+    public static function stoppedAgain(): iterable
+    {
+        yield 'refused' => [static fn (): bool => false];
+        yield 'the same module throws again' => [static fn (): bool => throw new \Error('a module')];
     }
 
     private function rowsGone(bool $result, ?\Error $error = null): bool

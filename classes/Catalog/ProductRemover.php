@@ -57,16 +57,16 @@ class ProductRemover
             $this->logger->warning('The core stopped while deleting a product, the rest is deleted here: ' . $e->getMessage(), ['id_product' => $idProduct]);
             $deleted = false;
         }
+        $finished = true;
         if (!$deleted) {
             if ($this->exists($idProduct)) {
                 return false;
             }
             $this->images->removeImages($idProduct, $imageIds);
-            if (!$product->delete()) {
-                throw new ToolException('The product is deleted, but PrestaShop stopped before deleting all the data linked to it.', 'Nothing to call again: the product no longer exists. A module may have stopped the deletion: the shop logs may say which.');
-            }
+            $finished = $this->deleteAgain($product, $idProduct);
         }
 
+        // The product row is gone whatever the second call did: its own rows go with it.
         // Product::delete() removes the stock, then the combinations: each one writes the total stock again.
         $this->db->delete('stock_available', '`id_product` = ' . $idProduct);
         // Product::delete() of PrestaShop 8.1.0 leaves the carriers.
@@ -75,7 +75,26 @@ class ProductRemover
             $this->db->delete(ProductImageAttacher::FINGERPRINT_TABLE, '`id_image` IN (' . implode(', ', $imageIds) . ')');
         }
 
+        if (!$finished) {
+            throw new ToolException('The product is deleted, but PrestaShop stopped before deleting all the data linked to it.', 'Nothing to call again: the product no longer exists. A module may have stopped the deletion: the shop logs may say which.');
+        }
+
         return true;
+    }
+
+    /**
+     * Calls the core again once the images are out of the way. What stopped it the first time may not have
+     * been an image (a module hooked on the deletion, for instance) and stop it again.
+     */
+    private function deleteAgain(\Product $product, int $idProduct): bool
+    {
+        try {
+            return (bool) $product->delete();
+        } catch (\Throwable $e) {
+            $this->logger->error('The core stopped again while deleting a product: ' . $e->getMessage(), ['id_product' => $idProduct]);
+
+            return false;
+        }
     }
 
     private function isOnAnotherShop(int $idProduct, int $idShop): bool
