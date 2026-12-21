@@ -130,6 +130,10 @@
         <source>No code needed: it applies by itself in your cart</source>
         <target state="final">Aucun code à saisir : la réduction s'applique toute seule dans votre panier</target>
       </trans-unit>
+      <trans-unit id="67b2831c49c51561dfa8df3af6a2f541" approved="yes">
+        <source>No end date</source>
+        <target state="final">Sans date de fin</target>
+      </trans-unit>
       <trans-unit id="d8ca3cfd29e48ddb9924a8e367052b2c" approved="yes">
         <source>No more codes can be sent for this login. Log in again to receive a new one.</source>
         <target state="final">Plus aucun code ne peut être envoyé pour cette connexion. Reconnectez-vous pour en recevoir un nouveau.</target>
@@ -214,6 +218,10 @@
         <source>This connection cannot continue</source>
         <target state="final">Cette connexion ne peut pas aboutir</target>
       </trans-unit>
+      <trans-unit id="1adf7519510393c6970374b8ca38ed16" approved="yes">
+        <source>This is the link of a test e-mail: it unsubscribes nobody. In the e-mails sent to customers, this link lets each of them stop these e-mails.</source>
+        <target state="final">Ceci est le lien d'un e-mail de test : il ne désinscrit personne. Dans les e-mails envoyés aux clients, ce lien permet à chacun d'arrêter ces e-mails.</target>
+      </trans-unit>
       <trans-unit id="963c561ede05bda375b6d8c4c41bfd53" approved="yes">
         <source>This link is not valid. Copy the whole link from the e-mail, or contact us.</source>
         <target state="final">Ce lien n'est pas valide. Copiez le lien complet depuis l'e-mail, ou contactez-nous.</target>
@@ -234,9 +242,9 @@
         <source>Usable %count% times</source>
         <target state="final">Utilisable %count% fois</target>
       </trans-unit>
-      <trans-unit id="58b79aec0999fff4de91c5d5b007e168" approved="yes">
-        <source>Valid until {voucher_valid_until}</source>
-        <target state="final">Valable jusqu'au {voucher_valid_until}</target>
+      <trans-unit id="62e4527becc6017a7d4985a58b3b24cb" approved="yes">
+        <source>Valid until %date%</source>
+        <target state="final">Valable jusqu'au %date%</target>
       </trans-unit>
       <trans-unit id="943769b205da24c9b0fe9808370b97b1" approved="yes">
         <source>Verification code</source>

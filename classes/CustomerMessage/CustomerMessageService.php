@@ -386,12 +386,15 @@ class CustomerMessageService
 
             return sprintf('cart rule #%d is disabled', $idCartRule);
         }
-        if (strtotime((string) $row['date_to']) <= $now->getTimestamp()) {
+        // NULL date_to (PrestaShop 9.2+) never expires; NULL quantity and quantity_per_user (9.1+) are
+        // unlimited, as CartRule::checkValidity() reads them.
+        $to = null === $row['date_to'] ? false : strtotime((string) $row['date_to']);
+        if (null !== $row['date_to'] && (false === $to || $to <= $now->getTimestamp())) {
             $row = null;
 
             return sprintf('cart rule #%d has expired', $idCartRule);
         }
-        if ((int) $row['quantity'] <= 0) {
+        if (null !== $row['quantity'] && (int) $row['quantity'] <= 0) {
             $row = null;
 
             return sprintf('cart rule #%d has no use left (quantity 0)', $idCartRule);
@@ -403,12 +406,26 @@ class CustomerMessageService
             return sprintf('cart rule #%d only starts on %s: the customer could not use it yet (change date_from with cart_rule_update, or send it then)', $idCartRule, date('Y-m-d H:i', $from));
         }
         // The quota of the customer, counted as the cart does (CartRule::checkValidity()).
-        $perCustomer = (int) $row['quantity_per_user'];
-        $used = $this->cartRules->usesByCustomer($idCartRule, $idCustomer);
-        if ($used >= $perCustomer) {
+        $perCustomer = null === $row['quantity_per_user'] ? null : (int) $row['quantity_per_user'];
+        $used = null === $perCustomer ? 0 : $this->cartRules->usesByCustomer($idCartRule, $idCustomer);
+        if (null !== $perCustomer && $used >= $perCustomer) {
             $row = null;
 
             return sprintf('customer #%d already used cart rule #%d %d time(s), its limit per customer (quantity_per_user %d)', $idCustomer, $idCartRule, $used, $perCustomer);
+        }
+        // Product names go into the e-mail too, and anyone allowed to edit products can rename them:
+        // held to the address check of the title and message.
+        foreach ($this->mailer->productNames($row, $idLang) as $role => $name) {
+            if (MessageText::containsAddress($name)) {
+                $idProduct = 'gift' === $role ? (int) $row['gift_product'] : (int) $row['reduction_product'];
+                $row = null;
+
+                return sprintf(
+                    'product #%d, named in the e-mail by cart rule #%d, has a name that reads as a web or e-mail address in the customer\'s language: rename it with product_update, or use another cart rule',
+                    $idProduct,
+                    $idCartRule
+                );
+            }
         }
 
         return null;
@@ -491,7 +508,7 @@ class CustomerMessageService
             $lines[] = '';
             $lines[] = '[cart rule] ' . html_entity_decode($vars['{voucher_value}'], ENT_QUOTES, 'UTF-8');
             $lines[] = '  code: ' . html_entity_decode($vars['{voucher_code}'], ENT_QUOTES, 'UTF-8');
-            $lines[] = '  valid until: ' . $vars['{voucher_valid_until}'];
+            $lines[] = '  validity: ' . html_entity_decode($vars['{voucher_validity}'], ENT_QUOTES, 'UTF-8');
             if ('' !== $vars['{voucher_conditions}']) {
                 $lines[] = '  conditions: ' . html_entity_decode($vars['{voucher_conditions}'], ENT_QUOTES, 'UTF-8');
             }
@@ -510,7 +527,7 @@ class CustomerMessageService
      *
      * @return array<string, string>
      */
-    private function vars(array $item, string $title, string $message, ButtonTarget $button, ?int $idProduct, int $idShop, string $firstname, bool $preview): array
+    private function vars(array $item, string $title, string $message, ButtonTarget $button, ?int $idProduct, int $idShop, string $firstname, bool $preview, bool $test = false): array
     {
         $customer = $item['customer'];
         $idLang = (int) $customer['id_lang'];
@@ -523,17 +540,22 @@ class CustomerMessageService
             '{message}' => self::escape($message),
             '{button_label}' => self::escape($buttonLink['label']),
             '{button_url}' => $buttonLink['url'],
-            '{unsubscribe_url}' => $preview ? '[unsubscribe link of the customer]' : $this->mailer->unsubscribeUrl((int) $customer['id_customer'], $idShop, $idLang),
+            // A test e-mail gets a link that unsubscribes nobody: the employee may click it, or forward the test.
+            '{unsubscribe_url}' => match (true) {
+                $preview => '[unsubscribe link of the customer]',
+                $test => $this->mailer->testUnsubscribeUrl($idShop, $idLang),
+                default => $this->mailer->unsubscribeUrl((int) $customer['id_customer'], $idShop, $idLang),
+            },
             '{voucher_code}' => '',
             '{voucher_value}' => '',
-            '{voucher_valid_until}' => '',
+            '{voucher_validity}' => '',
             '{voucher_conditions}' => '',
         ];
         if (null !== $item['cart_rule']) {
             $voucher = $this->mailer->describeCartRule($item['cart_rule'], $item['has_product_restrictions'], $idLang);
             $vars['{voucher_code}'] = self::escape($voucher['code'] ?? $this->mailer->translate('No code needed: it applies by itself in your cart', [], $idLang));
             $vars['{voucher_value}'] = self::escape($voucher['value']);
-            $vars['{voucher_valid_until}'] = self::escape($voucher['valid_until']);
+            $vars['{voucher_validity}'] = self::escape($voucher['validity']);
             $vars['{voucher_conditions}'] = self::escape($voucher['conditions']);
         }
 
@@ -557,10 +579,11 @@ class CustomerMessageService
         string $firstname,
         int $idEmployee,
         ?array $replyTo,
+        bool $test = false,
     ): bool {
         $idCustomer = (int) $item['customer']['id_customer'];
         try {
-            $vars = $this->vars($item, $title, $message, $button, $idProduct, $idShop, $firstname, false);
+            $vars = $this->vars($item, $title, $message, $button, $idProduct, $idShop, $firstname, false, $test);
 
             return $this->mailer->send($type->template(null !== $item['cart_rule']), $title, $vars, $to, $toName, (int) $item['customer']['id_lang'], $idShop, $replyTo);
         } catch (\Throwable $e) {
@@ -599,7 +622,8 @@ class CustomerMessageService
             trim($employee['firstname'] . ' ' . $employee['lastname']),
             $employee['firstname'],
             (int) $employee['id'],
-            $replyTo
+            $replyTo,
+            true
         );
         if (!$this->repository->record($idShop, (int) $first['customer']['id_customer'], (int) $employee['id'], $idToken, $type->value, (int) ($first['cart_rule']['id_cart_rule'] ?? 0), $subject, true, $sent)) {
             // A test uses no limit: only customer_messages_list (with_tests) misses it.
@@ -611,7 +635,7 @@ class CustomerMessageService
             'test' => true,
             'sent' => $sent,
             'note' => $sent
-                ? 'The test e-mail was sent to your own address only, as the first recipient would get it (with your first name). The unsubscribe link in it is the customer\'s one: do not click it. Customers got nothing.'
+                ? 'The test e-mail was sent to your own address only, as the first recipient would get it (with your first name). Its unsubscribe link is a test link: it opens the page but unsubscribes nobody. Customers got nothing.'
                 : 'The test e-mail could not be sent: the shop mail server refused it (see Advanced Parameters > E-mail and > Logs).',
         ];
     }
@@ -641,7 +665,7 @@ class CustomerMessageService
                 'code' => $voucher['code'],
                 'value' => $voucher['value'],
                 'conditions' => $voucher['conditions'],
-                'valid_until' => (string) $row['date_to'],
+                'valid_until' => null === $row['date_to'] ? null : (string) $row['date_to'],
             ];
         }
 

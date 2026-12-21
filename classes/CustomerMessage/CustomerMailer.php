@@ -18,6 +18,8 @@ namespace Mintfull\MintyMcpServer\CustomerMessage;
  */
 class CustomerMailer
 {
+    /** Token of the unsubscribe link in test e-mails: not a customer token, it unsubscribes nobody. */
+    public const TEST_UNSUBSCRIBE_TOKEN = 'test';
     public const MODULE_NAME = 'mintymcpserver';
     public const TRANSLATION_DOMAIN = 'Modules.Mintymcpserver.Shop';
 
@@ -51,11 +53,12 @@ class CustomerMailer
      *
      * @param array<string, mixed> $row cart_rule row
      *
-     * @return array{code: ?string, value: string, conditions: string, valid_until: string}
+     * @return array{code: ?string, value: string, conditions: string, validity: string}
      */
     public function describeCartRule(array $row, bool $hasProductRestrictions, int $idLang): array
     {
         $locale = $this->locale($idLang);
+        $names = $this->productNames($row, $idLang);
         $benefits = [];
         $percent = (float) $row['reduction_percent'];
         $amount = (float) $row['reduction_amount'];
@@ -72,18 +75,16 @@ class CustomerMailer
         if ((int) $row['free_shipping']) {
             $benefits[] = $this->trans('Free shipping', [], $locale);
         }
-        if ((int) $row['gift_product'] > 0) {
-            $name = \Product::getProductName((int) $row['gift_product'], (int) $row['gift_product_attribute'], $idLang);
-            $benefits[] = $this->trans('A gift: %product%', ['%product%' => is_string($name) ? $name : ''], $locale);
+        if (isset($names['gift'])) {
+            $benefits[] = $this->trans('A gift: %product%', ['%product%' => $names['gift']], $locale);
         }
 
         $conditions = [];
         // First: what the percent or amount applies to, when it is not the whole order.
         switch (DiscountTarget::of($row)) {
             case DiscountTarget::ONE_PRODUCT:
-                $product = \Product::getProductName((int) $row['reduction_product'], null, $idLang);
-                $conditions[] = is_string($product) && '' !== $product
-                    ? $this->trans('Only on %product%', ['%product%' => $product], $locale)
+                $conditions[] = isset($names['reduction']) && '' !== $names['reduction']
+                    ? $this->trans('Only on %product%', ['%product%' => $names['reduction']], $locale)
                     : $this->trans('On some products only', [], $locale);
                 break;
             case DiscountTarget::CHEAPEST_PRODUCT:
@@ -106,7 +107,8 @@ class CustomerMailer
         if ($hasProductRestrictions) {
             $conditions[] = $this->trans('On some products only', [], $locale);
         }
-        if ((int) $row['quantity_per_user'] > 1) {
+        // NULL is unlimited (PrestaShop 9.1+): nothing to say.
+        if (null !== $row['quantity_per_user'] && (int) $row['quantity_per_user'] > 1) {
             $conditions[] = $this->trans('Usable %count% times', ['%count%' => (int) $row['quantity_per_user']], $locale);
         }
 
@@ -114,8 +116,35 @@ class CustomerMailer
             'code' => '' !== trim((string) $row['code']) ? (string) $row['code'] : null,
             'value' => implode(' + ', $benefits),
             'conditions' => implode(' · ', $conditions),
-            'valid_until' => $this->date((string) $row['date_to'], $idLang),
+            // date_to NULL is a rule that never expires (PrestaShop 9.2+).
+            'validity' => null === $row['date_to'] || '' === (string) $row['date_to']
+                ? $this->trans('No end date', [], $locale)
+                : $this->trans('Valid until %date%', ['%date%' => $this->date((string) $row['date_to'], $idLang)], $locale),
         ];
+    }
+
+    /**
+     * Names of the products the cart rule puts in the e-mail, in the customer's language: the gift
+     * product and the one product a percent or amount applies to. The sending checks them too, as
+     * anyone allowed to edit products can rename them.
+     *
+     * @param array<string, mixed> $row cart_rule row
+     *
+     * @return array{gift?: string, reduction?: string}
+     */
+    public function productNames(array $row, int $idLang): array
+    {
+        $names = [];
+        if ((int) $row['gift_product'] > 0) {
+            $name = \Product::getProductName((int) $row['gift_product'], (int) $row['gift_product_attribute'], $idLang);
+            $names['gift'] = is_string($name) ? $name : '';
+        }
+        if (DiscountTarget::ONE_PRODUCT === DiscountTarget::of($row)) {
+            $name = \Product::getProductName((int) $row['reduction_product'], null, $idLang);
+            $names['reduction'] = is_string($name) ? $name : '';
+        }
+
+        return $names;
     }
 
     /**
@@ -135,6 +164,17 @@ class CustomerMailer
         };
 
         return ['label' => $this->trans($target->label(), [], $this->locale($idLang)), 'url' => self::safeUrl((string) $url)];
+    }
+
+    /**
+     * Unsubscribe link of a test e-mail: the same page, which says it is a test link and unsubscribes
+     * nobody, so the employee can check it (or forward the test) safely.
+     */
+    public function testUnsubscribeUrl(int $idShop, int $idLang): string
+    {
+        \ShopUrl::cacheMainDomainForShop($idShop);
+
+        return self::safeUrl($this->link()->getModuleLink(self::MODULE_NAME, 'unsubscribe', ['t' => self::TEST_UNSUBSCRIBE_TOKEN], true, $idLang, $idShop));
     }
 
     public function unsubscribeUrl(int $idCustomer, int $idShop, int $idLang): string

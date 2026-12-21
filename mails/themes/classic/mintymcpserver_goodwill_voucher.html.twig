@@ -15,7 +15,7 @@
             <p style="border-bottom:1px solid #D6D4D4;"><strong>{voucher_value}</strong></p>
             <span>
               {{ 'Code: [1]{voucher_code}[/1]'|trans({'[1]': '<strong>', '[/1]': '</strong>'}, 'Modules.Mintymcpserver.Shop', locale)|raw }}<br/>
-              {{ 'Valid until {voucher_valid_until}'|trans({}, 'Modules.Mintymcpserver.Shop', locale) }}<br/>
+              {voucher_validity}<br/>
               {voucher_conditions}
             </span>
           </font>

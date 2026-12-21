@@ -55,7 +55,7 @@ final class CustomerMessageServiceTest extends TestCase
         $this->mailer->method('templateSource')->willReturn('modules/mintymcpserver/mails/fr/mintymcpserver_goodwill.html');
         $this->mailer->method('button')->willReturn(['label' => 'Visit the shop', 'url' => 'https://shop.test/']);
         $this->mailer->method('unsubscribeUrl')->willReturnCallback(static fn (int $idCustomer): string => 'https://shop.test/unsubscribe?t=' . $idCustomer);
-        $this->mailer->method('describeCartRule')->willReturn(['code' => 'MERCI-10', 'value' => '10 %', 'conditions' => '', 'valid_until' => '31/01/2027']);
+        $this->mailer->method('describeCartRule')->willReturn(['code' => 'MERCI-10', 'value' => '10 %', 'conditions' => '', 'validity' => 'Valid until 31/01/2027']);
     }
 
     public function testSend_DryRunByDefault_SendsNothingAndShowsTheEmail(): void
@@ -99,9 +99,12 @@ final class CustomerMessageServiceTest extends TestCase
         $this->mailer->expects(self::once())->method('send')->with(
             'mintymcpserver_goodwill',
             '[TEST] Merci',
-            self::callback(static fn (array $vars): bool => 'Camille' === $vars['{firstname}']),
+            self::callback(static fn (array $vars): bool => 'Camille' === $vars['{firstname}'] && 'https://shop.test/unsubscribe?t=test' === $vars['{unsubscribe_url}']),
             'staff@shop.test'
         )->willReturn(true);
+        $this->mailer->method('testUnsubscribeUrl')->willReturn('https://shop.test/unsubscribe?t=test');
+        // The customer's own link would unsubscribe them for good if the employee clicked it.
+        $this->mailer->expects(self::never())->method('unsubscribeUrl');
         $this->repository->expects(self::once())->method('record')->with(self::SHOP, 10, 3, 7, 'goodwill', 0, '[TEST] Merci', true, true)->willReturn(true);
 
         $result = $this->send([['id_customer' => 10, 'id_cart_rule' => null], ['id_customer' => 11, 'id_cart_rule' => null]], test: true, dryRun: false);
@@ -202,6 +205,42 @@ final class CustomerMessageServiceTest extends TestCase
         $result = $this->send([['id_customer' => 10, 'id_cart_rule' => 5]]);
 
         self::assertSame('mintymcpserver_goodwill_voucher', $result['email']['template']);
+    }
+
+    public function testSend_CartRuleWithoutEndNorLimits_IsAccepted(): void
+    {
+        // PrestaShop 9.1+ stores unlimited quantities as NULL, 9.2+ a rule that never expires with date_to NULL.
+        $this->cartRules->method('findRowInShop')->willReturn(5);
+        $this->cartRules->method('findRow')->willReturn(['date_to' => null, 'quantity' => null, 'quantity_per_user' => null] + self::cartRule(5, 10));
+        $this->cartRules->expects(self::never())->method('usesByCustomer');
+
+        $result = $this->send([['id_customer' => 10, 'id_cart_rule' => 5]]);
+
+        self::assertSame(5, $result['recipients'][0]['cart_rule']['id_cart_rule']);
+        self::assertNull($result['recipients'][0]['cart_rule']['valid_until']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function productNamesWithAddresses(): iterable
+    {
+        yield 'gift' => ['gift'];
+        yield 'discounted product' => ['reduction'];
+    }
+
+    #[DataProvider('productNamesWithAddresses')]
+    public function testSend_ProductNameOfTheCartRuleReadsAsAnAddress_IsRefused(string $role): void
+    {
+        $this->cartRules->method('findRowInShop')->willReturn(5);
+        $this->cartRules->method('findRow')->willReturn(['gift_product' => '8', 'reduction_product' => '9'] + self::cartRule(5, 10));
+        $this->mailer->method('productNames')->willReturn([$role => "shop-secure\u{200B}.xyz"]);
+        $this->mailer->expects(self::never())->method('send');
+
+        $this->expectException(ConflictException::class);
+        $this->expectExceptionMessage(sprintf('product #%d, named in the e-mail by cart rule #5, has a name that reads as a web or e-mail address', 'gift' === $role ? 8 : 9));
+
+        $this->send([['id_customer' => 10, 'id_cart_rule' => 5]], dryRun: false);
     }
 
     public function testSend_CartRuleWithUsesLeftForTheCustomer_IsAccepted(): void

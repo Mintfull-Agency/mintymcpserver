@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Mintfull\MintyMcpServer\CustomerMessage\CustomerMailer;
 use Mintfull\MintyMcpServer\CustomerMessage\CustomerMessageRepository;
 use Mintfull\MintyMcpServer\CustomerMessage\UnsubscribeToken;
 
@@ -32,7 +33,10 @@ class MintyMcpServerUnsubscribeModuleFrontController extends ModuleFrontControll
         $idShop = (int) $this->context->shop->id;
         $idCustomer = UnsubscribeToken::forShop()->customerId($token, $idShop);
         $state = 'invalid';
-        if (null !== $idCustomer) {
+        if (CustomerMailer::TEST_UNSUBSCRIBE_TOKEN === $token) {
+            // The link of a test e-mail (customer_message_send with test): shows the page, unsubscribes nobody.
+            $state = 'test';
+        } elseif (null !== $idCustomer) {
             $repository = new CustomerMessageRepository(Db::getInstance());
             if ($repository->isOptedOut($idCustomer, $idShop)) {
                 $state = 'done';

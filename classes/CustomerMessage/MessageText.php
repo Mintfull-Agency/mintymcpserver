@@ -90,6 +90,20 @@ final class MessageText
         return $text;
     }
 
+    /**
+     * Whether the text reads as holding a web or e-mail address once shown by a mail client:
+     * also used for the texts the module adds itself (product names of a cart rule).
+     */
+    public static function containsAddress(string $text): bool
+    {
+        // Invisible format characters (zero-width space, soft hyphen, word joiner: \p{Cf}) removed,
+        // dot look-alikes read as dots. The text itself keeps them (an emoji sequence needs its
+        // zero-width joiners).
+        $visible = str_replace(self::DOT_LOOKALIKES, '.', (string) preg_replace('/\p{Cf}/u', '', $text));
+
+        return 1 === preg_match(self::ADDRESS, $visible);
+    }
+
     private static function assertPlain(string $text, string $field): void
     {
         if (1 === preg_match(self::FORBIDDEN_CHARACTERS, $text)) {
@@ -99,11 +113,7 @@ final class MessageText
                 [$field => 'forbidden_characters']
             );
         }
-        // Checked on the text as a mail client shows it: invisible format characters (zero-width space,
-        // soft hyphen, word joiner: \p{Cf}) removed, dot look-alikes read as dots. The text itself keeps
-        // them (an emoji sequence needs its zero-width joiners).
-        $visible = str_replace(self::DOT_LOOKALIKES, '.', (string) preg_replace('/\p{Cf}/u', '', $text));
-        if (1 === preg_match(self::ADDRESS, $visible)) {
+        if (self::containsAddress($text)) {
             throw new InvalidArgumentsException(
                 sprintf('The %s contains a web or e-mail address, which is not allowed.', $field),
                 'Remove it: the only link of the e-mail is its button (button: shop, account_vouchers, product or contact), built by the module. Words joined by a dot read as an address too: put a space after the dot that ends a sentence.',

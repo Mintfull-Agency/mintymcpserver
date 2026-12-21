@@ -17,6 +17,8 @@
     </form>
   {elseif $mmcpState == 'done'}
     <p>{l s='Done: you will no longer get these e-mails. E-mails about your orders and your account still reach you.' d='Modules.Mintymcpserver.Shop'}</p>
+  {elseif $mmcpState == 'test'}
+    <p>{l s='This is the link of a test e-mail: it unsubscribes nobody. In the e-mails sent to customers, this link lets each of them stop these e-mails.' d='Modules.Mintymcpserver.Shop'}</p>
   {elseif $mmcpState == 'error'}
     <p>{l s='Your choice could not be saved. Please try again in a moment, or contact us.' d='Modules.Mintymcpserver.Shop'}</p>
   {else}

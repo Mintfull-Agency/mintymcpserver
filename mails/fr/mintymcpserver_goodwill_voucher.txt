@@ -9,7 +9,7 @@ Bonjour {firstname},
 
 {voucher_value}
 Code : {voucher_code}
-Valable jusqu'au {voucher_valid_until}
+{voucher_validity}
 {voucher_conditions}
 
 [{button_label}]({button_url})

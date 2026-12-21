@@ -55,7 +55,6 @@
 "Too many failed attempts. Wait %minutes% minutes, then try again.": "Trop de tentatives échouées. Attendez %minutes% minutes, puis réessayez.",
 "Too many wrong codes. Ask for a new one.": "Trop de codes incorrects. Demandez-en un nouveau.",
 "Usable %count% times": "Utilisable %count% fois",
-"Valid until {voucher_valid_until}": "Valable jusqu'au {voucher_valid_until}",
 "Verification code": "Code de vérification",
 "Visit the shop": "Découvrir la boutique",
 "Wait %seconds% seconds before asking for a new code.": "Attendez %seconds% secondes avant de demander un nouveau code.",
@@ -75,5 +74,8 @@
 "Your session has expired. Please try again.": "Votre session a expiré. Recommencez.",
 "sensitive": "sensible",
 "Only on %product%": "Uniquement sur %product%",
-"Only on the cheapest product of your cart": "Uniquement sur le produit le moins cher de votre panier"
+"Only on the cheapest product of your cart": "Uniquement sur le produit le moins cher de votre panier",
+"Valid until %date%": "Valable jusqu'au %date%",
+"No end date": "Sans date de fin",
+"This is the link of a test e-mail: it unsubscribes nobody. In the e-mails sent to customers, this link lets each of them stop these e-mails.": "Ceci est le lien d'un e-mail de test : il ne désinscrit personne. Dans les e-mails envoyés aux clients, ce lien permet à chacun d'arrêter ces e-mails."
 }
