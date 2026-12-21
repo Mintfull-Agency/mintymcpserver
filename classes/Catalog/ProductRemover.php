@@ -93,12 +93,12 @@ class ProductRemover
         try {
             $removed = $this->images->removeImages($idProduct, $imageIds);
         } catch (\Throwable $e) {
-            $this->logger->error('The images of a deleted product could not be deleted: ' . $e->getMessage(), ['id_product' => $idProduct, 'id_images' => $imageIds]);
+            $this->logger->error('The images of a deleted product could not be deleted: ' . $e->getMessage(), ['id_product' => $idProduct, 'id_images' => implode(', ', $imageIds)]);
 
             return false;
         }
         if (!$removed) {
-            $this->logger->warning('Some images of a deleted product could not be deleted.', ['id_product' => $idProduct, 'id_images' => $imageIds]);
+            $this->logger->warning('Some images of a deleted product could not be deleted.', ['id_product' => $idProduct, 'id_images' => implode(', ', $imageIds)]);
         }
 
         return $removed;
