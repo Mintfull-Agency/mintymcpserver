@@ -470,6 +470,19 @@ class McpAdminController extends AbstractAdminController
 
                 return $this->redirectToRoute('mintymcpserver_settings');
             }
+            // Same rule for the limits of the e-mails to customers: an empty field saved as 0 would switch
+            // the delay per customer off, or stop every sending for the daily cap.
+            $messagesDailyCap = ModuleSettings::parsePercentLimit($request->request->get('messages_daily_cap'), ModuleSettings::MESSAGES_DAILY_CAP_BOUND);
+            $messagesCooldownDays = ModuleSettings::parsePercentLimit($request->request->get('messages_cooldown_days'), ModuleSettings::MESSAGES_COOLDOWN_DAYS_BOUND);
+            if (null === $messagesDailyCap || null === $messagesCooldownDays) {
+                $this->addFlash('error', $this->trans(
+                    '"Thank-you e-mails to customers per 24 hours" must be a whole number from 0 to %cap% and "Days before the same customer can get another one" from 0 to %days%. Nothing was saved.',
+                    ['%cap%' => ModuleSettings::MESSAGES_DAILY_CAP_BOUND, '%days%' => ModuleSettings::MESSAGES_COOLDOWN_DAYS_BOUND],
+                    self::DOMAIN
+                ));
+
+                return $this->redirectToRoute('mintymcpserver_settings');
+            }
             // Claude and ChatGPT have their own box: as another application they would have no effect.
             $namedHosts = array_values(array_filter($extraHosts, static fn (string $host): bool => RedirectUriPolicy::isNamedApplicationHost($host)));
             if ([] !== $namedHosts) {
@@ -530,8 +543,8 @@ class McpAdminController extends AbstractAdminController
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;
             $saved = $this->settings->saveMessageLimits(
-                $request->request->getInt('messages_daily_cap', ModuleSettings::DEFAULT_MESSAGES_DAILY_CAP),
-                $request->request->getInt('messages_cooldown_days', ModuleSettings::DEFAULT_MESSAGES_COOLDOWN_DAYS),
+                $messagesDailyCap,
+                $messagesCooldownDays,
                 \Shop::isFeatureActive() ? $shopContext->getShopGroupId() : null,
                 \Shop::isFeatureActive() ? $idShop : null
             ) && $saved;

@@ -10,6 +10,10 @@
         <source>"Maximum discount (%)" must be a whole number from 0 to %discount% and "Maximum price change (%)" from 0 to %change% (0 = no limit). Nothing was saved.</source>
         <target state="final">« Remise maximale (%) » doit être un nombre entier de 0 à %discount%, et « Variation de prix maximale (%) » de 0 à %change% (0 = aucune limite). Rien n'a été enregistré.</target>
       </trans-unit>
+      <trans-unit id="ac728ed1a5fe7232dd399b0685bf6997" approved="yes">
+        <source>"Thank-you e-mails to customers per 24 hours" must be a whole number from 0 to %cap% and "Days before the same customer can get another one" from 0 to %days%. Nothing was saved.</source>
+        <target state="final">« E-mails de remerciement aux clients par 24 heures » doit être un nombre entier de 0 à %cap% et « Jours avant qu'un même client puisse en recevoir un autre » de 0 à %days%. Rien n'a été enregistré.</target>
+      </trans-unit>
       <trans-unit id="2d49a62f6d79abacefba263fee1ba808" approved="yes">
         <source>%checked% of %total% rights ticked</source>
         <target state="final">%checked% droits cochés sur %total%</target>

@@ -145,6 +145,11 @@ final class ModuleSettingsTest extends TestCase
         yield 'negative' => ['-5', 100, null];
         yield 'text' => ['abc', 1000, null];
         yield 'price change bound' => ['1000', 1000, 1000];
+        yield 'empty daily cap of the e-mails to customers: refused, not 0' => ['', ModuleSettings::MESSAGES_DAILY_CAP_BOUND, null];
+        yield 'daily cap at its bound' => ['500', ModuleSettings::MESSAGES_DAILY_CAP_BOUND, 500];
+        yield 'daily cap above its bound' => ['501', ModuleSettings::MESSAGES_DAILY_CAP_BOUND, null];
+        yield 'empty delay per customer: refused, not 0' => ['', ModuleSettings::MESSAGES_COOLDOWN_DAYS_BOUND, null];
+        yield 'delay per customer above its bound' => ['366', ModuleSettings::MESSAGES_COOLDOWN_DAYS_BOUND, null];
     }
 
     #[DataProvider('percentLimitInputProvider')]

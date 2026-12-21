@@ -383,7 +383,8 @@ class ModuleSettings
     }
 
     /**
-     * A limit typed in the Settings form: a whole number from 0 to $bound, spaces around allowed.
+     * A limit typed in the Settings form (a percent, or the limits of the e-mails to customers): a
+     * whole number from 0 to $bound, spaces around allowed.
      * null for anything else (empty, decimal, text, out of range): the form refuses it rather than
      * saving 0, which would switch the limit off.
      */
