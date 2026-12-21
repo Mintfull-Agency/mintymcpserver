@@ -99,7 +99,11 @@ final class MessageText
                 [$field => 'forbidden_characters']
             );
         }
-        if (1 === preg_match(self::ADDRESS, str_replace(self::DOT_LOOKALIKES, '.', $text))) {
+        // Checked on the text as a mail client shows it: invisible format characters (zero-width space,
+        // soft hyphen, word joiner: \p{Cf}) removed, dot look-alikes read as dots. The text itself keeps
+        // them (an emoji sequence needs its zero-width joiners).
+        $visible = str_replace(self::DOT_LOOKALIKES, '.', (string) preg_replace('/\p{Cf}/u', '', $text));
+        if (1 === preg_match(self::ADDRESS, $visible)) {
             throw new InvalidArgumentsException(
                 sprintf('The %s contains a web or e-mail address, which is not allowed.', $field),
                 'Remove it: the only link of the e-mail is its button (button: shop, account_vouchers, product or contact), built by the module. Words joined by a dot read as an address too: put a space after the dot that ends a sentence.',

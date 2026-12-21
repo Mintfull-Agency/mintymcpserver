@@ -68,6 +68,9 @@ final class MessageTextTest extends TestCase
         yield 'full-width dot' => ['Voir shop-secure．xyz', 'address'];
         yield 'ideographic dot' => ['Voir shop-secure。xyz', 'address'];
         yield 'e-mail outside the common TLDs' => ['Écrivez à aide@shop-help.xyz', 'address'];
+        yield 'zero-width space before the dot' => ["Allez sur evil\u{200B}.com", 'address'];
+        yield 'soft hyphen in the TLD' => ["Allez sur evil.c\u{00AD}om", 'address'];
+        yield 'word joiner after the dot' => ["Allez sur evil.\u{2060}xyz", 'address'];
     }
 
     #[DataProvider('refusedBodies')]
@@ -98,6 +101,7 @@ final class MessageTextTest extends TestCase
         yield 'sentences with spaces' => ['Merci. À très vite. Bonne journée.'];
         yield 'ellipsis' => ['Merci... vraiment.'];
         yield 'abbreviation' => ['Livraison offerte, cf. votre compte.'];
+        yield 'emoji with zero-width joiners kept' => ["Toute l'équipe vous remercie \u{1F469}\u{200D}\u{1F373}"];
     }
 
     #[DataProvider('acceptedBodies')]
