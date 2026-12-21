@@ -125,12 +125,46 @@ final class ProductRemoverTest extends TestCase
     }
 
     /**
+     * @dataProvider imagesNotRemoved
+     *
+     * @param \Closure(): bool $removeImages
+     */
+    public function testRemove_ImagesNotRemoved_CleansUpThenSaysTheProductIsPartlyDeleted(\Closure $removeImages): void
+    {
+        $this->images->expects(self::once())->method('removeImages')->willReturnCallback($removeImages);
+        $product = $this->product([fn (): bool => $this->rowsGone(false), static fn (): bool => true]);
+
+        try {
+            $this->remover()->remove($product, self::SHOP);
+            self::fail('The partial deletion is hidden.');
+        } catch (ToolException $e) {
+            self::assertStringStartsWith('The product is deleted, but', $e->getMessage());
+        }
+        self::assertSame(2, $product->calls);
+        self::assertSame([
+            'DELETE stock_available WHERE `id_product` = 7',
+            'DELETE product_carrier WHERE `id_product` = 7',
+            'DELETE mintymcpserver_image_fingerprint WHERE `id_image` IN (12, 13)',
+        ], $this->db->queries);
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): bool}>
+     */
+    public static function imagesNotRemoved(): iterable
+    {
+        yield 'an image is left' => [static fn (): bool => false];
+        yield 'a module hooked on the image deletion throws' => [static fn (): bool => throw new \Exception('a module')];
+    }
+
+    /**
      * @dataProvider stoppedAgain
      *
      * @param \Closure(): bool $secondDelete
      */
     public function testRemove_CoreStopsAgain_CleansUpThenSaysTheProductIsPartlyDeleted(\Closure $secondDelete): void
     {
+        $this->images->expects(self::once())->method('removeImages')->willReturn(true);
         $product = $this->product([fn (): bool => $this->rowsGone(false, new \Error('a module')), $secondDelete]);
 
         try {

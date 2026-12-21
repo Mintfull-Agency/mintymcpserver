@@ -62,8 +62,8 @@ class ProductRemover
             if ($this->exists($idProduct)) {
                 return false;
             }
-            $this->images->removeImages($idProduct, $imageIds);
-            $finished = $this->deleteAgain($product, $idProduct);
+            $imagesRemoved = $this->removeImages($idProduct, $imageIds);
+            $finished = $this->deleteAgain($product, $idProduct) && $imagesRemoved;
         }
 
         // The product row is gone whatever the second call did: its own rows go with it.
@@ -80,6 +80,28 @@ class ProductRemover
         }
 
         return true;
+    }
+
+    /**
+     * Deletes the images that stopped the core. The product row is already gone: a failure here must not
+     * skip the cleanup of its other rows, it only makes the deletion partial.
+     *
+     * @param list<int> $imageIds
+     */
+    private function removeImages(int $idProduct, array $imageIds): bool
+    {
+        try {
+            $removed = $this->images->removeImages($idProduct, $imageIds);
+        } catch (\Throwable $e) {
+            $this->logger->error('The images of a deleted product could not be deleted: ' . $e->getMessage(), ['id_product' => $idProduct, 'id_images' => $imageIds]);
+
+            return false;
+        }
+        if (!$removed) {
+            $this->logger->warning('Some images of a deleted product could not be deleted.', ['id_product' => $idProduct, 'id_images' => $imageIds]);
+        }
+
+        return $removed;
     }
 
     /**
