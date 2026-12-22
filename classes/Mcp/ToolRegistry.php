@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp;
 
+use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\ExtensionRight;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Security\RightInterface;
 
@@ -40,23 +42,37 @@ final class ToolRegistry
 
     /**
      * @param RightCatalog|null $rights when given, a tool or prompt bound to a module right the catalog does not know is refused
+     * @param string|null $modulesDir where the classes named in objectRights must be defined (_PS_MODULE_DIR_ by default)
      */
-    public function __construct(private readonly ?RightCatalog $rights = null)
+    public function __construct(private readonly ?RightCatalog $rights = null, private readonly ?string $modulesDir = null)
     {
         foreach (CompactToolList::META_TOOLS as $name) {
             $this->reserved[$name] = true;
         }
     }
 
+    /**
+     * All or nothing: when one tool or prompt of the provider is refused, none of them is registered,
+     * so that a provider the log reports as skipped does not leave part of its tools behind.
+     */
     public function addProvider(ToolProviderInterface $provider): void
     {
-        foreach ($provider->getTools() as $tool) {
-            $this->add($tool);
-        }
-        if ($provider instanceof PromptProviderInterface) {
-            foreach ($provider->getPrompts() as $prompt) {
-                $this->addPrompt($prompt);
+        $tools = $this->tools;
+        $prompts = $this->prompts;
+        try {
+            foreach ($provider->getTools() as $tool) {
+                $this->add($tool);
             }
+            if ($provider instanceof PromptProviderInterface) {
+                foreach ($provider->getPrompts() as $prompt) {
+                    $this->addPrompt($prompt);
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->tools = $tools;
+            $this->prompts = $prompts;
+
+            throw $e;
         }
     }
 
@@ -139,6 +155,7 @@ final class ToolRegistry
         }
         self::assertValidSchema($tool);
         $this->assertKnownRights('Tool', $tool->name, $tool->requiredCapabilities());
+        $this->assertValidObjectRights($tool);
 
         // A write that offers a dry run gets the confirmation_token argument its dry_run=false calls need (McpServer).
         $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
@@ -211,6 +228,80 @@ final class ToolRegistry
                 throw new \InvalidArgumentException(sprintf('Tool "%s": required argument "%s" is not in its properties.', $tool->name, is_scalar($name) ? (string) $name : gettype($name)));
             }
         }
+    }
+
+    /**
+     * objectRights name ObjectModel classes of the tool's module, as get_class() gives them, each with
+     * the write right of that module an undo of its creation requires. The module is the one of the
+     * tool's own right, which RightRegistrar binds to the module that declared it, and the class must be
+     * defined in that module's directory: a tool can neither lower the undo right of a core class
+     * (Employee, Order...) nor the one of another module's class. Classes the server sets the undo
+     * rights of itself are refused too: a module can neither lower them nor make a created customer
+     * account removable.
+     */
+    private function assertValidObjectRights(ToolDefinition $tool): void
+    {
+        foreach ($tool->objectRights as $class => $rights) {
+            $class = (string) $class;
+            $module = $tool->capability instanceof ExtensionRight ? $tool->capability->module() : null;
+            if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*\z/', $class) || ObjectRights::isCovered($class)
+                || null === $module || !$this->isObjectModelOf($class, $module)
+            ) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights only takes ObjectModel classes defined in the directory of the module of its right, written as get_class() gives them; "%s" is not one.', $tool->name, $class));
+            }
+            if (!is_array($rights) || ['delete'] !== array_keys($rights) || !$rights['delete'] instanceof ExtensionRight
+                || !$rights['delete']->isWrite() || $rights['delete']->module() !== $module
+            ) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights["%s"] must be ["delete" => the write right of module %s that undoing its creation requires].', $tool->name, $class, $module));
+            }
+            $this->assertKnownRights('Tool', $tool->name, [$rights['delete']]);
+        }
+    }
+
+    private function isObjectModelOf(string $class, string $module): bool
+    {
+        $modulesDir = $this->modulesDir ?? (defined('_PS_MODULE_DIR_') ? (string) constant('_PS_MODULE_DIR_') : null);
+        if (null === $modulesDir || !class_exists($class) || !is_subclass_of($class, \ObjectModel::class)) {
+            return false;
+        }
+        // A subclass of a core class (MyProduct extends Product) is a real product: every class between
+        // it and ObjectModel must be the module's own too, or its right would delete core objects.
+        foreach ([$class, ...array_values(class_parents($class) ?: [])] as $ancestor) {
+            if (\ObjectModel::class === $ancestor) {
+                return true;
+            }
+            if (!self::isDefinedIn($ancestor, $modulesDir, $module)) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a class is defined under the folder of a module. The name of a right is always in lower
+     * case (RightCatalog), the folder keeps the case of the module name: they are compared in lower case.
+     * The folder is resolved on its own, so that a module installed through a symbolic link
+     * (modules/mymodule -> /src/mymodule) is read where its files really are.
+     */
+    private static function isDefinedIn(string $class, string $modulesDir, string $module): bool
+    {
+        $file = (new \ReflectionClass($class))->getFileName();
+        $path = false === $file ? false : realpath($file);
+        if (false === $path) {
+            return false;
+        }
+        foreach (scandir($modulesDir) ?: [] as $entry) {
+            if (strtolower($entry) !== $module) {
+                continue;
+            }
+            $directory = realpath($modulesDir . DIRECTORY_SEPARATOR . $entry);
+            if (false !== $directory && str_starts_with($path, $directory . DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

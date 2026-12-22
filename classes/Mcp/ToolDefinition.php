@@ -26,6 +26,11 @@ final class ToolDefinition
      * @param bool $openWorld true: the tool reaches outside the shop (it downloads a file from an address
      *                       given by the caller, or e-mails a customer), announced as the MCP
      *                       openWorldHint so that a client can ask the user before the call
+     * @param array<class-string, array{delete: RightInterface}> $objectRights for each ObjectModel class of
+     *                                                                   the module the tool creates, the module's right to delete it, which undoing
+     *                                                                   the creation requires (History\ObjectRights covers core classes only);
+     *                                                                   ToolRegistry only accepts classes defined in the directory of the
+     *                                                                   module of the tool's right, and rights of that module
      * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
      */
     public function __construct(
@@ -43,6 +48,7 @@ final class ToolDefinition
         public readonly array $alsoRequires = [],
         public readonly ?bool $undoable = null,
         public readonly bool $openWorld = false,
+        public readonly array $objectRights = [],
     ) {
     }
 
@@ -70,6 +76,7 @@ final class ToolDefinition
             $this->alsoRequires,
             $this->undoable,
             $this->openWorld,
+            $this->objectRights,
         );
     }
 

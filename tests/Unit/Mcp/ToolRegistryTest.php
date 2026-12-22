@@ -20,8 +20,16 @@ use Mintfull\MintyMcpServer\Security\RightInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleReport.php';
+require_once __DIR__ . '/Fixtures/modules/othermodule/OtherModuleThing.php';
+require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleSubclasses.php';
+require_once __DIR__ . '/Fixtures/modules/MixedCase/MixedCaseItem.php';
+require_once __DIR__ . '/Fixtures/linked-src/LinkedThing.php';
+
 final class ToolRegistryTest extends TestCase
 {
+    public const MODULES_DIR = __DIR__ . '/Fixtures/modules';
+
     public function testAdd_ToolBoundToACapabilityCase_StillWorks(): void
     {
         $registry = new ToolRegistry($this->catalog());
@@ -205,10 +213,145 @@ final class ToolRegistryTest extends TestCase
         (new ToolRegistry($this->catalog()))->add(new ToolDefinition('mass_revert', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false));
     }
 
+    public function testAddProvider_OneToolRefused_RegistersNoneOfItsToolsAndPrompts(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(self::tool('reports_list', self::right()));
+        $provider = new class () implements ToolProviderInterface, PromptProviderInterface {
+            public function getTools(): array
+            {
+                return [
+                    new ToolDefinition('reports_export', 'T', 'D', [], [], Capability::STATS_READ, static fn (): array => []),
+                    new ToolDefinition('reports_purge', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false),
+                ];
+            }
+
+            public function getPrompts(): array
+            {
+                return [new PromptDefinition('reports_brief', 'Brief', 'Brief', [], [Capability::STATS_READ], static fn (): string => '')];
+            }
+        };
+
+        try {
+            $registry->addProvider($provider);
+            self::fail('A tool without a right was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertNull($registry->get('reports_export'), 'The valid tool before the refused one is not left behind.');
+        self::assertNull($registry->prompt('reports_brief'));
+        self::assertNotNull($registry->get('reports_list'), 'Tools registered before the provider stay.');
+        // Nothing of the provider holds its names: once fixed, it registers.
+        $registry->add(self::tool('reports_export', Capability::STATS_READ));
+    }
+
+    public function testAdd_ObjectRightsForAModuleClass_AreKept(): void
+    {
+        $registry = new ToolRegistry($this->catalog(), self::MODULES_DIR);
+        $registry->add(self::writeTool(['MyModuleReport' => ['delete' => self::right()]]));
+
+        self::assertSame('mymodule.reports.update', $registry->get('reports_create')?->objectRights['MyModuleReport']['delete']->id());
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function invalidObjectRightsProvider(): iterable
+    {
+        yield 'core class with a right of its own' => [['Product' => ['delete' => Capability::PRODUCTS_UPDATE]], 'Product'];
+        yield 'customer account, never removed by an undo' => [['Customer' => ['delete' => Capability::CUSTOMERS_UPDATE]], 'Customer'];
+        yield 'namespaced customer account' => [['MyModule\\Customer' => ['delete' => Capability::CUSTOMERS_UPDATE]], 'Customer'];
+        yield 'leading backslash, never what get_class() gives' => [['\\MyModuleReport' => ['delete' => Capability::STATS_READ]], 'MyModuleReport'];
+        yield 'read right' => [['MyModuleReport' => ['delete' => Capability::STATS_READ]], 'MyModuleReport'];
+        yield 'no delete key' => [['MyModuleReport' => ['create' => Capability::PRODUCTS_CREATE]], 'MyModuleReport'];
+        yield 'not a right' => [['MyModuleReport' => ['delete' => 'mymodule.reports.update']], 'MyModuleReport'];
+        yield 'right no module declared' => [['MyModuleReport' => ['delete' => new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'delete', 'Undeclared')]], 'mymodule.undeclared'];
+        // A core class the maps do not cover: an undo would delete an employee account with a module right.
+        yield 'core class outside the maps' => [['Employee' => ['delete' => self::right()]], 'Employee'];
+        yield 'class of another module' => [['OtherModuleThing' => ['delete' => self::right()]], 'OtherModuleThing'];
+        yield 'class of the module that is not an ObjectModel' => [['MyModuleReportFormatter' => ['delete' => self::right()]], 'MyModuleReportFormatter'];
+        yield 'class that does not exist' => [['MyModuleMissing' => ['delete' => self::right()]], 'MyModuleMissing'];
+        yield 'core right instead of a right of the module' => [['MyModuleReport' => ['delete' => Capability::PRODUCTS_DELETE]], 'MyModuleReport'];
+        yield 'right of another module' => [['MyModuleReport' => ['delete' => self::otherModuleRight()]], 'MyModuleReport'];
+        // Defined in the module, but an undo would delete a real product with the module's right.
+        yield 'subclass of a core class' => [['MyModuleShopProduct' => ['delete' => self::right()]], 'MyModuleShopProduct'];
+        yield 'subclass of the customer account' => [['MyModuleCustomer' => ['delete' => self::right()]], 'MyModuleCustomer'];
+    }
+
+    public function testAdd_ObjectRightsOnASubclassOfAnotherClassOfTheModule_AreKept(): void
+    {
+        $registry = new ToolRegistry($this->catalog(), self::MODULES_DIR);
+        $registry->add(self::writeTool(['MyModuleArchivedReport' => ['delete' => self::right()]]));
+
+        self::assertNotNull($registry->get('reports_create'));
+    }
+
+    public function testAdd_ObjectRightsOfAModuleInstalledThroughASymbolicLink_AreKept(): void
+    {
+        $modulesDir = sys_get_temp_dir() . '/minty-modules-' . bin2hex(random_bytes(4));
+        mkdir($modulesDir);
+        try {
+            if (!@symlink(__DIR__ . '/Fixtures/linked-src', $modulesDir . '/linked')) {
+                self::markTestSkipped('Symbolic links cannot be created here.');
+            }
+            $right = new ExtensionRight('linked.things.delete', 'AdminLinkedThings', 'delete', 'Delete the things');
+            $catalog = new RightCatalog();
+            $catalog->register($right, 'linked');
+            $registry = new ToolRegistry($catalog, $modulesDir);
+            $registry->add(new ToolDefinition('things_create', 'T', 'D', [], [], $right, static fn (): array => [], readOnly: false, objectRights: ['LinkedThing' => ['delete' => $right]]));
+
+            self::assertNotNull($registry->get('things_create'));
+        } finally {
+            @unlink($modulesDir . '/linked');
+            rmdir($modulesDir);
+        }
+    }
+
+    public function testAdd_ObjectRightsOfAModuleWhoseFolderHasCapitals_AreKept(): void
+    {
+        // Rights are named in lower case (mixedcase.*), the folder keeps the case of the module (MixedCase).
+        $right = new ExtensionRight('mixedcase.items.delete', 'AdminMixedCaseItems', 'delete', 'Delete the items');
+        $catalog = new RightCatalog();
+        $catalog->register($right, 'MixedCase');
+        $registry = new ToolRegistry($catalog, self::MODULES_DIR);
+        $registry->add(new ToolDefinition('items_create', 'T', 'D', [], [], $right, static fn (): array => [], readOnly: false, objectRights: ['MixedCaseItem' => ['delete' => $right]]));
+
+        self::assertNotNull($registry->get('items_create'));
+    }
+
+    /**
+     * @param array<mixed> $objectRights
+     */
+    #[DataProvider('invalidObjectRightsProvider')]
+    public function testAdd_InvalidObjectRights_AreRefused(array $objectRights, string $named): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($named);
+
+        (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(self::writeTool($objectRights));
+    }
+
+    public function testAdd_ObjectRightsOnAToolBoundToACoreRight_AreRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('MyModuleReport');
+
+        (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(new ToolDefinition('reports_create', 'T', 'D', [], [], Capability::PRODUCTS_CREATE, static fn (): array => [], readOnly: false, objectRights: ['MyModuleReport' => ['delete' => self::right()]]));
+    }
+
+    /**
+     * @param array<mixed> $objectRights
+     */
+    private static function writeTool(array $objectRights): ToolDefinition
+    {
+        return new ToolDefinition('reports_create', 'T', 'D', [], [], self::right(), static fn (): array => [], readOnly: false, objectRights: $objectRights);
+    }
+
     private function catalog(): RightCatalog
     {
         $catalog = new RightCatalog();
         $catalog->register(self::right(), 'mymodule');
+        $catalog->register(self::otherModuleRight(), 'othermodule');
 
         return $catalog;
     }
@@ -216,6 +359,11 @@ final class ToolRegistryTest extends TestCase
     private static function right(): ExtensionRight
     {
         return new ExtensionRight('mymodule.reports.update', 'AdminMyModuleReports', 'update', 'Update the reports');
+    }
+
+    private static function otherModuleRight(): ExtensionRight
+    {
+        return new ExtensionRight('othermodule.things.delete', 'AdminOtherModuleThings', 'delete', 'Delete the things');
     }
 
     /**

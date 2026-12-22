@@ -75,6 +75,7 @@ final class DryRunContract
             alsoRequires: $tool->alsoRequires,
             undoable: $tool->undoable,
             openWorld: $tool->openWorld,
+            objectRights: $tool->objectRights,
         );
     }
 }
