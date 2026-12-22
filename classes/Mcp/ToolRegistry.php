@@ -264,10 +264,35 @@ final class ToolRegistry
         if (null === $modulesDir || !class_exists($class) || !is_subclass_of($class, \ObjectModel::class)) {
             return false;
         }
-        $file = (new \ReflectionClass($class))->getFileName();
-        $directory = realpath($modulesDir . '/' . $module);
+        // A subclass of a core class (MyProduct extends Product) is a real product: every class between
+        // it and ObjectModel must be the module's own too, or its right would delete core objects.
+        foreach ([$class, ...array_values(class_parents($class) ?: [])] as $ancestor) {
+            if (\ObjectModel::class === $ancestor) {
+                return true;
+            }
+            if (!self::isDefinedIn($ancestor, $modulesDir, $module)) {
+                return false;
+            }
+        }
 
-        return false !== $file && false !== $directory && str_starts_with((string) realpath($file), $directory . DIRECTORY_SEPARATOR);
+        return false;
+    }
+
+    /**
+     * Whether a class is defined under the folder of a module. The name of a right is always in lower
+     * case (RightCatalog), the folder keeps the case of the module name: they are compared in lower case.
+     */
+    private static function isDefinedIn(string $class, string $modulesDir, string $module): bool
+    {
+        $file = (new \ReflectionClass($class))->getFileName();
+        $root = realpath($modulesDir);
+        $path = false === $file ? false : realpath($file);
+        if (false === $root || false === $path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR)) {
+            return false;
+        }
+        $relative = substr($path, strlen($root) + 1);
+
+        return str_contains($relative, DIRECTORY_SEPARATOR) && strtolower(strstr($relative, DIRECTORY_SEPARATOR, true)) === $module;
     }
 
     /**

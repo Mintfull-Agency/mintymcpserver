@@ -110,7 +110,17 @@ final class ObjectRights
 
     public static function isNeverRemoved(string $class): bool
     {
-        return in_array(self::shortName($class), self::NEVER_REMOVED, true);
+        if (in_array(self::shortName($class), self::NEVER_REMOVED, true)) {
+            return true;
+        }
+        // A subclass (MyCustomer extends Customer) is still a customer account.
+        foreach (self::NEVER_REMOVED as $neverRemoved) {
+            if (is_a($class, $neverRemoved, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function shortName(string $class): string

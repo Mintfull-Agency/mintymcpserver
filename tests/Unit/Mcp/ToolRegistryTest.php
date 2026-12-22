@@ -22,6 +22,8 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleReport.php';
 require_once __DIR__ . '/Fixtures/modules/othermodule/OtherModuleThing.php';
+require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleSubclasses.php';
+require_once __DIR__ . '/Fixtures/modules/MixedCase/MixedCaseItem.php';
 
 final class ToolRegistryTest extends TestCase
 {
@@ -270,6 +272,29 @@ final class ToolRegistryTest extends TestCase
         yield 'class that does not exist' => [['MyModuleMissing' => ['delete' => self::right()]], 'MyModuleMissing'];
         yield 'core right instead of a right of the module' => [['MyModuleReport' => ['delete' => Capability::PRODUCTS_DELETE]], 'MyModuleReport'];
         yield 'right of another module' => [['MyModuleReport' => ['delete' => self::otherModuleRight()]], 'MyModuleReport'];
+        // Defined in the module, but an undo would delete a real product with the module's right.
+        yield 'subclass of a core class' => [['MyModuleShopProduct' => ['delete' => self::right()]], 'MyModuleShopProduct'];
+        yield 'subclass of the customer account' => [['MyModuleCustomer' => ['delete' => self::right()]], 'MyModuleCustomer'];
+    }
+
+    public function testAdd_ObjectRightsOnASubclassOfAnotherClassOfTheModule_AreKept(): void
+    {
+        $registry = new ToolRegistry($this->catalog(), self::MODULES_DIR);
+        $registry->add(self::writeTool(['MyModuleArchivedReport' => ['delete' => self::right()]]));
+
+        self::assertNotNull($registry->get('reports_create'));
+    }
+
+    public function testAdd_ObjectRightsOfAModuleWhoseFolderHasCapitals_AreKept(): void
+    {
+        // Rights are named in lower case (mixedcase.*), the folder keeps the case of the module (MixedCase).
+        $right = new ExtensionRight('mixedcase.items.delete', 'AdminMixedCaseItems', 'delete', 'Delete the items');
+        $catalog = new RightCatalog();
+        $catalog->register($right, 'MixedCase');
+        $registry = new ToolRegistry($catalog, self::MODULES_DIR);
+        $registry->add(new ToolDefinition('items_create', 'T', 'D', [], [], $right, static fn (): array => [], readOnly: false, objectRights: ['MixedCaseItem' => ['delete' => $right]]));
+
+        self::assertNotNull($registry->get('items_create'));
     }
 
     /**
