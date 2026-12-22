@@ -1,8 +1,11 @@
 name: PrestaShop 1.7.8 release asset
 
-# Builds the PrestaShop 1.7.8 / PHP 7.4 zip of a published release, smoke tests it, and attaches it
-# to the release as mintymcpserver-ps178-<version>.zip. Best effort (see build/prestashop-1.7.8/README.md):
-# when it fails, the release has no 1.7.8 zip and the main zip is not affected.
+# Builds the PrestaShop 1.7.8 / PHP 7.4 zip of a published release, smoke tests it on PrestaShop
+# 1.7.8.11 (PHP 7.4) and 8.0.5 (PHP 7.4 and 8.1), the versions it is tested on, and attaches it to the
+# release as mintymcpserver-ps178-<version>.zip. Best effort (see build/prestashop-1.7.8/README.md):
+# when any of them fails, the release has no 1.7.8 zip and the main zip is not affected.
+# A dispatch with the tag runs this file from main but checks out the tag in every job: it picks up a
+# repair to this file only, not one under build/ or tests/ (that one needs a new patch release).
 on:
   release:
     types: [published]
@@ -12,8 +15,9 @@ on:
         description: Release tag to build and attach (e.g. v1.5.0)
         required: true
 
-# Read-only by default: the build job runs third-party code (Rector, PHPStan and their Packagist
-# dependencies, setup-php, Docker images). Only the attach job, which runs nothing but gh, can write.
+# Read-only by default: the build and smoke-80 jobs run third-party code (Rector, PHPStan and their
+# Packagist dependencies, setup-php, Docker images). Only the attach job, which runs nothing but gh,
+# can write.
 permissions:
   contents: read
 
@@ -23,6 +27,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # attach waits on it: a stalled step must not hold the zip back for the 360-minute default.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,8 +54,38 @@ jobs:
           path: ${{ runner.temp }}/mintymcpserver-ps178-*.zip
           if-no-files-found: error
 
-  attach:
+  # The zip built above, as attached, on the 8.0.x shops that can only use it (the main zip needs 8.1.0).
+  smoke-80:
     needs: build
+    runs-on: ubuntu-latest
+    # Only the shop install is bounded (INSTALL_TIMEOUT): same bound as integration-matrix in ci.yml.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prestashop: '8.0.5'
+            image: prestashop/prestashop:8.0.5-7.4
+          - prestashop: '8.0.5, PHP 8.1'
+            image: prestashop/prestashop:8.0.5-8.1
+    name: smoke (${{ matrix.prestashop }})
+    steps:
+      # smoke.sh and the integration tests it runs, at the tag of the release.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: mintymcpserver-ps178-release
+          path: ${{ runner.temp }}/zip
+      - name: Unzip
+        run: unzip -q "$RUNNER_TEMP/zip/mintymcpserver-ps178-${TAG#v}.zip" -d "$RUNNER_TEMP/unzipped"
+      - name: Install and smoke test on PrestaShop ${{ matrix.prestashop }}
+        run: PS_IMAGE="${{ matrix.image }}" build/prestashop-1.7.8/ci/smoke.sh "$RUNNER_TEMP/unzipped/mintymcpserver"
+
+  attach:
+    needs: [build, smoke-80]
     runs-on: ubuntu-latest
     permissions:
       contents: write

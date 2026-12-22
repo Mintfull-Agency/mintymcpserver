@@ -79,11 +79,15 @@ pull request, and the build may lag behind `main` until someone repairs this dir
 to `main` do not have to keep it green.
 
 When a GitHub release is published, `.github/workflows/release-ps178.yml` builds the zip of its tag,
-smoke tests it and attaches it to the release as `mintymcpserver-ps178-<version>.zip`. The build
-job, which runs third-party code (Rector, PHPStan, Docker images), has a read-only token that is not
-kept in the checkout; a second job, which only runs `gh release upload`, has the write permission. If it fails,
-that release has no 1.7.8 zip (the main zip is not affected); it can be rerun by hand
-(`workflow_dispatch` with the tag) once the build is repaired. Every CI run also keeps the zip as
+smoke tests it on the same three shops as the CI (1.7.8.11 while building, then the zip itself on
+8.0.5 with PHP 7.4 and 8.1, in parallel) and attaches it to the release as
+`mintymcpserver-ps178-<version>.zip` once all three pass. The `build` and `smoke-80` jobs, which run
+third-party code (Rector, PHPStan, Docker images), have a read-only token that is not kept in the
+checkout; `attach`, which only runs `gh release upload`, is the only job that can write. Each job
+stops after 20 minutes. If any of them fails, that release has no 1.7.8 zip (the main zip is not
+affected). A flaky leg can be retried with "Re-run failed jobs"; `workflow_dispatch` with the tag
+only picks up a repair to the workflow file itself, since every job checks out the tag: a repair
+under `build/` or `tests/` needs a new patch release. Every CI run also keeps the zip as
 the `mintymcpserver-ps178` artifact, for testing.
 
 Locally, with Docker and Rector:
@@ -123,8 +127,8 @@ against the 1.7.8 core.
 ## What was checked (PrestaShop 8.0.5, PHP 7.4.33 and 8.1.34, official images)
 
 - the CI smoke test above, on both PHP versions: syntax, install, core API check, back office boot,
-  then the integration tests (16 tests) and the multistore tests (7 tests), nothing skipped (the
-  order line tools are offered on 8.0, as on 1.7.8).
+  then the integration tests and the multistore tests, nothing skipped (the order line tools are
+  offered on 8.0, as on 1.7.8).
 
 Not checked on 8.0: the back-office screens beyond the boot check, OAuth, PHP 7.2-7.3 and 8.0,
 8.0.0 to 8.0.4.
