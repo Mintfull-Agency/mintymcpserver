@@ -283,7 +283,7 @@ final class AttributeToolAdapterTest extends TestCase
      */
     private function withMeta(AttributeTool $tool, array $meta): AttributeTool
     {
-        return new AttributeTool($tool->module, $tool->class, $tool->method, $tool->name, $tool->title, $tool->description, $tool->properties, $tool->required, $tool->readOnly, $tool->destructive, $tool->idempotent, $meta);
+        return new AttributeTool($tool->module, $tool->class, $tool->method, $tool->name, $tool->title, $tool->description, $tool->properties, $tool->required, $tool->readOnly, $tool->destructive, $tool->idempotent, $meta, $tool->openWorld);
     }
 
     private function context(): AuthContext

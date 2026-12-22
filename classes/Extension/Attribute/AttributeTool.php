@@ -19,6 +19,7 @@ final class AttributeTool
      * @param array<string, array<string, mixed>> $properties JSON Schema of each argument
      * @param list<string> $required
      * @param array<string, mixed> $meta the attribute's "meta" (minty/right, minty/log_arguments, minty/undoable...)
+     * @param bool $openWorld the tool reaches outside the shop (MCP openWorldHint)
      */
     public function __construct(
         public readonly string $module,
@@ -33,6 +34,7 @@ final class AttributeTool
         public readonly bool $destructive,
         public readonly bool $idempotent,
         public readonly array $meta,
+        public readonly bool $openWorld = false,
     ) {
     }
 }

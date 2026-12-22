@@ -125,7 +125,8 @@ final class PrettyBlocksComposeTools implements ToolProviderInterface
                 fn (Args $args, AuthContext $ctx): array => $this->withMedia(fn (): array => $this->addBlock($args, $ctx), 'pb_add_block', $ctx),
                 readOnly: false,
                 destructive: false,
-                idempotent: false
+                idempotent: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'pb_update_block',
@@ -139,7 +140,8 @@ final class PrettyBlocksComposeTools implements ToolProviderInterface
                 fn (Args $args, AuthContext $ctx): array => $this->withMedia(fn (): array => $this->updateBlock($args, $ctx), 'pb_update_block', $ctx),
                 readOnly: false,
                 destructive: true,
-                idempotent: true
+                idempotent: true,
+                openWorld: true
             ),
             new ToolDefinition(
                 'pb_delete_block',
@@ -199,7 +201,8 @@ final class PrettyBlocksComposeTools implements ToolProviderInterface
                 fn (Args $args, AuthContext $ctx): array => $this->withMedia(fn (): array => $this->addItem($args, $ctx), 'pb_add_item', $ctx),
                 readOnly: false,
                 destructive: false,
-                idempotent: false
+                idempotent: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'pb_remove_item',

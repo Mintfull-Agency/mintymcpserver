@@ -126,7 +126,8 @@ final class CustomerMessageTools implements ToolProviderInterface
                 // The texts are messages to customers: the audit log keeps the call, not them.
                 logArguments: false,
                 alsoRequires: [Capability::CUSTOMERS_READ, Capability::CART_RULES_READ],
-                undoable: false
+                undoable: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'customer_messages_list',

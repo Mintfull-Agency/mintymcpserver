@@ -84,7 +84,8 @@ final class OrderRefundTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The order page requires "update" AND "delete" on Orders for refunds, returns and product cancellations.
-                alsoRequires: [Capability::ORDERS_DELETE]
+                alsoRequires: [Capability::ORDERS_DELETE],
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_refund_standard',
@@ -114,7 +115,8 @@ final class OrderRefundTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The order page requires "update" AND "delete" on Orders for refunds, returns and product cancellations.
-                alsoRequires: [Capability::ORDERS_DELETE]
+                alsoRequires: [Capability::ORDERS_DELETE],
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_return_products',
@@ -147,7 +149,8 @@ final class OrderRefundTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The order page requires "update" AND "delete" on Orders for refunds, returns and product cancellations.
-                alsoRequires: [Capability::ORDERS_DELETE]
+                alsoRequires: [Capability::ORDERS_DELETE],
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_cancel_products',
@@ -173,7 +176,8 @@ final class OrderRefundTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The order page requires "update" AND "delete" on Orders for refunds, returns and product cancellations.
-                alsoRequires: [Capability::ORDERS_DELETE]
+                alsoRequires: [Capability::ORDERS_DELETE],
+                openWorld: true
             ),
         ];
     }
