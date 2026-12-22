@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Admin\TabPath;
 use Mintfull\MintyMcpServer\Catalog\Images\DroppedImageStore;
 use Mintfull\MintyMcpServer\Catalog\Images\ImageFingerprint;
 use Mintfull\MintyMcpServer\Catalog\Images\ImagePreparer;
+use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
 use Mintfull\MintyMcpServer\Catalog\Images\PhotoAttachments;
 use Mintfull\MintyMcpServer\Catalog\Images\PhotoFolders;
 use Mintfull\MintyMcpServer\Catalog\Images\PhotoOrder;
@@ -66,7 +67,7 @@ final class CatalogImageTools implements ToolProviderInterface
 
         return new self(
             new DroppedImageStore($preparer),
-            new ProductImageAttacher($preparer),
+            new ProductImageAttacher($preparer, new ImageRemover($db, $logger)),
             new ProductFinder(),
             new PhotoTargets(),
             $preparer,

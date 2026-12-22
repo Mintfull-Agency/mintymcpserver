@@ -30,7 +30,8 @@ final class OrderTools implements ToolProviderInterface
                 'Search orders',
                 'Lists orders (read only), newest first by default, with totals in the order currency and current status. '
                 . 'valid=true keeps only orders counted in sales (paid or being processed). Customer names and emails are masked '
-                . 'unless this connection holds personal_data.read.',
+                . 'unless this connection holds personal_data.read. id_cart_rule keeps the orders that used this voucher '
+                . '(get its id with cart_rules_search), so a question about one code reads only its orders.',
                 [
                     'date_from' => Schema::dateTime('Orders placed on or after.'),
                     'date_to' => Schema::dateTime('Orders placed on or before.'),
@@ -38,6 +39,7 @@ final class OrderTools implements ToolProviderInterface
                     'id_customer' => Schema::id('Orders of this customer.'),
                     'reference' => Schema::string('Exact order reference (e.g. XKBKNABJK).'),
                     'payment' => Schema::string('Payment method name contains this text.'),
+                    'id_cart_rule' => Schema::id('Orders that used this voucher (cart rule id, see cart_rules_search).'),
                     'valid' => Schema::boolean('Only valid (true) or only invalid (false) orders.'),
                     'sort' => Schema::enum(['date_desc', 'date_asc', 'total_desc'], 'Sort order, date_desc by default.'),
                 ] + Schema::pagination(),
@@ -51,6 +53,7 @@ final class OrderTools implements ToolProviderInterface
                         'id_customer' => $args->int('id_customer', null, 1),
                         'reference' => $args->string('reference', null, 32),
                         'payment' => $args->string('payment', null, 64),
+                        'id_cart_rule' => $args->int('id_cart_rule', null, 1),
                         'valid' => $args->bool('valid'),
                     ],
                     $ctx->idShop,
@@ -160,7 +163,8 @@ final class OrderTools implements ToolProviderInterface
                 ),
                 readOnly: false,
                 idempotent: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_update',
@@ -193,7 +197,8 @@ final class OrderTools implements ToolProviderInterface
                 readOnly: false,
                 destructive: true,
                 idempotent: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_cancel',
@@ -222,7 +227,8 @@ final class OrderTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The back office cancels an order with "update" AND "delete" on the Orders page.
-                alsoRequires: [Capability::ORDERS_UPDATE]
+                alsoRequires: [Capability::ORDERS_UPDATE],
+                openWorld: true
             ),
         ];
     }

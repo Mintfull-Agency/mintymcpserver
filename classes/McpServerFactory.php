@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer;
 
+use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
+use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Extension\ExtensionLoader;
@@ -66,6 +68,7 @@ use Mintfull\MintyMcpServer\Tool\CmsTools;
 use Mintfull\MintyMcpServer\Tool\CustomerTools;
 use Mintfull\MintyMcpServer\Tool\OrderTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksComposeTools;
+use Mintfull\MintyMcpServer\Tool\PrettyBlocksPreviewTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksReadTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksTranslationTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksWriteTools;
@@ -190,6 +193,7 @@ final class McpServerFactory
             new StockWriter($stockRepository, $stockService, new StockGateway($logger), $logger),
             $stockService,
             $priceGuard,
+            new ProductRemover($db, new ImageRemover($db, $logger), $logger),
         ), $languages));
         $registry->addProvider(ProductDuplicateTools::create($db, $logger));
         $customers = new CustomerRepository($db);
@@ -216,12 +220,14 @@ final class McpServerFactory
             $registry->addProvider(new GuardedToolProvider(PrettyBlocksWriteTools::create($db, $logger), $prettyBlocks, $moduleGuard));
             $registry->addProvider(new GuardedToolProvider(PrettyBlocksComposeTools::create($db, $logger), $prettyBlocks, $moduleGuard));
             $registry->addProvider(new GuardedToolProvider(PrettyBlocksTranslationTools::create($db, $logger), $prettyBlocks, $moduleGuard));
+            $registry->addProvider(new GuardedToolProvider(PrettyBlocksPreviewTools::create($db, $logger), $prettyBlocks, $moduleGuard));
         } else {
             // Their names stay built-in: no other module may take them where PrettyBlocks is missing.
             $registry->reserveNamesOf(PrettyBlocksReadTools::create($db, $logger));
             $registry->reserveNamesOf(PrettyBlocksWriteTools::create($db, $logger));
             $registry->reserveNamesOf(PrettyBlocksComposeTools::create($db, $logger));
             $registry->reserveNamesOf(PrettyBlocksTranslationTools::create($db, $logger));
+            $registry->reserveNamesOf(PrettyBlocksPreviewTools::create($db, $logger));
         }
 
         // [providers:orders] (keep this marker: tools of this group are registered below it)

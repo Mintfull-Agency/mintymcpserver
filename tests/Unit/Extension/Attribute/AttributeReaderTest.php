@@ -74,6 +74,12 @@ final class AttributeReaderTest extends TestCase
         // No annotations: the MCP defaults make it a write tool.
         self::assertFalse($weather->readOnly);
         self::assertTrue($weather->destructive);
+        self::assertTrue($weather->openWorld);
+    }
+
+    public function testRead_OpenWorldHintFalse_StaysInsideTheShop(): void
+    {
+        self::assertFalse($this->read(BlockTools::class, 'everblock')['everblock_blocks_list']->openWorld);
     }
 
     public function testRead_ArrayParameters_AlwaysDescribeTheirItems(): void

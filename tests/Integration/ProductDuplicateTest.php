@@ -11,20 +11,14 @@ final class ProductDuplicateTest extends IntegrationTestCase
 {
     private const SOURCE = 1;
 
-    /** Tables that hold rows of a product, deleted with it. */
-    private const TABLES = [
-        'product', 'product_shop', 'product_lang', 'product_attribute', 'image', 'image_shop', 'specific_price',
-        'category_product', 'feature_product', 'stock_available', 'product_supplier', 'product_download',
-    ];
-
     public function testProductDuplicate_ThenRevert_CopiesTheProductAndLeavesNothingBehind(): void
     {
-        $source = self::rowCounts(self::SOURCE);
+        $source = self::productRows(self::SOURCE);
         $result = self::tool('product_duplicate', ['id_product' => self::SOURCE, 'dry_run' => false]);
         $idCopy = (int) $result['id_product'];
 
         self::assertNotSame(self::SOURCE, $idCopy);
-        $copy = self::rowCounts($idCopy);
+        $copy = self::productRows($idCopy);
         foreach (['product_attribute', 'image', 'specific_price', 'category_product', 'feature_product'] as $table) {
             self::assertSame($source[$table], $copy[$table], $table);
         }
@@ -43,20 +37,7 @@ final class ProductDuplicateTest extends IntegrationTestCase
         $change = self::one('SELECT id_change_set FROM ps_mintymcpserver_change WHERE object_type = ? AND object_id = ?', ['Product', $idCopy]);
         self::tool('change_revert', ['change_id' => (int) $change['id_change_set'], 'dry_run' => false]);
 
-        self::assertSame(array_fill_keys(self::TABLES, 0), self::rowCounts($idCopy), 'rows of the copy after the undo');
-        self::assertSame($source, self::rowCounts(self::SOURCE), 'rows of the source');
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private static function rowCounts(int $idProduct): array
-    {
-        $counts = [];
-        foreach (self::TABLES as $table) {
-            $counts[$table] = self::countRows('ps_' . $table . ' WHERE id_product = ?', [$idProduct]);
-        }
-
-        return $counts;
+        self::assertSame(array_fill_keys(self::PRODUCT_TABLES, 0), self::productRows($idCopy), 'rows of the copy after the undo');
+        self::assertSame($source, self::productRows(self::SOURCE), 'rows of the source');
     }
 }

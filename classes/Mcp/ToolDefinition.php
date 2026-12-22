@@ -23,6 +23,9 @@ final class ToolDefinition
      * @param list<RightInterface> $alsoRequires complementary rights (e.g. personal data for addresses)
      * @param bool|null $undoable false: the history does not record this write tool (sent e-mails,
      *                            payments...); null: the default rule of History\UndoPolicy
+     * @param bool $openWorld true: the tool reaches outside the shop (it downloads a file from an address
+     *                       given by the caller, or e-mails a customer), announced as the MCP
+     *                       openWorldHint so that a client can ask the user before the call
      * @param array<class-string, array{delete: RightInterface}> $objectRights for each ObjectModel class of
      *                                                                   the module the tool creates, the module's right to delete it, which undoing
      *                                                                   the creation requires (History\ObjectRights covers core classes only);
@@ -44,6 +47,7 @@ final class ToolDefinition
         public readonly bool $logArguments = true,
         public readonly array $alsoRequires = [],
         public readonly ?bool $undoable = null,
+        public readonly bool $openWorld = false,
         public readonly array $objectRights = [],
     ) {
     }
@@ -71,6 +75,7 @@ final class ToolDefinition
             $this->logArguments,
             $this->alsoRequires,
             $this->undoable,
+            $this->openWorld,
             $this->objectRights,
         );
     }
@@ -109,7 +114,7 @@ final class ToolDefinition
                 'readOnlyHint' => $this->readOnly,
                 'destructiveHint' => $this->destructive,
                 'idempotentHint' => $this->idempotent,
-                'openWorldHint' => false,
+                'openWorldHint' => $this->openWorld,
             ],
         ];
     }

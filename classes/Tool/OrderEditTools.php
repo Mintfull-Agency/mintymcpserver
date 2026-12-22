@@ -264,7 +264,8 @@ final class OrderEditTools implements ToolProviderInterface
                 Capability::ORDERS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->editor->resendStatusEmail($args->requireInt('id_order', 1), $ctx->idShop, $ctx->idLang, $ctx->employee),
                 readOnly: false,
-                idempotent: false
+                idempotent: false,
+                openWorld: true
             ),
         ];
     }

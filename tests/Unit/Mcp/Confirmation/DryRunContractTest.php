@@ -68,6 +68,7 @@ final class DryRunContractTest extends TestCase
             logArguments: false,
             alsoRequires: [Capability::PERSONAL_DATA_READ],
             undoable: true,
+            openWorld: true,
             objectRights: ['MyModuleItem' => ['delete' => Capability::PRODUCTS_DELETE]],
         );
 
@@ -79,6 +80,14 @@ final class DryRunContractTest extends TestCase
                 self::assertSame($property->getValue($tool), $property->getValue($copy), $property->getName());
             }
         }
+    }
+
+    public function testWithConfirmationArgument_OpenWorldTool_StaysOpenWorld(): void
+    {
+        $tool = self::tool(['dry_run' => ['type' => 'boolean']]);
+        $openWorld = new ToolDefinition($tool->name, $tool->title, $tool->description, $tool->properties, $tool->required, $tool->capability, $tool->handler, readOnly: false, destructive: true, idempotent: false, openWorld: true);
+
+        self::assertTrue(DryRunContract::withConfirmationArgument($openWorld)->openWorld);
     }
 
     public function testRegistry_ReadOnlyOrWithoutDryRun_IsUnchanged(): void

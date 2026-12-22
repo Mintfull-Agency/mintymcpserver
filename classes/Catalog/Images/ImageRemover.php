@@ -15,7 +15,7 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
  *   formats: it throws an \Error.
  *
  * Product::delete() gives up in both cases too, and leaves the categories, features, specific prices...
- * of a product that no longer exists: delete its images with this class first.
+ * of a product that no longer exists: see ProductRemover.
  */
 class ImageRemover
 {
@@ -44,10 +44,33 @@ class ImageRemover
      */
     public function removeAllOf(int $idProduct): bool
     {
+        return $this->removeImages($idProduct, $this->imagesOf($idProduct));
+    }
+
+    /**
+     * @return list<int> every image of the product, whatever shop shows it
+     */
+    public function imagesOf(int $idProduct): array
+    {
         $rows = $this->db->executeS('SELECT `id_image` FROM `' . _DB_PREFIX_ . 'image` WHERE `id_product` = ' . $idProduct, true, false);
+
+        return array_map(static fn (array $row): int => (int) $row['id_image'], is_array($rows) ? array_values($rows) : []);
+    }
+
+    /**
+     * Deletes these images, and the files of those whose rows the core already deleted before it stopped.
+     *
+     * @param list<int> $imageIds images of the product, or that were
+     */
+    public function removeImages(int $idProduct, array $imageIds): bool
+    {
         $removed = true;
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $image = new \Image((int) $row['id_image']);
+        foreach ($imageIds as $idImage) {
+            if (!$this->exists($idImage)) {
+                $removed = $this->finish($idImage, $idProduct, static fn (): bool => false) && $removed;
+                continue;
+            }
+            $image = new \Image($idImage);
             $removed = \Validate::isLoadedObject($image) && $this->remove($image) && $removed;
         }
 

@@ -157,7 +157,8 @@ final class AttributeTools implements ToolProviderInterface
                 ['attribute_group_id', 'name'],
                 Capability::ATTRIBUTES_CREATE,
                 fn (Args $args, AuthContext $ctx): array => $this->createValue($args, $ctx),
-                readOnly: false
+                readOnly: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'attribute_value_update',
@@ -177,7 +178,8 @@ final class AttributeTools implements ToolProviderInterface
                 ['attribute_value_id'],
                 Capability::ATTRIBUTES_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->updateValue($args, $ctx),
-                readOnly: false
+                readOnly: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'attribute_value_delete',

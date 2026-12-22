@@ -20,6 +20,7 @@ use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\DenialReason;
 use Mintfull\MintyMcpServer\Security\RateLimiter;
 use Mintfull\MintyMcpServer\Support\Args;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -41,10 +42,37 @@ final class CompactToolListTest extends TestCase
             ['shop_get_context', CompactToolList::SEARCH_TOOL, CompactToolList::READ_TOOL, CompactToolList::WRITE_TOOL, CompactToolList::BATCH_TOOL],
             array_column($response['result']['tools'], 'name')
         );
-        $write = $response['result']['tools'][3]['annotations'];
+        $annotations = array_column($response['result']['tools'], 'annotations', 'name');
+        $write = $annotations[CompactToolList::WRITE_TOOL];
         self::assertTrue($write['destructiveHint']);
         self::assertFalse($write['readOnlyHint']);
-        self::assertTrue($response['result']['tools'][2]['annotations']['readOnlyHint']);
+        self::assertTrue($annotations[CompactToolList::READ_TOOL]['readOnlyHint']);
+        // The write runners may run a tool that reaches outside the shop; no read-only tool does here.
+        self::assertTrue($write['openWorldHint']);
+        self::assertTrue($annotations[CompactToolList::BATCH_TOOL]['openWorldHint']);
+        self::assertFalse($annotations[CompactToolList::READ_TOOL]['openWorldHint']);
+        self::assertFalse($annotations[CompactToolList::SEARCH_TOOL]['openWorldHint']);
+    }
+
+    #[DataProvider('openWorldToolProvider')]
+    public function testReadRunner_OpenWorldTool_IsOpenWorldOnlyWhenTheToolIsReadOnly(bool $readOnly, bool $expected): void
+    {
+        $registry = new ToolRegistry();
+        $registry->add(new ToolDefinition('other_module_tool', 'Tool', 'Tool of another module.', [], [], Capability::PRODUCTS_UPDATE, static fn (): array => [], readOnly: $readOnly, openWorld: true));
+
+        $runner = (new CompactToolList($registry))->definition(CompactToolList::READ_TOOL);
+
+        self::assertNotNull($runner);
+        self::assertSame($expected, $runner->openWorld);
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function openWorldToolProvider(): iterable
+    {
+        yield 'read-only tool: the read runner can run it' => [true, true];
+        yield 'write tool: the read runner refuses it' => [false, false];
     }
 
     public function testToolsList_FullMode_IsUnchanged(): void

@@ -98,7 +98,8 @@ final class CompanyTools implements ToolProviderInterface
                 ['name'],
                 Capability::BRANDS_CREATE,
                 fn (Args $args, AuthContext $ctx): array => $this->createCompany(self::BRAND, $args, $ctx),
-                readOnly: false
+                readOnly: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'manufacturer_update',
@@ -109,7 +110,8 @@ final class CompanyTools implements ToolProviderInterface
                 ['manufacturer_id'],
                 Capability::BRANDS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->updateCompany(self::BRAND, $args, $ctx),
-                readOnly: false
+                readOnly: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'manufacturer_delete',
@@ -234,7 +236,8 @@ final class CompanyTools implements ToolProviderInterface
                 Capability::SUPPLIERS_CREATE,
                 fn (Args $args, AuthContext $ctx): array => $this->createCompany(self::SUPPLIER, $args, $ctx),
                 readOnly: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'supplier_update',
@@ -246,7 +249,8 @@ final class CompanyTools implements ToolProviderInterface
                 Capability::SUPPLIERS_UPDATE,
                 fn (Args $args, AuthContext $ctx): array => $this->updateCompany(self::SUPPLIER, $args, $ctx),
                 readOnly: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'supplier_delete',
