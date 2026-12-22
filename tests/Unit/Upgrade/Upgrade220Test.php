@@ -32,7 +32,7 @@ final class Upgrade220Test extends TestCase
 
         self::assertTrue(\upgrade_module_2_2_0(new \MintyMcpServer()));
 
-        foreach (['mintymcpserver_customer_message', 'mintymcpserver_customer_message_optout'] as $table) {
+        foreach (['mintymcpserver_customer_message', 'mintymcpserver_customer_message_optout', 'mintymcpserver_pb_preview'] as $table) {
             self::assertNotEmpty(
                 array_filter($db->queries, static fn (string $sql): bool => str_contains($sql, 'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . $table . '`')),
                 $table . ' is not created'

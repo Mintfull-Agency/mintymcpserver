@@ -47,6 +47,7 @@ AVAILABILITY = {
     'PrettyBlocksWriteTools.php': 'prettyblocks',
     'PrettyBlocksComposeTools.php': 'prettyblocks',
     'PrettyBlocksTranslationTools.php': 'prettyblocks',
+    'PrettyBlocksPreviewTools.php': 'prettyblocks',
     'OrderLineTools.php': 'prestashop_9.0_9.1',
     'ProductCommentTools.php': 'productcomments',
     'CompactToolList.php': 'compact_mode',

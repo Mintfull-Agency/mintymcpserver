@@ -31,4 +31,18 @@ final class DynamicZones
 
         return null;
     }
+
+    /**
+     * Entity whose native content the zone replaces, null for an ordinary zone.
+     *
+     * @return array{variable: 'product'|'category'|'cms', id: int}|null variable: the Smarty variable its native block reads
+     */
+    public static function entity(string $zone): ?array
+    {
+        if (null === self::nativeBlock($zone) || 1 !== preg_match('~^(product|category|cms)-.*-(\d+)$~', $zone, $matches)) {
+            return null;
+        }
+
+        return ['variable' => $matches[1], 'id' => (int) $matches[2]];
+    }
 }

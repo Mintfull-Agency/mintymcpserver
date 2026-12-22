@@ -28,7 +28,7 @@
    },
    "description": "PrestaShop 8.1+ and 9 module that runs an MCP server inside the shop, so that an AI assistant (Claude, ChatGPT, Codex, or any other MCP client) can read and change the shop. Login with OAuth 2.1 or personal access keys; rights bounded by the PrestaShop profile of the employee; audit log; change history with undo; extension hooks for other modules.",
    "featureList": [
-    "223 MCP tools, plus 4 compact mode tools",
+    "224 MCP tools, plus 4 compact mode tools",
     "OAuth 2.1 with PKCE, dynamic client registration, optional e-mail code",
     "Effective rights = module settings ∩ token rights ∩ PrestaShop employee profile",
     "Audit log of every tool call",
@@ -537,7 +537,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <tr><th scope="row"><code>upgrade-1.5.0.php</code></th><td>Declares the extension hook <code>actionMintyMcpServerOrderDocuments</code>, through which other modules add their files to an order export (<code>orders_export_documents</code>). Hooks already declared are left alone. A failure is logged and does not block the upgrade: PrestaShop creates the hook anyway when a module registers on it.</td></tr>
 <tr><th scope="row"><code>upgrade-2.0.0.php</code></th><td>Creates the table of the <code>order_create</code> idempotency keys (the queries of <code>sql/install.php</code> are idempotent). Connections and rights stay as they are.</td></tr>
 <tr><th scope="row"><code>upgrade-2.1.0.php</code></th><td>Creates the table of the confirmation tokens of the dry runs (the queries of <code>sql/install.php</code> are idempotent) and stores the setting "Confirm risky writes with their simulation" <strong>off</strong> on every shop, so that existing clients and scripts keep writing as before. To require the <code>confirmation_token</code> of the dry run before a tool that offers <code>dry_run</code> writes, tick it in Settings &gt; Advanced options. New installations start with it on. Connections and rights stay as they are.</td></tr>
-<tr><th scope="row"><code>upgrade-2.2.0.php</code></th><td>Creates the tables of the thank-you and goodwill e-mails sent and of the customers who unsubscribed from them (the queries of <code>sql/install.php</code> are idempotent), registers the <code>actionListMailThemes</code> hook and builds the e-mail templates with the e-mail theme in use for the languages that have none (the English and French files shipped with the module stay; Design &gt; Email Theme &gt; Generate emails rebuilds them with the shop's theme). The new right <code>customer_messages.send</code> stays closed until an administrator opens it. Connections and the other rights stay as they are.</td></tr>
+<tr><th scope="row"><code>upgrade-2.2.0.php</code></th><td>Creates the tables of the thank-you and goodwill e-mails sent, of the customers who unsubscribed from them and of the <code>pb_preview</code> drafts (the queries of <code>sql/install.php</code> are idempotent), registers the <code>actionListMailThemes</code> hook and builds the e-mail templates with the e-mail theme in use for the languages that have none (the English and French files shipped with the module stay; Design &gt; Email Theme &gt; Generate emails rebuilds them with the shop's theme). The new right <code>customer_messages.send</code> stays closed until an administrator opens it. Connections and the other rights stay as they are.</td></tr>
 </tbody></table></div>
 <p>A shop that upgrades the module keeps the full list of tools (the compact mode setting does not exist there); a new installation starts in compact mode.</p>
 </section>
@@ -930,7 +930,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <section id="tool-reference" aria-labelledby="tool-reference-title">
 <h2 id="tool-reference-title">Tool reference</h2>
 <!-- tool-counts:start -->
-<p class="counts">The module declares <strong>223 tools</strong>: 199 always offered, 18 only if the PrettyBlocks module is active, 3 only if the productcomments module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 4 compact mode tools. 100 tools read, 123 write; 64 accept <code>dry_run</code>; the writes of 91 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
+<p class="counts">The module declares <strong>224 tools</strong>: 199 always offered, 19 only if the PrettyBlocks module is active, 3 only if the productcomments module is active, 3 only on PrestaShop 8.1 to 9.1. On top of them come the 4 compact mode tools. 101 tools read, 123 write; 64 accept <code>dry_run</code>; the writes of 91 tools are recorded in the history. The module also offers 7 prompts. A connection only sees the tools its rights allow.</p>
 <!-- tool-counts:end -->
 <p>How to read the columns:</p>
 <ul>
@@ -1260,7 +1260,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 </tbody></table></div>
 </section>
 <section id="tools-prettyblocks" aria-labelledby="tools-prettyblocks-title">
-<h3 id="tools-prettyblocks-title">PrettyBlocks (18)</h3>
+<h3 id="tools-prettyblocks-title">PrettyBlocks (19)</h3>
 <p>Offered only if the PrettyBlocks module is active on the shop. Their names stay reserved even without PrettyBlocks. Every write also keeps a revision of the block (20 per block), which <code>pb_restore_block</code> can restore.</p>
 <div class="table-wrap"><table class="tools">
 <caption>Tools of the "PrettyBlocks" domain</caption>
@@ -1278,6 +1278,7 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
 <tr id="tool-pb_add_block"><th scope="row"><code>pb_add_block</code></th><td>Adds a block to a zone in one language; remote media copied to the shop.</td><td><code>content.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-pb_update_block"><th scope="row"><code>pb_update_block</code></th><td>Changes some fields of a block; either every value is written or none.</td><td><code>content.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
 <tr id="tool-pb_delete_block"><th scope="row"><code>pb_delete_block</code></th><td>Deletes a block from its zone, in its language only.</td><td><code>content.update</code></td><td>write, destructive</td><td>no</td><td>yes</td></tr>
+<tr id="tool-pb_preview"><th scope="row"><code>pb_preview</code></th><td>Shows a zone as it would look after some changes, on a temporary page of the shop theme, without changing the shop.</td><td><code>content.update</code></td><td>read</td><td>no</td><td>not applicable</td></tr>
 <tr id="tool-pb_duplicate_block"><th scope="row"><code>pb_duplicate_block</code></th><td>Copies a block as it is into the same zone or another one of the same language.</td><td><code>content.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-pb_move_block"><th scope="row"><code>pb_move_block</code></th><td>Moves a block within its zone or to another zone of the same language.</td><td><code>content.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
 <tr id="tool-pb_add_item"><th scope="row"><code>pb_add_item</code></th><td>Adds a repeatable item to a block (slide, card, link...).</td><td><code>content.update</code></td><td>write</td><td>no</td><td>yes</td></tr>
@@ -1464,13 +1465,13 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
  "module_version": "2.2.0",
  "generated_by": "bin/build-tool-catalog.py",
  "counts": {
-  "total_regular": 223,
+  "total_regular": 224,
   "always": 199,
-  "prettyblocks": 18,
+  "prettyblocks": 19,
   "productcomments": 3,
   "prestashop_9.0_9.1": 3,
   "compact_mode": 4,
-  "read_only": 100,
+  "read_only": 101,
   "write": 123,
   "dry_run": 64,
   "recorded_in_history": 91
@@ -4595,6 +4596,22 @@ python3 bin/build-tool-catalog.py   # regenerates the tool catalog of this page<
    "idempotent": true,
    "dry_run": false,
    "recorded_in_history": true,
+   "availability": "prettyblocks"
+  },
+  {
+   "name": "pb_preview",
+   "title": "PrettyBlocks: preview changes",
+   "description": "Shows a zone as it would look after some changes, on a temporary page of the shop theme, without changing the shop.",
+   "group": "prettyblocks",
+   "group_label": "PrettyBlocks",
+   "rights": [
+    "content.update"
+   ],
+   "read_only": true,
+   "destructive": false,
+   "idempotent": true,
+   "dry_run": false,
+   "recorded_in_history": false,
    "availability": "prettyblocks"
   },
   {
