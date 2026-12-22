@@ -20,8 +20,13 @@ use Mintfull\MintyMcpServer\Security\RightInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleReport.php';
+require_once __DIR__ . '/Fixtures/modules/othermodule/OtherModuleThing.php';
+
 final class ToolRegistryTest extends TestCase
 {
+    public const MODULES_DIR = __DIR__ . '/Fixtures/modules';
+
     public function testAdd_ToolBoundToACapabilityCase_StillWorks(): void
     {
         $registry = new ToolRegistry($this->catalog());
@@ -239,7 +244,7 @@ final class ToolRegistryTest extends TestCase
 
     public function testAdd_ObjectRightsForAModuleClass_AreKept(): void
     {
-        $registry = new ToolRegistry($this->catalog());
+        $registry = new ToolRegistry($this->catalog(), self::MODULES_DIR);
         $registry->add(self::writeTool(['MyModuleReport' => ['delete' => self::right()]]));
 
         self::assertSame('mymodule.reports.update', $registry->get('reports_create')?->objectRights['MyModuleReport']['delete']->id());
@@ -258,6 +263,13 @@ final class ToolRegistryTest extends TestCase
         yield 'no delete key' => [['MyModuleReport' => ['create' => Capability::PRODUCTS_CREATE]], 'MyModuleReport'];
         yield 'not a right' => [['MyModuleReport' => ['delete' => 'mymodule.reports.update']], 'MyModuleReport'];
         yield 'right no module declared' => [['MyModuleReport' => ['delete' => new ExtensionRight('mymodule.undeclared', 'AdminMyModule', 'delete', 'Undeclared')]], 'mymodule.undeclared'];
+        // A core class the maps do not cover: an undo would delete an employee account with a module right.
+        yield 'core class outside the maps' => [['Employee' => ['delete' => self::right()]], 'Employee'];
+        yield 'class of another module' => [['OtherModuleThing' => ['delete' => self::right()]], 'OtherModuleThing'];
+        yield 'class of the module that is not an ObjectModel' => [['MyModuleReportFormatter' => ['delete' => self::right()]], 'MyModuleReportFormatter'];
+        yield 'class that does not exist' => [['MyModuleMissing' => ['delete' => self::right()]], 'MyModuleMissing'];
+        yield 'core right instead of a right of the module' => [['MyModuleReport' => ['delete' => Capability::PRODUCTS_DELETE]], 'MyModuleReport'];
+        yield 'right of another module' => [['MyModuleReport' => ['delete' => self::otherModuleRight()]], 'MyModuleReport'];
     }
 
     /**
@@ -269,7 +281,15 @@ final class ToolRegistryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage($named);
 
-        (new ToolRegistry($this->catalog()))->add(self::writeTool($objectRights));
+        (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(self::writeTool($objectRights));
+    }
+
+    public function testAdd_ObjectRightsOnAToolBoundToACoreRight_AreRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('MyModuleReport');
+
+        (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(new ToolDefinition('reports_create', 'T', 'D', [], [], Capability::PRODUCTS_CREATE, static fn (): array => [], readOnly: false, objectRights: ['MyModuleReport' => ['delete' => self::right()]]));
     }
 
     /**
@@ -284,6 +304,7 @@ final class ToolRegistryTest extends TestCase
     {
         $catalog = new RightCatalog();
         $catalog->register(self::right(), 'mymodule');
+        $catalog->register(self::otherModuleRight(), 'othermodule');
 
         return $catalog;
     }
@@ -291,6 +312,11 @@ final class ToolRegistryTest extends TestCase
     private static function right(): ExtensionRight
     {
         return new ExtensionRight('mymodule.reports.update', 'AdminMyModuleReports', 'update', 'Update the reports');
+    }
+
+    private static function otherModuleRight(): ExtensionRight
+    {
+        return new ExtensionRight('othermodule.things.delete', 'AdminOtherModuleThings', 'delete', 'Delete the things');
     }
 
     /**

@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\ExtensionRight;
 use Mintfull\MintyMcpServer\Security\RightCatalog;
 use Mintfull\MintyMcpServer\Security\RightInterface;
 
@@ -41,8 +42,9 @@ final class ToolRegistry
 
     /**
      * @param RightCatalog|null $rights when given, a tool or prompt bound to a module right the catalog does not know is refused
+     * @param string|null $modulesDir where the classes named in objectRights must be defined (_PS_MODULE_DIR_ by default)
      */
-    public function __construct(private readonly ?RightCatalog $rights = null)
+    public function __construct(private readonly ?RightCatalog $rights = null, private readonly ?string $modulesDir = null)
     {
         foreach (CompactToolList::META_TOOLS as $name) {
             $this->reserved[$name] = true;
@@ -229,22 +231,43 @@ final class ToolRegistry
     }
 
     /**
-     * objectRights name classes of the module, as get_class() gives them, each with the write right
-     * an undo of its creation requires. A class whose undo rights the server sets itself is refused:
-     * a module can neither lower them nor make a created customer account removable.
+     * objectRights name ObjectModel classes of the tool's module, as get_class() gives them, each with
+     * the write right of that module an undo of its creation requires. The module is the one of the
+     * tool's own right, which RightRegistrar binds to the module that declared it, and the class must be
+     * defined in that module's directory: a tool can neither lower the undo right of a core class
+     * (Employee, Order...) nor the one of another module's class. Classes the server sets the undo
+     * rights of itself are refused too: a module can neither lower them nor make a created customer
+     * account removable.
      */
     private function assertValidObjectRights(ToolDefinition $tool): void
     {
         foreach ($tool->objectRights as $class => $rights) {
             $class = (string) $class;
-            if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*\z/', $class) || ObjectRights::isCovered($class)) {
-                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights only takes ObjectModel classes of its module, written as get_class() gives them; "%s" is not one.', $tool->name, $class));
+            $module = $tool->capability instanceof ExtensionRight ? $tool->capability->module() : null;
+            if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*\z/', $class) || ObjectRights::isCovered($class)
+                || null === $module || !$this->isObjectModelOf($class, $module)
+            ) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights only takes ObjectModel classes defined in the directory of the module of its right, written as get_class() gives them; "%s" is not one.', $tool->name, $class));
             }
-            if (!is_array($rights) || ['delete'] !== array_keys($rights) || !$rights['delete'] instanceof RightInterface || !$rights['delete']->isWrite()) {
-                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights["%s"] must be ["delete" => the write right that undoing its creation requires].', $tool->name, $class));
+            if (!is_array($rights) || ['delete'] !== array_keys($rights) || !$rights['delete'] instanceof ExtensionRight
+                || !$rights['delete']->isWrite() || $rights['delete']->module() !== $module
+            ) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": objectRights["%s"] must be ["delete" => the write right of module %s that undoing its creation requires].', $tool->name, $class, $module));
             }
             $this->assertKnownRights('Tool', $tool->name, [$rights['delete']]);
         }
+    }
+
+    private function isObjectModelOf(string $class, string $module): bool
+    {
+        $modulesDir = $this->modulesDir ?? (defined('_PS_MODULE_DIR_') ? (string) constant('_PS_MODULE_DIR_') : null);
+        if (null === $modulesDir || !class_exists($class) || !is_subclass_of($class, \ObjectModel::class)) {
+            return false;
+        }
+        $file = (new \ReflectionClass($class))->getFileName();
+        $directory = realpath($modulesDir . '/' . $module);
+
+        return false !== $file && false !== $directory && str_starts_with((string) realpath($file), $directory . DIRECTORY_SEPARATOR);
     }
 
     /**

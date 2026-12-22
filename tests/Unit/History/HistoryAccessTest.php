@@ -14,6 +14,8 @@ use Mintfull\MintyMcpServer\Security\ExtensionRight;
 use Mintfull\MintyMcpServer\Security\RightInterface;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/../Mcp/Fixtures/modules/mymodule/MyModuleReport.php';
+
 final class HistoryAccessTest extends TestCase
 {
     private InMemoryChangeStore $store;
@@ -22,7 +24,7 @@ final class HistoryAccessTest extends TestCase
     protected function setUp(): void
     {
         $this->store = new InMemoryChangeStore();
-        $registry = new ToolRegistry();
+        $registry = new ToolRegistry(null, __DIR__ . '/../Mcp/Fixtures/modules');
         $registry->add(new ToolDefinition('product_update', 'T', 'D', [], [], Capability::PRODUCTS_UPDATE, static fn (): array => [], readOnly: false));
         $registry->add(new ToolDefinition('customer_update', 'T', 'D', [], [], Capability::CUSTOMERS_UPDATE, static fn (): array => [], readOnly: false, logArguments: false, alsoRequires: [Capability::PERSONAL_DATA_READ]));
         $registry->add(new ToolDefinition('report_create', 'T', 'D', [], [], self::moduleRight('create'), static fn (): array => [], readOnly: false, objectRights: ['MyModuleReport' => ['delete' => self::moduleRight('delete')]]));

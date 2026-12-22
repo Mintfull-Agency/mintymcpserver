@@ -90,7 +90,9 @@ final class ObjectRights
         $class = str_contains($record->objectType, '\\') ? '' : $record->objectType;
 
         return match ($record->operation) {
-            // ToolRegistry refuses objectRights on a class of these maps: a module never lowers a core right.
+            // ToolRegistry refuses objectRights on a class of these maps, a core class or a class of another
+            // module than the tool's: a module never lowers a right it does not own. The declared right covers
+            // every object of its class the call creates, whatever code of the module created it.
             ChangeOperation::CREATE => self::DELETE[$class] ?? $tool?->objectRights[$record->objectType]['delete'] ?? false,
             // A deletion that cannot be undone needs nothing: the undo is refused anyway, with its reason.
             ChangeOperation::DELETE_UNDOABLE => self::CREATE[$class] ?? false,

@@ -24,8 +24,10 @@ final class ToolDefinition
      * @param bool|null $undoable false: the history does not record this write tool (sent e-mails,
      *                            payments...); null: the default rule of History\UndoPolicy
      * @param array<class-string, array{delete: RightInterface}> $objectRights for each ObjectModel class of
-     *                                                                   the module the tool creates, the right to delete it, which undoing
-     *                                                                   the creation requires (History\ObjectRights covers core classes only)
+     *                                                                   the module the tool creates, the module's right to delete it, which undoing
+     *                                                                   the creation requires (History\ObjectRights covers core classes only);
+     *                                                                   ToolRegistry only accepts classes defined in the directory of the
+     *                                                                   module of the tool's right, and rights of that module
      * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
      */
     public function __construct(
