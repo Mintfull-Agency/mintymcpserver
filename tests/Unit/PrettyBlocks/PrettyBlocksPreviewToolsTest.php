@@ -108,7 +108,7 @@ final class PrettyBlocksPreviewToolsTest extends TestCase
         $previews = $this->createMock(PreviewStore::class);
         $previews->expects(self::once())->method('save')
             ->with(self::anything(), self::anything(), self::anything(), self::anything(), self::anything(), self::callback(static function (array $blocks): bool {
-                return [0, 6] === array_column($blocks, 'id_prettyblocks')
+                return [2_000_000_000, 6, 2_000_000_001] === array_column($blocks, 'id_prettyblocks')
                     && 'minty_hero' === $blocks[0]['code']
                     && 'https://cdn.example/hero.webp' === json_decode($blocks[0]['config'], true)['image']['value']['url'];
             }))
@@ -119,10 +119,11 @@ final class PrettyBlocksPreviewToolsTest extends TestCase
             'changes' => [
                 ['action' => 'remove', 'block_id' => 4],
                 ['action' => 'add', 'type' => 'minty_hero', 'position' => 1, 'fields' => ['title' => 'Hero', 'image' => 'https://cdn.example/hero.webp']],
+                ['action' => 'add', 'type' => 'minty_hero'],
             ],
         ]), $this->context());
 
-        self::assertSame(2, $result['blocks_in_preview']);
+        self::assertSame(3, $result['blocks_in_preview']);
     }
 
     public function testPreview_BlockOfAnotherZone_ThrowsAndSavesNothing(): void

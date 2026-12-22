@@ -11,7 +11,9 @@ use Db;
  *
  * A draft never touches ps_prettyblocks: it holds the blocks of the zone as they would be after
  * the change. Its link is the only key (like a pre-signed URL): only the SHA-256 of the key is
- * stored, a draft lasts one hour and dies with the connection that made it.
+ * stored, a draft lasts one hour and dies with the connection that made it (PreviewAccess).
+ *
+ * @phpstan-type Draft array{id_shop: int, id_lang: int, id_token: int, zone: string, blocks: list<array<string, mixed>>, expires_at: \DateTimeImmutable}
  */
 class PreviewStore
 {
@@ -67,7 +69,7 @@ class PreviewStore
     /**
      * The draft a link opens, or null when it does not exist, has expired or belongs to another shop.
      *
-     * @return array{id_shop: int, id_lang: int, id_token: int, zone: string, blocks: list<array<string, mixed>>, expires_at: \DateTimeImmutable}|null
+     * @return Draft|null
      */
     public function find(string $key, int $idShop): ?array
     {
@@ -102,6 +104,15 @@ class PreviewStore
             'blocks' => array_values(array_filter($blocks, 'is_array')),
             'expires_at' => $expiresAt,
         ];
+    }
+
+    /**
+     * Names a draft without giving access to it: the start of the stored hash. The preview page keeps it in
+     * its URL once the key is in a cookie.
+     */
+    public static function reference(string $key): string
+    {
+        return substr(hash('sha256', $key), 0, 16);
     }
 
     /**

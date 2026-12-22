@@ -34,6 +34,8 @@ final class PrettyBlocksPreviewTools implements ToolProviderInterface
 {
     public const MAX_CHANGES = 20;
     public const ACTIONS = ['update', 'add', 'remove'];
+    /** Id of the first added block in a draft: distinct for each, as scripts may rely on it, and far above the real ones. */
+    private const ADDED_BLOCK_ID = 2_000_000_000;
     /** Keys of a block row kept in a draft: what the renderer needs, nothing else. */
     private const DRAFT_KEYS = ['id_prettyblocks', 'instance_id', 'code', 'name', 'template', 'default_params', 'config', 'state'];
 
@@ -269,10 +271,14 @@ final class PrettyBlocksPreviewTools implements ToolProviderInterface
             $notes[] = 'The zone is empty after these changes: the preview page shows no block.';
         }
 
-        $draft = array_map(static function (array $row): array {
+        $added = self::ADDED_BLOCK_ID;
+        $draft = array_map(static function (array $row) use (&$added): array {
             $block = [];
             foreach (self::DRAFT_KEYS as $key) {
                 $block[$key] = 'id_prettyblocks' === $key ? (int) ($row[$key] ?? 0) : (string) ($row[$key] ?? '');
+            }
+            if (0 === $block['id_prettyblocks']) {
+                $block['id_prettyblocks'] = $added++;
             }
 
             return $block;

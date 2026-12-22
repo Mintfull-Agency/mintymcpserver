@@ -266,6 +266,8 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\FieldValueWriter' => __DIR__ . '/../..' . '/classes/PrettyBlocks/FieldValueWriter.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\MediaImporter' => __DIR__ . '/../..' . '/classes/PrettyBlocks/MediaImporter.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\MediaTypes' => __DIR__ . '/../..' . '/classes/PrettyBlocks/MediaTypes.php',
+        'Mintfull\\MintyMcpServer\\PrettyBlocks\\NativeContent' => __DIR__ . '/../..' . '/classes/PrettyBlocks/NativeContent.php',
+        'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewAccess' => __DIR__ . '/../..' . '/classes/PrettyBlocks/PreviewAccess.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewRenderer' => __DIR__ . '/../..' . '/classes/PrettyBlocks/PreviewRenderer.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewStore' => __DIR__ . '/../..' . '/classes/PrettyBlocks/PreviewStore.php',
         'Mintfull\\MintyMcpServer\\PrettyBlocks\\RevisionStore' => __DIR__ . '/../..' . '/classes/PrettyBlocks/RevisionStore.php',

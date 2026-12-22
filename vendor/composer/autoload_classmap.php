@@ -251,6 +251,8 @@ return array(
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\FieldValueWriter' => $baseDir . '/classes/PrettyBlocks/FieldValueWriter.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\MediaImporter' => $baseDir . '/classes/PrettyBlocks/MediaImporter.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\MediaTypes' => $baseDir . '/classes/PrettyBlocks/MediaTypes.php',
+    'Mintfull\\MintyMcpServer\\PrettyBlocks\\NativeContent' => $baseDir . '/classes/PrettyBlocks/NativeContent.php',
+    'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewAccess' => $baseDir . '/classes/PrettyBlocks/PreviewAccess.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewRenderer' => $baseDir . '/classes/PrettyBlocks/PreviewRenderer.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\PreviewStore' => $baseDir . '/classes/PrettyBlocks/PreviewStore.php',
     'Mintfull\\MintyMcpServer\\PrettyBlocks\\RevisionStore' => $baseDir . '/classes/PrettyBlocks/RevisionStore.php',

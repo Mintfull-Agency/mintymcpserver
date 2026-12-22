@@ -22,4 +22,14 @@ class DynamicZonesTest extends TestCase
         self::assertNull(DynamicZones::nativeBlock('displayHome'));
         self::assertNull(DynamicZones::nativeBlock('product-header-12'));
     }
+
+    public function testEntity_DescriptionZones_NameTheVariableOfTheirNativeBlock(): void
+    {
+        self::assertSame(['variable' => 'product', 'id' => 12], DynamicZones::entity('product-description-12'));
+        self::assertSame(['variable' => 'product', 'id' => 12], DynamicZones::entity('product-description-short-12'));
+        self::assertSame(['variable' => 'category', 'id' => 3], DynamicZones::entity('category-description-3'));
+        self::assertSame(['variable' => 'cms', 'id' => 8], DynamicZones::entity('cms-description-8'));
+        self::assertNull(DynamicZones::entity('displayHome'));
+        self::assertNull(DynamicZones::entity('product-header-12'));
+    }
 }

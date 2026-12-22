@@ -32,6 +32,10 @@ class PreviewRenderer
         return class_exists($class) && method_exists($class, $method);
     }
 
+    public function __construct(private readonly NativeContent $nativeContent = new NativeContent())
+    {
+    }
+
     /**
      * @param list<array<string, mixed>> $blocks the draft blocks, in display order
      */
@@ -61,17 +65,42 @@ class PreviewRenderer
                 $model->{$property} = $value;
             }
             $merged = call_user_func([$model, 'mergeStateWithFields'], $idLang);
-            $presented[] = call_user_func([self::instantiate(self::PRESENTER_CLASS), 'present'], $merged);
+            $presented[] = self::withoutAjax((array) call_user_func([self::instantiate(self::PRESENTER_CLASS), 'present'], $merged));
         }
 
-        $context->smarty->assign([
+        // Only while the zone is rendered: the theme must not take the preview for a product page.
+        $native = $this->nativeContent->variables($zone, $idLang, $idShop);
+        $context->smarty->assign($native + [
             'zone_name' => $zone,
             'priority' => false,
             'alias' => '',
             'blocks' => $presented,
         ]);
 
-        return (string) $prettyBlocks->fetch(self::ZONE_TEMPLATE);
+        try {
+            return (string) $prettyBlocks->fetch(self::ZONE_TEMPLATE);
+        } finally {
+            if ([] !== $native) {
+                $context->smarty->clearAssign(array_keys($native));
+            }
+        }
+    }
+
+    /**
+     * zone.tpl prints a loading message instead of a block loaded in AJAX, which PrettyBlocks then reads from
+     * the database: the draft is not there.
+     *
+     * @param array<string, mixed> $block
+     *
+     * @return array<string, mixed>
+     */
+    public static function withoutAjax(array $block): array
+    {
+        if (isset($block['settings']['default']['load_ajax'])) {
+            $block['settings']['default']['load_ajax'] = false;
+        }
+
+        return $block;
     }
 
     /**
