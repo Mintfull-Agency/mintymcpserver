@@ -20,7 +20,7 @@ class OrderService
     }
 
     /**
-     * @param array{date_from?: ?string, date_to?: ?string, id_order_state?: ?int, id_customer?: ?int, reference?: ?string, valid?: ?bool, payment?: ?string} $filters
+     * @param array{date_from?: ?string, date_to?: ?string, id_order_state?: ?int, id_customer?: ?int, reference?: ?string, valid?: ?bool, payment?: ?string, id_cart_rule?: ?int} $filters
      *
      * @return array<string, mixed>
      */

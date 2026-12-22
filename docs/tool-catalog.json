@@ -150,7 +150,7 @@
   "customer_thread_update": {"group": "customer-service", "description": "Sets the status of a thread (open, closed, pending1, pending2) and marks the customer's messages read or unread."},
   "customer_service_contacts_list": {"group": "customer-service", "description": "The contacts the contact form sends to, with their e-mail and their number of threads and of open threads."},
 
-  "orders_search": {"group": "orders", "description": "Lists orders with their totals and their status; valid=true keeps only the orders counted in sales."},
+  "orders_search": {"group": "orders", "description": "Lists orders with their totals and their status; valid=true keeps only the orders counted in sales, id_cart_rule the orders that used a voucher."},
   "order_get": {"group": "orders", "description": "An order: lines, totals, discounts, carrier and tracking, invoice, status history."},
   "order_states_list": {"group": "orders", "description": "Order statuses with their flags (paid, shipped, delivered, counted as valid)."},
   "order_create_options": {"group": "orders", "description": "What order_create needs: active payment methods, statuses and carriers."},
