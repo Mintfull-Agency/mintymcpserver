@@ -30,6 +30,7 @@ final class OrderRepositoryTest extends TestCase
 
         (new OrderRepository($db))->search(['id_cart_rule' => null], 1, 1, 50, 0, 'date_desc');
 
+        self::assertCount(2, $db->queries);
         foreach ($db->queries as $sql) {
             self::assertStringNotContainsString('order_cart_rule', $sql);
         }

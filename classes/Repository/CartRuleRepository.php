@@ -126,12 +126,16 @@ class CartRuleRepository
         return $this->db->insert('cart_rule_shop', ['id_cart_rule' => $idCartRule, 'id_shop' => $idShop], false, true, \Db::INSERT_IGNORE);
     }
 
+    /**
+     * Orders that used the cart rule, lines removed from an order ignored: the total of
+     * orders_search with id_cart_rule.
+     */
     public function usageCount(int $idCartRule, int $idShop): int
     {
         return (int) $this->db->getValue(
             'SELECT COUNT(DISTINCT ocr.`id_order`) FROM `' . _DB_PREFIX_ . 'order_cart_rule` ocr'
             . ' INNER JOIN `' . _DB_PREFIX_ . 'orders` o ON (o.`id_order` = ocr.`id_order`)'
-            . ' WHERE ocr.`id_cart_rule` = ' . (int) $idCartRule . OrderScope::restriction($idShop, 'o')
+            . ' WHERE ocr.`id_cart_rule` = ' . (int) $idCartRule . ' AND ocr.`deleted` = 0' . OrderScope::restriction($idShop, 'o')
         );
     }
 

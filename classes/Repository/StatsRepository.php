@@ -204,7 +204,7 @@ class StatsRepository
                 . ' COALESCE(SUM(ocr.`value_tax_excl` / o.`conversion_rate`), 0) AS discount_tax_excl'
                 . ' FROM `' . _DB_PREFIX_ . 'order_cart_rule` ocr'
                 . ' INNER JOIN `' . _DB_PREFIX_ . 'orders` o ON (o.`id_order` = ocr.`id_order`)'
-                . $period . ' AND o.`valid` = 1 GROUP BY ocr.`id_cart_rule`',
+                . $period . ' AND o.`valid` = 1 AND ocr.`deleted` = 0 GROUP BY ocr.`id_cart_rule`',
             default => throw new \InvalidArgumentException('Unknown dimension ' . $dimension),
         };
 
