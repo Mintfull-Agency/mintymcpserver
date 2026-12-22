@@ -24,6 +24,7 @@ require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleReport.php';
 require_once __DIR__ . '/Fixtures/modules/othermodule/OtherModuleThing.php';
 require_once __DIR__ . '/Fixtures/modules/mymodule/MyModuleSubclasses.php';
 require_once __DIR__ . '/Fixtures/modules/MixedCase/MixedCaseItem.php';
+require_once __DIR__ . '/Fixtures/linked-src/LinkedThing.php';
 
 final class ToolRegistryTest extends TestCase
 {
@@ -283,6 +284,27 @@ final class ToolRegistryTest extends TestCase
         $registry->add(self::writeTool(['MyModuleArchivedReport' => ['delete' => self::right()]]));
 
         self::assertNotNull($registry->get('reports_create'));
+    }
+
+    public function testAdd_ObjectRightsOfAModuleInstalledThroughASymbolicLink_AreKept(): void
+    {
+        $modulesDir = sys_get_temp_dir() . '/minty-modules-' . bin2hex(random_bytes(4));
+        mkdir($modulesDir);
+        try {
+            if (!@symlink(__DIR__ . '/Fixtures/linked-src', $modulesDir . '/linked')) {
+                self::markTestSkipped('Symbolic links cannot be created here.');
+            }
+            $right = new ExtensionRight('linked.things.delete', 'AdminLinkedThings', 'delete', 'Delete the things');
+            $catalog = new RightCatalog();
+            $catalog->register($right, 'linked');
+            $registry = new ToolRegistry($catalog, $modulesDir);
+            $registry->add(new ToolDefinition('things_create', 'T', 'D', [], [], $right, static fn (): array => [], readOnly: false, objectRights: ['LinkedThing' => ['delete' => $right]]));
+
+            self::assertNotNull($registry->get('things_create'));
+        } finally {
+            @unlink($modulesDir . '/linked');
+            rmdir($modulesDir);
+        }
     }
 
     public function testAdd_ObjectRightsOfAModuleWhoseFolderHasCapitals_AreKept(): void

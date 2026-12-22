@@ -281,18 +281,27 @@ final class ToolRegistry
     /**
      * Whether a class is defined under the folder of a module. The name of a right is always in lower
      * case (RightCatalog), the folder keeps the case of the module name: they are compared in lower case.
+     * The folder is resolved on its own, so that a module installed through a symbolic link
+     * (modules/mymodule -> /src/mymodule) is read where its files really are.
      */
     private static function isDefinedIn(string $class, string $modulesDir, string $module): bool
     {
         $file = (new \ReflectionClass($class))->getFileName();
-        $root = realpath($modulesDir);
         $path = false === $file ? false : realpath($file);
-        if (false === $root || false === $path || !str_starts_with($path, $root . DIRECTORY_SEPARATOR)) {
+        if (false === $path) {
             return false;
         }
-        $relative = substr($path, strlen($root) + 1);
+        foreach (scandir($modulesDir) ?: [] as $entry) {
+            if (strtolower($entry) !== $module) {
+                continue;
+            }
+            $directory = realpath($modulesDir . DIRECTORY_SEPARATOR . $entry);
+            if (false !== $directory && str_starts_with($path, $directory . DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
 
-        return str_contains($relative, DIRECTORY_SEPARATOR) && strtolower(strstr($relative, DIRECTORY_SEPARATOR, true)) === $module;
+        return false;
     }
 
     /**
