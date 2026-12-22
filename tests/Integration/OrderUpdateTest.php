@@ -39,12 +39,14 @@ final class OrderUpdateTest extends IntegrationTestCase
         $found = self::tool('orders_search', ['id_cart_rule' => $idCartRule]);
         self::assertSame([1, $idOrder], [$found['total'], (int) $found['orders'][0]['id_order']], 'the order that uses the voucher');
         self::assertSame(1, self::tool('cart_rule_get', ['id_cart_rule' => $idCartRule])['times_used_in_orders']);
+        self::assertCount(1, self::tool('order_get', ['id_order' => $idOrder])['cart_rules']);
 
         self::tool('order_delete_discount', ['id_order' => $idOrder, 'id_order_cart_rule' => (int) $line['id_order_cart_rule']]);
 
         self::assertSame(1, self::countRows('ps_order_cart_rule WHERE id_order = ? AND deleted = 1', [$idOrder]), 'the line is kept, marked deleted');
         self::assertSame(0, self::tool('orders_search', ['id_cart_rule' => $idCartRule])['total']);
         self::assertSame(0, self::tool('cart_rule_get', ['id_cart_rule' => $idCartRule])['times_used_in_orders']);
+        self::assertCount(0, self::tool('order_get', ['id_order' => $idOrder])['cart_rules']);
     }
 
     /**
