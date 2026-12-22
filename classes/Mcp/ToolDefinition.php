@@ -24,8 +24,8 @@ final class ToolDefinition
      * @param bool|null $undoable false: the history does not record this write tool (sent e-mails,
      *                            payments...); null: the default rule of History\UndoPolicy
      * @param bool $openWorld true: the tool reaches outside the shop (it downloads a file from an address
-     *                       given by the caller...), announced as the MCP openWorldHint so that a client
-     *                       can ask the user before the call
+     *                       given by the caller, or e-mails a customer), announced as the MCP
+     *                       openWorldHint so that a client can ask the user before the call
      * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
      */
     public function __construct(

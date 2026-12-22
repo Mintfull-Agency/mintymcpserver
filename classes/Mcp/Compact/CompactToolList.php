@@ -227,7 +227,7 @@ final class CompactToolList
             destructive: true,
             idempotent: false,
             logArguments: false,
-            // It runs any write tool, those that download a file from another site included.
+            // It runs any write tool, those that reach outside the shop included.
             openWorld: true
         );
     }
@@ -258,7 +258,7 @@ final class CompactToolList
                 destructive: true,
                 idempotent: false,
                 logArguments: false,
-                // It runs any write tool, those that download a file from another site included.
+                // It runs any write tool, those that reach outside the shop included.
                 openWorld: true
             )
             : new ToolDefinition(
@@ -269,7 +269,23 @@ final class CompactToolList
                 ['name'],
                 null,
                 $handler,
-                logArguments: false
+                logArguments: false,
+                openWorld: $this->hasOpenWorldReadTool()
             );
+    }
+
+    /**
+     * The read-only tools of the module stay inside the shop, but one added by another module may not:
+     * the read runner is then announced as open world, as the tool itself is in the full list.
+     */
+    private function hasOpenWorldReadTool(): bool
+    {
+        foreach ($this->registry->all() as $tool) {
+            if ($tool->readOnly && $tool->openWorld) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

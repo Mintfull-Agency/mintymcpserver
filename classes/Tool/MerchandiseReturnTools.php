@@ -132,7 +132,8 @@ final class MerchandiseReturnTools implements ToolProviderInterface
                 readOnly: false,
                 idempotent: true,
                 alsoRequires: [Capability::MERCHANDISE_RETURNS_READ],
-                undoable: false
+                undoable: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'merchandise_return_remove_product',

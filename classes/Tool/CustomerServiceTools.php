@@ -145,7 +145,8 @@ final class CustomerServiceTools implements ToolProviderInterface
                 logArguments: false,
                 // The back office reply needs "add" and "edit" on the page; reading the thread comes first.
                 alsoRequires: [Capability::CUSTOMER_SERVICE_UPDATE, Capability::CUSTOMER_SERVICE_READ, Capability::PERSONAL_DATA_READ],
-                undoable: false
+                undoable: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'customer_thread_add_note',

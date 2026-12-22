@@ -163,7 +163,8 @@ final class OrderTools implements ToolProviderInterface
                 ),
                 readOnly: false,
                 idempotent: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_update',
@@ -196,7 +197,8 @@ final class OrderTools implements ToolProviderInterface
                 readOnly: false,
                 destructive: true,
                 idempotent: false,
-                logArguments: false
+                logArguments: false,
+                openWorld: true
             ),
             new ToolDefinition(
                 'order_cancel',
@@ -225,7 +227,8 @@ final class OrderTools implements ToolProviderInterface
                 destructive: true,
                 idempotent: false,
                 // The back office cancels an order with "update" AND "delete" on the Orders page.
-                alsoRequires: [Capability::ORDERS_UPDATE]
+                alsoRequires: [Capability::ORDERS_UPDATE],
+                openWorld: true
             ),
         ];
     }
