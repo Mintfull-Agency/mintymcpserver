@@ -9,6 +9,8 @@ if (!defined('_PS_VERSION_')) {
 require_once __DIR__ . '/vendor/autoload.php';
 
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
+use Mintfull\MintyMcpServer\CustomerMessage\CustomerMessageRepository;
+use Mintfull\MintyMcpServer\CustomerMessage\MailLayouts;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\History\ChangeStore;
@@ -43,7 +45,7 @@ class MintyMcpServer extends Module
     {
         $this->name = 'mintymcpserver';
         $this->tab = 'administration';
-        $this->version = '2.1.0';
+        $this->version = '2.2.0';
         $this->author = 'Mintfull Agency';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -95,6 +97,7 @@ class MintyMcpServer extends Module
             || !$this->registerHook('actionObjectEmployeeDeleteAfter')
             || !$this->registerHook('moduleRoutes')
             || !$this->registerHook(self::HISTORY_HOOKS)
+            || !$this->registerHook('actionListMailThemes')
             || !$this->createExtensionHook()
         ) {
             // Rollback, not a real uninstall: keep the log file that says why the install failed.
@@ -103,6 +106,9 @@ class MintyMcpServer extends Module
 
             return false;
         }
+        // Templates of the messages to customers with the e-mail theme in use, for the languages without one
+        // (the shipped en and fr files stay: the module translations are not loaded in this request).
+        MailLayouts::generate(new ModuleLogger());
 
         return true;
     }
@@ -210,6 +216,19 @@ class MintyMcpServer extends Module
     }
 
     /**
+     * Adds the templates of the messages to customers (customer_message_send) to every e-mail
+     * theme, so "Generate emails" (Design > Email Theme) and a new language build them too.
+     *
+     * @param array{mailThemes?: iterable<mixed>} $params
+     */
+    public function hookActionListMailThemes(array $params): void
+    {
+        if (isset($params['mailThemes']) && is_iterable($params['mailThemes'])) {
+            MailLayouts::addToThemes($params['mailThemes']);
+        }
+    }
+
+    /**
      * Fired by Configuration::updateValue() since PrestaShop 9.1.0. Before, the module's own
      * configuration writers report their keys themselves (ChangeRecording::configurationWillChange()).
      *
@@ -245,6 +264,12 @@ class MintyMcpServer extends Module
             (new PersonalDataEraser(new ChangeStore(Db::getInstance()), $logger))->customerDeleted($idCustomer);
         } catch (\Throwable $e) {
             $logger->error('History: the versions of a deleted customer could not be removed: ' . $e->getMessage());
+        }
+        try {
+            // The e-mails sent to them (customer_message_send) and their unsubscribe go too.
+            (new CustomerMessageRepository(Db::getInstance()))->eraseCustomer($idCustomer);
+        } catch (\Throwable $e) {
+            $logger->error('Customer messages: the e-mails sent to a deleted customer could not be removed: ' . $e->getMessage());
         }
     }
 

@@ -15,6 +15,7 @@ if (!class_exists('Employee')) {
         public int $id_profile = 2;
         public string $firstname = 'Test';
         public string $lastname = 'User';
+        public string $email = 'test.user@shop.test';
         public bool $superAdmin = false;
 
         public function __construct(int $id = 0)
@@ -282,6 +283,11 @@ if (!class_exists('Validate')) {
         public static function isCleanHtml(string $html, bool $allowIframe = false): bool
         {
             return !preg_match('/<[\s]*script|\bon[a-z]+[\s]*=/i', $html) && ($allowIframe || !preg_match('/<[\s]*i?frame/i', $html));
+        }
+
+        public static function isEmail(mixed $email): bool
+        {
+            return is_string($email) && false !== filter_var($email, FILTER_VALIDATE_EMAIL);
         }
 
         /** As the core: up to 13 digits. */

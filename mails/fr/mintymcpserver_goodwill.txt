@@ -1,0 +1,15 @@
+ 
+
+{shop_url}
+
+{title}
+
+Bonjour {firstname},
+{message}
+
+[{button_label}]({button_url})
+
+Vous recevez cet e-mail en tant que client de {shop_name}. [Ne plus recevoir ces e-mails]({unsubscribe_url})
+
+[{shop_name}]({shop_url})
+Powered by [PrestaShop](https://www.prestashop-project.org/)
