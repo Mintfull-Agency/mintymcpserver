@@ -127,8 +127,8 @@ against the 1.7.8 core.
 ## What was checked (PrestaShop 8.0.5, PHP 7.4.33 and 8.1.34, official images)
 
 - the CI smoke test above, on both PHP versions: syntax, install, core API check, back office boot,
-  then the integration tests (16 tests) and the multistore tests (7 tests), nothing skipped (the
-  order line tools are offered on 8.0, as on 1.7.8).
+  then the integration tests and the multistore tests, nothing skipped (the order line tools are
+  offered on 8.0, as on 1.7.8).
 
 Not checked on 8.0: the back-office screens beyond the boot check, OAuth, PHP 7.2-7.3 and 8.0,
 8.0.0 to 8.0.4.
