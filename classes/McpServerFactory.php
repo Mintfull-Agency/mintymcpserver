@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer;
 
+use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
+use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Extension\ExtensionLoader;
@@ -190,6 +192,7 @@ final class McpServerFactory
             new StockWriter($stockRepository, $stockService, new StockGateway($logger), $logger),
             $stockService,
             $priceGuard,
+            new ProductRemover($db, new ImageRemover($db, $logger), $logger),
         ), $languages));
         $registry->addProvider(ProductDuplicateTools::create($db, $logger));
         $customers = new CustomerRepository($db);

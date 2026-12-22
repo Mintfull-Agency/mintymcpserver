@@ -9,6 +9,7 @@ use Mintfull\MintyMcpServer\Catalog\ProductCarrierPlan;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
 use Mintfull\MintyMcpServer\Catalog\ProductFieldsToUpdate;
 use Mintfull\MintyMcpServer\Catalog\ProductRedirect;
+use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Catalog\SupplierReferences;
 use Mintfull\MintyMcpServer\Catalog\TaxIncludedPrice;
@@ -47,6 +48,7 @@ class ProductService
         private readonly StockWriter $stockWriter,
         private readonly StockService $stockReader,
         private readonly PriceGuard $priceGuard,
+        private readonly ProductRemover $remover,
         private readonly ProductCarrierRepository $carriers = new ProductCarrierRepository(),
     ) {
     }
@@ -387,7 +389,7 @@ class ProductService
             ];
         }
 
-        if (!$product->delete()) {
+        if (!$this->remover->remove($product, $idShop)) {
             throw new ToolException('PrestaShop refused to delete the product.', 'A module may prevent the deletion. Disable the product instead (product_update with active=false) or delete it from the back office to see the reason.');
         }
 
