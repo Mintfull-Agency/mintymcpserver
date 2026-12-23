@@ -348,6 +348,7 @@ return array(
     'Mintfull\\MintyMcpServer\\Shipping\\ShippingSettingsStore' => $baseDir . '/classes/Shipping/ShippingSettingsStore.php',
     'Mintfull\\MintyMcpServer\\ShopAdmin\\CacheClearer' => $baseDir . '/classes/ShopAdmin/CacheClearer.php',
     'Mintfull\\MintyMcpServer\\ShopAdmin\\CacheSettings' => $baseDir . '/classes/ShopAdmin/CacheSettings.php',
+    'Mintfull\\MintyMcpServer\\ShopAdmin\\KernelCacheLock' => $baseDir . '/classes/ShopAdmin/KernelCacheLock.php',
     'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuItems' => $baseDir . '/classes/ShopAdmin/MenuItems.php',
     'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuLinkText' => $baseDir . '/classes/ShopAdmin/MenuLinkText.php',
     'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuRepository' => $baseDir . '/classes/ShopAdmin/MenuRepository.php',

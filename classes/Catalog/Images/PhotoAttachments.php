@@ -113,11 +113,12 @@ final class PhotoAttachments
 
     /**
      * What an image legend accepts: its length, and the rule of Validate::isGenericName
-     * (PrestaShop 9: no < > { }), written out so that it runs without the core.
+     * (no < > = { }), written out so that it runs without the core. PrestaShop 9.1 and later accept
+     * the equal sign; it is refused everywhere, so that a text valid on one shop is valid on another.
      */
     public static function isLegend(string $text): bool
     {
-        return mb_strlen($text) <= PhotoTargets::LEGEND_MAX_LENGTH && 1 === preg_match('/^[^<>{}]*$/u', $text);
+        return mb_strlen($text) <= PhotoTargets::LEGEND_MAX_LENGTH && 1 === preg_match('/^[^<>={}]*$/u', $text);
     }
 
     private static function positiveInt(mixed $value): ?int

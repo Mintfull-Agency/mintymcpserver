@@ -53,6 +53,20 @@ parameters:
       identifier: function.alreadyNarrowedType
       path: classes/ShopAdmin/ModuleSwitcher.php
       reportUnmatched: false
+    # Lock of the PrestaShop 8 kernel: on PrestaShop 9, AppKernel is abstract and has no such lock (KernelCacheLock::isSupported()).
+    -
+      identifier: function.alreadyNarrowedType
+      path: classes/ShopAdmin/KernelCacheLock.php
+      reportUnmatched: false
+    -
+      identifier: new.abstract
+      path: classes/ShopAdmin/KernelCacheLock.php
+      reportUnmatched: false
+    -
+      identifier: method.notFound
+      message: '#AppKernel::(un)?locksCacheClear\(\)#'
+      path: classes/ShopAdmin/KernelCacheLock.php
+      reportUnmatched: false
     # OrderReturn::setCancelledStatus() exists from PrestaShop 9.2, called only there (CoreFeatures::returnLinesCancellable()).
     -
       identifier: staticMethod.notFound

@@ -85,14 +85,25 @@ class TokenAuthenticator
      * access token: whether the connection may still be used on the shop. For what a connection leaves
      * behind it, such as the link of a preview.
      *
+     * @param list<RightInterface> $rights rights the connection must still have (settings, scopes and profile)
+     *
      * @throws AuthenticationException
      */
-    public function assertStillAllowed(Token $token, int $idShop): void
+    public function assertStillAllowed(Token $token, int $idShop, array $rights = []): void
     {
         $now = new \DateTimeImmutable();
         $this->assertNotEnded($token, $now);
         $this->assertAcceptedByShop($token, $idShop, $now);
-        $this->ownerWithAccess($token, $idShop);
+        $employee = $this->ownerWithAccess($token, $idShop);
+        if ([] === $rights) {
+            return;
+        }
+        $access = $this->accessResolver->resolve($token->scopes, $employee, $idShop);
+        foreach ($rights as $right) {
+            if (!$access->allows($right)) {
+                throw new AuthenticationException(sprintf('This connection no longer has the right %s.', $right->id()), 403, $token->id, $token->idEmployee);
+            }
+        }
     }
 
     public static function extractBearer(?string $header): ?string

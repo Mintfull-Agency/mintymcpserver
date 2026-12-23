@@ -86,6 +86,13 @@ if (!class_exists('Configuration')) {
             return true;
         }
 
+        public static function deleteByName(string $key): bool
+        {
+            unset(self::$values[$key]);
+
+            return true;
+        }
+
         /** @var list<array{key: string, value: mixed, id_shop_group: int|null, id_shop: int|null}> what updateValue() wrote */
         public static array $written = [];
 
@@ -125,6 +132,8 @@ if (!class_exists('Order')) {
         public int $id_customer = 3;
         public int $id_carrier = 2;
         public int $current_state = 2;
+        public int $invoice_number = 123;
+        public int $delivery_number = 45;
         /** What getIdOrderCarrier() returns (0: an order without carrier). */
         public static int $idOrderCarrier = 4;
 
@@ -143,9 +152,106 @@ if (!class_exists('Order')) {
             return true;
         }
 
+        /** A collection of one invoice. */
+        public function getInvoicesCollection(): object
+        {
+            return new class () {
+                public function getFirst(): OrderInvoice
+                {
+                    return new OrderInvoice();
+                }
+            };
+        }
+
+        /** A collection of one credit slip. */
+        public function getOrderSlipsCollection(): object
+        {
+            return new class () {
+                /**
+                 * @return list<object{id: int}>
+                 */
+                public function getResults(): array
+                {
+                    return [(object) ['id' => 6]];
+                }
+            };
+        }
+
         public static function getIdByCartId(int $idCart): int|false
         {
             return self::$byCart[$idCart] ?? false;
+        }
+    }
+}
+
+if (!class_exists('OrderInvoice')) {
+    class OrderInvoice
+    {
+        public static string $formatted = '#IN000123';
+
+        public function getInvoiceNumberFormatted(int $idLang, ?int $idShop = null): string
+        {
+            return self::$formatted;
+        }
+    }
+}
+
+if (!class_exists('PDF')) {
+    class PDF
+    {
+        public const TEMPLATE_INVOICE = 'Invoice';
+        public const TEMPLATE_DELIVERY_SLIP = 'DeliverySlip';
+        public const TEMPLATE_ORDER_SLIP = 'OrderSlip';
+
+        public function __construct(mixed $objects, private string $template, mixed $smarty)
+        {
+        }
+
+        public function render(bool $display = true): string
+        {
+            return '%PDF ' . $this->template;
+        }
+    }
+}
+
+if (!class_exists('Context')) {
+    class Context
+    {
+        private static ?self $instance = null;
+        public ?object $language = null;
+        public ?object $smarty = null;
+
+        public static function getContext(): self
+        {
+            return self::$instance ??= new self();
+        }
+    }
+}
+
+if (!class_exists('Media')) {
+    class Media
+    {
+        public static function clearCache(): void
+        {
+        }
+    }
+}
+
+if (!class_exists('Hook')) {
+    class Hook
+    {
+        /** @var list<string> hooks fired, in order */
+        public static array $fired = [];
+
+        public static function exec(string $name, array $args = []): void
+        {
+            self::$fired[] = $name;
+        }
+
+        /** No module is hooked. */
+        public static function getHookModuleExecList(?string $hookName = null): array
+        {
+            return [];
         }
     }
 }
@@ -321,6 +427,14 @@ if (!class_exists('Tools')) {
         public static function passwdGen(int $length = 8, string $flag = 'ALPHANUMERIC'): string
         {
             return substr(str_shuffle('ABCDEFGHJKLMNPQRSTUVWXYZ'), 0, $length);
+        }
+
+        public static function clearSmartyCache(): void
+        {
+        }
+
+        public static function clearXMLCache(): void
+        {
         }
     }
 }

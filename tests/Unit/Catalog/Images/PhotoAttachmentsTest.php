@@ -95,7 +95,7 @@ class PhotoAttachmentsTest extends TestCase
     public static function legends(): iterable
     {
         yield 'plain' => ['Rouge à lèvres Carmin', true];
-        yield 'equal sign, accepted by PrestaShop 9' => ['Taille = 38', true];
+        yield 'equal sign, refused before PrestaShop 9.1' => ['Taille = 38', false];
         yield 'empty' => ['', true];
         yield 'braces' => ['Rouge {x}', false];
         yield '128 characters' => [str_repeat('é', 128), true];

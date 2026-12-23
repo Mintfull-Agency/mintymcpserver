@@ -19,9 +19,10 @@ use Symfony\Component\Filesystem\Filesystem;
  * used only when a container offers it. Otherwise its steps run through their legacy calls, except
  * the Symfony one: Tools::clearSf2Cache() would remove the whole var/cache/<env> folder with no
  * lock, while back-office and API requests may be loading their container from it. Instead the
- * Symfony caches are removed as the core SymfonyCacheClearer does: every application is locked
- * with CacheClearLocker first (their requests wait until it is done), then, once this answer is
- * built, their kernel folders and the legacy files that depend on the enabled modules are removed.
+ * Symfony caches are removed as the core SymfonyCacheClearer does: the core lock is taken first
+ * (the requests that start meanwhile wait until it is done), then, once this answer is built, the
+ * kernel folders and the legacy files that depend on the enabled modules are removed. PrestaShop 9
+ * has one lock per application (CacheClearLocker), PrestaShop 8 one for its only kernel (KernelCacheLock).
  * The Smarty folder and the class index, cleared and rebuilt just before, are kept so that the
  * storefront requests running meanwhile do not lose them.
  */
@@ -34,9 +35,37 @@ class CacheClearer
     private const APPLICATIONS = ['admin', 'admin-api', 'front'];
     /** Entries of var/cache/<env> rebuilt here before the Symfony step: removing them would race with running pages. */
     private const KEPT = ['smarty', 'class_index.php'];
+    /**
+     * Doctrine proxies of the PrestaShop 8 kernel: outside debug mode the front container loads them from
+     * there and cannot write them, only the back-office kernel does, each time it compiles its container.
+     */
+    private const KERNEL_PROXIES = 'doctrine';
+    /** End of the name of the lock file of AppKernel (PrestaShop 8), inside the folder that is cleared. */
+    private const KERNEL_LOCK_SUFFIX = '.cache_clear.lock';
+    private const UNDER_LOCK = 'Symfony caches removed under the core lock right after this answer';
 
-    public function __construct(private readonly ModuleLogger $logger)
-    {
+    /** What the removal already planned for the end of this request does; static: each tool has its own clearer. */
+    private static ?string $planned = null;
+
+    private readonly KernelCacheLock $kernelLock;
+
+    /** @var \Closure(\Closure(): void): void */
+    private readonly \Closure $defer;
+
+    /**
+     * @param (\Closure(\Closure(): void): void)|null $defer runs a task at the end of the request
+     * @param string|null $kernelCacheDir cache folder of the PrestaShop 8 kernel (null: _PS_CACHE_DIR_)
+     */
+    public function __construct(
+        private readonly ModuleLogger $logger,
+        ?KernelCacheLock $kernelLock = null,
+        ?\Closure $defer = null,
+        private readonly ?string $kernelCacheDir = null,
+    ) {
+        $this->kernelLock = $kernelLock ?? new KernelCacheLock();
+        $this->defer = $defer ?? static function (\Closure $task): void {
+            register_shutdown_function($task);
+        };
     }
 
     /**
@@ -60,11 +89,12 @@ class CacheClearer
         PrestashopAutoload::getInstance()->generateIndex();
         $steps = ['smarty', 'xml', 'media', 'class_index'];
 
-        if ($this->scheduleSymfonyRemoval()) {
-            return ['steps' => array_merge(['symfony'], $steps), 'through' => 'legacy calls (Symfony caches removed under the core lock right after this answer)'];
-        }
+        $symfony = $this->scheduleSymfonyRemoval();
 
-        return ['steps' => $steps, 'through' => 'legacy calls (Symfony caches left as they are: another process is clearing them)'];
+        return [
+            'steps' => $symfony['scheduled'] ? array_merge(['symfony'], $steps) : $steps,
+            'through' => 'legacy calls (' . $symfony['how'] . ')',
+        ];
     }
 
     /**
@@ -86,7 +116,7 @@ class CacheClearer
         $fs = new Filesystem();
         $environments = [];
         foreach ($locked as [$environment, $application]) {
-            $fs->remove($cacheRoot . '/' . $environment . '/' . $application);
+            $this->removeEntry($fs, $cacheRoot . '/' . $environment . '/' . $application);
             $environments[$environment] = true;
         }
         foreach (array_keys($environments) as $environment) {
@@ -95,22 +125,64 @@ class CacheClearer
                 if (in_array($entry, ['.', '..'], true) || in_array($entry, self::APPLICATIONS, true) || in_array($entry, self::KEPT, true)) {
                     continue;
                 }
-                $fs->remove($dir . '/' . $entry);
+                $this->removeEntry($fs, $dir . '/' . $entry);
             }
         }
     }
 
     /**
-     * Locks every application and environment right away, as the core does, and removes their
-     * caches at the end of the request; false when another process already clears them all.
+     * PrestaShop 8 and older: one kernel, whose cache is the whole folder of the environment, legacy
+     * entries included. Everything goes except the kept entries, the Doctrine proxies and the lock file the
+     * waiting requests watch.
+     *
+     * The services of the compiled container (Container<hash>/) are read one by one by the requests that
+     * are still running: as cache:clear does, the folder stays with a ".legacy" marker next to it, and
+     * goes when Symfony compiles another container or on the next clearing. No new request uses it: the
+     * file that leads to it is removed.
      */
-    private function scheduleSymfonyRemoval(): bool
+    public function removeKernelCache(string $cacheDir): void
     {
-        // Present in every PrestaShop 9 release; kept guarded so a missing class never breaks the call.
-        if (!class_exists(CacheClearLocker::class)) {
-            $this->logger->warning('Symfony cache not cleared: CacheClearLocker is missing from this PrestaShop version.');
+        $fs = new Filesystem();
+        $cacheDir = rtrim($cacheDir, '/') . '/';
+        $entries = is_dir($cacheDir) ? array_diff(scandir($cacheDir) ?: [], ['.', '..', self::KERNEL_PROXIES], self::KEPT) : [];
+        foreach ($entries as $entry) {
+            if (str_ends_with($entry, self::KERNEL_LOCK_SUFFIX)) {
+                continue;
+            }
+            if (1 === preg_match('/^Container\w{7}$/', $entry) && !in_array($entry . '.legacy', $entries, true)) {
+                $fs->touch($cacheDir . $entry . '.legacy');
+                continue;
+            }
+            $this->removeEntry($fs, $cacheDir . $entry);
+        }
+    }
 
-            return false;
+    /**
+     * An entry that cannot be deleted (written by root from a console...) must not keep the next ones.
+     */
+    private function removeEntry(Filesystem $fs, string $path): void
+    {
+        try {
+            $fs->remove($path);
+        } catch (\Throwable $e) {
+            $this->logger->error('Symfony cache entry not removed: ' . $e->getMessage(), ['entry' => basename($path)]);
+        }
+    }
+
+    /**
+     * Takes the locks of the core right away and removes the Symfony caches at the end of the request.
+     * PrestaShop 9 has one cache folder and one lock per application and environment.
+     *
+     * @return array{scheduled: bool, how: string} how: what happens to the Symfony caches, or why they stay
+     */
+    private function scheduleSymfonyRemoval(): array
+    {
+        if (null !== self::$planned) {
+            // Cleared twice in one request (JSON-RPC batch): the lock is ours, and the removal is still to come.
+            return ['scheduled' => true, 'how' => self::$planned];
+        }
+        if (!class_exists(CacheClearLocker::class)) {
+            return $this->scheduleKernelRemoval();
         }
         $locked = [];
         foreach (self::ENVIRONMENTS as $environment) {
@@ -122,12 +194,62 @@ class CacheClearer
             }
         }
         if ([] === $locked) {
-            return false;
+            return $this->notLocked();
         }
 
-        register_shutdown_function(function () use ($locked): void {
+        return $this->removeAtTheEnd(
+            self::UNDER_LOCK,
+            fn () => $this->removeSymfonyCaches(_PS_ROOT_DIR_ . '/var/cache', $locked),
+            static function () use ($locked): void {
+                foreach ($locked as [$environment, $application]) {
+                    CacheClearLocker::unlock($environment, $application);
+                }
+            }
+        );
+    }
+
+    /**
+     * PrestaShop 8 and older, without CacheClearLocker: the cache of the current environment, as its back office does.
+     *
+     * @return array{scheduled: bool, how: string}
+     */
+    private function scheduleKernelRemoval(): array
+    {
+        $supported = $this->kernelLock->isSupported();
+        if ($supported && !$this->kernelLock->lock()) {
+            return $this->notLocked();
+        }
+
+        return $this->removeAtTheEnd(
+            $supported ? self::UNDER_LOCK : 'Symfony caches removed right after this answer, without a lock: this PrestaShop version has none',
+            fn () => $this->removeKernelCache($this->kernelCacheDir ?? _PS_CACHE_DIR_),
+            fn () => $this->kernelLock->unlock()
+        );
+    }
+
+    /**
+     * @return array{scheduled: bool, how: string}
+     */
+    private function notLocked(): array
+    {
+        $how = 'Symfony caches left as they are: another process is clearing them, or their lock file in var/cache cannot be written';
+        $this->logger->warning($how);
+
+        return ['scheduled' => false, 'how' => $how];
+    }
+
+    /**
+     * @param \Closure(): void $remove
+     * @param \Closure(): void $unlock
+     *
+     * @return array{scheduled: bool, how: string}
+     */
+    private function removeAtTheEnd(string $how, \Closure $remove, \Closure $unlock): array
+    {
+        self::$planned = $how;
+        ($this->defer)(function () use ($remove, $unlock): void {
             try {
-                $this->removeSymfonyCaches(_PS_ROOT_DIR_ . '/var/cache', $locked);
+                $remove();
             } catch (\Throwable $e) {
                 $this->logger->error('Symfony cache not fully cleared: ' . $e->getMessage(), ['file' => $e->getFile() . ':' . $e->getLine()]);
             } finally {
@@ -140,12 +262,11 @@ class CacheClearer
                 } finally {
                     ob_end_clean();
                 }
-                foreach ($locked as [$environment, $application]) {
-                    CacheClearLocker::unlock($environment, $application);
-                }
+                self::$planned = null;
+                $unlock();
             }
         });
 
-        return true;
+        return ['scheduled' => true, 'how' => $how];
     }
 }

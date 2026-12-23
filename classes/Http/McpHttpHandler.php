@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Exception\AuthenticationException;
 use Mintfull\MintyMcpServer\Exception\JsonRpcException;
+use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\History\ChangeStore;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
@@ -35,6 +36,7 @@ final class McpHttpHandler
         private readonly ModuleSettings $settings,
         private readonly ModuleLogger $logger,
         private readonly ChangeStore $changes,
+        private readonly ExportStore $exports,
     ) {
     }
 
@@ -202,16 +204,29 @@ final class McpHttpHandler
      */
     private function maybePurge(): void
     {
-        if (1 !== random_int(1, 200)) {
-            return;
+        if (1 === random_int(1, 200)) {
+            $this->purge();
         }
-        // The request has been handled: a failed purge must not turn its answer into an error.
-        try {
-            $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
-            ModuleLogger::purgeFiles($this->settings->logRetentionDays());
-            $this->changes->purgeOld();
-        } catch (\Throwable $e) {
-            $this->logger->error('Retention purge failed: ' . $e->getMessage());
+    }
+
+    /**
+     * Deletes what is past its retention: audit log, log files, history, expired export archives.
+     */
+    public function purge(): void
+    {
+        $purges = [
+            'expired exports' => fn () => $this->exports->purgeExpired(),
+            'audit log' => fn () => $this->auditLog->purgeOlderThan($this->settings->logRetentionDays()),
+            'log files' => fn () => ModuleLogger::purgeFiles($this->settings->logRetentionDays()),
+            'history' => fn () => $this->changes->purgeOld(),
+        ];
+        foreach ($purges as $what => $purge) {
+            // The request has been handled: a failed purge must not turn its answer into an error, nor skip the next ones.
+            try {
+                $purge();
+            } catch (\Throwable $e) {
+                $this->logger->error(sprintf('Purge failed (%s): %s', $what, $e->getMessage()));
+            }
         }
     }
 }

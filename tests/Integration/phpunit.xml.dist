@@ -8,6 +8,11 @@
     <testsuites>
         <testsuite name="integration">
             <directory>.</directory>
+            <exclude>CacheClearTest.php</exclude>
+        </testsuite>
+        <!-- Last: the other tests keep the caches of the shop warm. -->
+        <testsuite name="cache">
+            <file>CacheClearTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

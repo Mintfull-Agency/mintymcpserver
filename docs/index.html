@@ -776,6 +776,7 @@ bin/build-zip.sh        # zip of the committed HEAD, in dist/
 <h3 id="web-server-title">Web server</h3>
 <ul>
   <li>Dropped photos: stored under <code>upload/mintymcpserver/</code> with random names, served only through the back office. Apache refuses direct access (<code>.htaccess</code> created by the module). On nginx, add <code>location ^~ /upload/mintymcpserver { deny all; }</code> (no trailing slash: it also covers the order document archives of <code>upload/mintymcpserver-exports/</code>).</li>
+  <li>Several web servers (replicas): share <code>upload/</code> between them. <code>robots.txt</code>, <code>llms.txt</code> and the page layouts (<code>config/themes/</code>) are written on the server that answers the call, and the cache is cleared there only: share those files too, or leave <code>seo.update</code> and <code>theme.update</code> off (details in the README).</li>
   <li>Apache with PHP-FPM: if the <code>Authorization</code> header does not reach PHP, add to <code>.htaccess</code>: <code>SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1</code>.</li>
   <li>The MCP server also works when the shop is in maintenance mode.</li>
 </ul>

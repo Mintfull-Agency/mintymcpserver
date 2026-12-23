@@ -363,6 +363,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\Shipping\\ShippingSettingsStore' => __DIR__ . '/../..' . '/classes/Shipping/ShippingSettingsStore.php',
         'Mintfull\\MintyMcpServer\\ShopAdmin\\CacheClearer' => __DIR__ . '/../..' . '/classes/ShopAdmin/CacheClearer.php',
         'Mintfull\\MintyMcpServer\\ShopAdmin\\CacheSettings' => __DIR__ . '/../..' . '/classes/ShopAdmin/CacheSettings.php',
+        'Mintfull\\MintyMcpServer\\ShopAdmin\\KernelCacheLock' => __DIR__ . '/../..' . '/classes/ShopAdmin/KernelCacheLock.php',
         'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuItems' => __DIR__ . '/../..' . '/classes/ShopAdmin/MenuItems.php',
         'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuLinkText' => __DIR__ . '/../..' . '/classes/ShopAdmin/MenuLinkText.php',
         'Mintfull\\MintyMcpServer\\ShopAdmin\\MenuRepository' => __DIR__ . '/../..' . '/classes/ShopAdmin/MenuRepository.php',

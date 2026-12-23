@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit\Export;
 
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Export\ExportDownload;
 use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\Export\StoredExport;
+use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
+use Mintfull\MintyMcpServer\Security\AccessResolver;
+use Mintfull\MintyMcpServer\Security\Capability;
+use Mintfull\MintyMcpServer\Security\EmployeePermissionChecker;
+use Mintfull\MintyMcpServer\Security\TokenAuthenticator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -157,6 +163,46 @@ final class ExportStoreTest extends TestCase
         self::assertNull($this->download($this->token($revokedAt, $tokenShop), $audit)->resolve($export->id, $idShop, '10.0.0.1'));
     }
 
+    /**
+     * What cuts the connection cuts its links, checked with the real TokenAuthenticator.
+     *
+     * @return iterable<string, array{array<string, mixed>, array<string, bool>, bool}>
+     */
+    public static function connections(): iterable
+    {
+        yield 'connection in use' => [[], [], true];
+        yield 'OAuth access token to renew: the connection itself goes on' => [['source' => Token::SOURCE_OAUTH, 'accessExpiresAt' => new \DateTimeImmutable('-1 minute')], [], true];
+        yield 'limited to other IP addresses: the browser opens the link, not the client' => [['allowedIps' => ['203.0.113.9']], [], true];
+        yield 'expired connection' => [['expiresAt' => new \DateTimeImmutable('-1 minute')], [], false];
+        yield 'MCP switched off on the shop' => [[], ['enabled' => false], false];
+        yield 'OAuth switched off' => [['source' => Token::SOURCE_OAUTH], ['oauth' => false], false];
+        yield 'employee deleted' => [['idEmployee' => 0], [], false];
+        yield 'employee without access to the MCP page' => [[], ['canUseMcp' => false], false];
+        yield 'employee without access to the shop' => [[], ['canAccessShop' => false], false];
+        yield 'connection without personal_data.read' => [['scopes' => [Capability::ORDERS_READ]], [], false];
+        yield 'connection without orders.read' => [['scopes' => [Capability::PERSONAL_DATA_READ]], [], false];
+        yield 'personal_data.read removed by the administrator' => [[], ['personalData' => false], false];
+        yield 'rights removed from the employee profile' => [[], ['granted' => false], false];
+    }
+
+    /**
+     * @param array<string, mixed> $token
+     * @param array<string, bool> $shop
+     */
+    #[DataProvider('connections')]
+    public function testDownload_FollowsTheConnectionThatMadeTheArchive(array $token, array $shop, bool $opens): void
+    {
+        $export = $this->saveOne();
+        $token = new Token(...$token + [
+            'id' => 4, 'idEmployee' => 5, 'idShop' => 1, 'name' => 'test', 'prefix' => 'mcp_test', 'scopes' => [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ], 'allowedIps' => [],
+            'expiresAt' => null, 'lastUsedAt' => null, 'lastUsedIp' => null, 'revokedAt' => null, 'createdAt' => new \DateTimeImmutable('-10 days'),
+        ]);
+        $audit = $this->createMock(AuditLogRepository::class);
+        $audit->expects($opens ? self::once() : self::never())->method('add');
+
+        self::assertSame($opens, null !== $this->download($token, $audit, $shop)->resolve($export->id, 1, '10.0.0.1'));
+    }
+
     private function saveOne(): StoredExport
     {
         $bundle = $this->store()->newBundle();
@@ -176,14 +222,36 @@ final class ExportStoreTest extends TestCase
 
     private function token(?\DateTimeImmutable $revokedAt = null, int $idShop = 1): Token
     {
-        return new Token(4, 5, $idShop, 'test', 'mcp_test', [], [], null, null, null, $revokedAt, new \DateTimeImmutable('2026-01-01'));
+        return new Token(4, 5, $idShop, 'test', 'mcp_test', [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ], [], null, null, null, $revokedAt, new \DateTimeImmutable('2026-01-01'));
     }
 
-    private function download(Token $token, AuditLogRepository $audit): ExportDownload
+    /**
+     * @param array<string, bool> $shop
+     */
+    private function download(Token $token, AuditLogRepository $audit, array $shop = []): ExportDownload
     {
         $tokens = $this->createMock(TokenRepository::class);
         $tokens->method('findById')->with(4)->willReturn($token);
 
-        return new ExportDownload($this->store(), $tokens, $audit, fn (): \DateTimeImmutable => $this->now);
+        $settings = $this->createStub(ModuleSettings::class);
+        $settings->method('isEnabled')->willReturn($shop['enabled'] ?? true);
+        $settings->method('isOAuthEnabled')->willReturn($shop['oauth'] ?? true);
+        $settings->method('maxTokenLifetimeDays')->willReturn(0);
+        $settings->method('allowedCapabilities')->willReturn(
+            ($shop['personalData'] ?? true) ? [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ] : [Capability::ORDERS_READ]
+        );
+        $permissions = $this->createStub(EmployeePermissionChecker::class);
+        $permissions->method('canUseMcp')->willReturn($shop['canUseMcp'] ?? true);
+        $permissions->method('isGranted')->willReturn($shop['granted'] ?? true);
+        $permissions->method('canAccessShop')->willReturn($shop['canAccessShop'] ?? true);
+
+        return new ExportDownload(
+            $this->store(),
+            $tokens,
+            $audit,
+            new TokenAuthenticator($tokens, new AccessResolver($settings, $permissions), $permissions, $settings),
+            $this->createStub(ModuleLogger::class),
+            fn (): \DateTimeImmutable => $this->now
+        );
     }
 }
