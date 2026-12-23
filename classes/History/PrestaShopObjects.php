@@ -8,6 +8,8 @@ use Mintfull\MintyMcpServer\Catalog\CatalogWriter;
 use Mintfull\MintyMcpServer\Catalog\FeatureWriter;
 use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductCarrierRepository;
+use Mintfull\MintyMcpServer\Catalog\ProductSearchIndex;
+use Mintfull\MintyMcpServer\Catalog\ProductShopGateway;
 use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
 use Mintfull\MintyMcpServer\Cms\CmsReader;
 use Mintfull\MintyMcpServer\Cms\CmsWriter;
@@ -396,6 +398,12 @@ final class PrestaShopObjects implements ShopObjects
             case ProductLinks::CARRIERS:
                 // Per shop, through the references that still have a carrier, as the core reads them.
                 return ProductLinks::normalize($kind, ['ids' => $this->carriers->references($idShop, [$idProduct])[$idProduct] ?? []]);
+
+            case ProductLinks::SHOPS:
+                return ProductLinks::normalize($kind, [
+                    'ids' => array_column(self::rows($db->executeS('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'product_shop` WHERE `id_product` = ' . $idProduct)), 'id_shop'),
+                    'default' => $db->getValue('SELECT `id_shop_default` FROM `' . _DB_PREFIX_ . 'product` WHERE `id_product` = ' . $idProduct, false),
+                ]);
             case ProductLinks::COMBINATION_IMAGES:
                 $images = [];
                 foreach (self::rows($db->executeS(
@@ -475,10 +483,11 @@ final class PrestaShopObjects implements ShopObjects
             // As product_update writes it: every stock line of the product on the shop (or its group).
             ProductLinks::OUT_OF_STOCK => $this->restoreOutOfStock($idProduct, $current, $links, $idShop),
             ProductLinks::FEATURES => $this->restoreFeatures($idProduct, $current, $links),
+            ProductLinks::SHOPS => $this->restoreShops($idProduct, $current, $links),
             default => false,
         };
         if ($done) {
-            $this->productSaved($idProduct, $kind);
+            $this->productSaved($idProduct, $kind, $idShop);
         }
 
         return $done;
@@ -496,6 +505,7 @@ final class PrestaShopObjects implements ShopObjects
             ProductLinks::ACCESSORIES => ['product', 'id_product'],
             ProductLinks::FEATURES => ['feature_value', 'id_feature_value'],
             ProductLinks::COMBINATION_IMAGES => ['image', 'id_image'],
+            ProductLinks::SHOPS => ['shop', 'id_shop'],
             default => [null, null],
         };
         if (null === $table || [] === $ids) {
@@ -681,15 +691,42 @@ final class PrestaShopObjects implements ShopObjects
     }
 
     /**
+     * The product added again to the shops it was taken off, with the values of its default shop (as
+     * catalog_add_products_to_shop does), then taken off the shops it was added to: never off its last shop.
+     *
+     * @param array<string, mixed> $current normalized
+     * @param array<string, mixed> $links normalized
+     */
+    private function restoreShops(int $idProduct, array $current, array $links): bool
+    {
+        $writes = ProductLinks::shopWrites($current, $links);
+        $gateway = ProductShopGateway::create($this->logger);
+        if ([] !== $writes['remove'] && !$gateway->multistoreActive()) {
+            throw new \RuntimeException(sprintf('The multistore feature is off: PrestaShop would delete product %d instead of taking it off a shop.', $idProduct));
+        }
+        $source = in_array((int) $current['default'], $current['ids'], true) ? (int) $current['default'] : (int) ($current['ids'][0] ?? 0);
+        $employee = \Context::getContext()->employee;
+        foreach ($writes['add'] as $toShop) {
+            $gateway->addToShop($idProduct, $source, $toShop, $employee instanceof \Employee ? $employee : new \Employee());
+        }
+        foreach ($writes['remove'] as $fromShop) {
+            $gateway->removeFromShop($idProduct, $fromShop);
+        }
+
+        return true;
+    }
+
+    /**
      * The same signals as the tools after their writes: "product saved" for search and filter
      * caches, and the search index (tags, features and categories are indexed). Logged, not thrown:
      * the links are already back.
      */
-    private function productSaved(int $idProduct, string $kind): void
+    private function productSaved(int $idProduct, string $kind, int $idShop): void
     {
         try {
             (new CatalogWriter())->notify([$idProduct]);
-            \Search::indexation(false, $idProduct);
+            // Not Search::indexation() in this shop's context: it would wipe the words of the product's other shops.
+            (new ProductSearchIndex())->refresh($idProduct, $idShop);
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('History: the %s of product %d are back, but a module failed on the "product saved" signal: %s', $kind, $idProduct, $e->getMessage()), [
                 'id_product' => $idProduct,

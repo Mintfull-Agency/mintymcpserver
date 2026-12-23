@@ -166,6 +166,10 @@
         <source>Add the block below at the end of the file and save it. If the file already has a [mcp_servers.%name%] block, replace that block with this one: Codex refuses the whole file when a name appears twice.</source>
         <target state="final">Ajoutez le bloc ci-dessous à la fin du fichier et enregistrez-le. Si le fichier contient déjà un bloc [mcp_servers.%name%], remplacez-le par celui-ci : Codex refuse tout le fichier quand un nom y figure deux fois.</target>
       </trans-unit>
+      <trans-unit id="2cd5a807a80df21fe9a1ab0418662304" approved="yes">
+        <source>Added back with the values of its default shop (price, status, texts, stock), not those it had on that shop</source>
+        <target state="final">Remis avec les valeurs de sa boutique par défaut (prix, statut, textes, stock), pas celles qu'il avait sur cette boutique</target>
+      </trans-unit>
       <trans-unit id="67e0b5b9a29badf455d41ac5c09bea2a" approved="yes">
         <source>Added to other shops since it was created</source>
         <target state="final">Ajouté à d'autres boutiques depuis sa création</target>
@@ -966,6 +970,10 @@
         <source>Invalid security token, please try again.</source>
         <target state="final">La page a expiré. Réessayez.</target>
       </trans-unit>
+      <trans-unit id="468ea176e53a449e1c68d9a38b8c7f31" approved="yes">
+        <source>It is the default shop of the product since: change it on the product page first</source>
+        <target state="final">C'est devenu la boutique par défaut du produit : changez-la d'abord sur la fiche produit</target>
+      </trans-unit>
       <trans-unit id="71ccd3ba3e75466fdade8def5ef859cc" approved="yes">
         <source>It overrides core classes: only the Module Manager can switch it here</source>
         <target state="final">Il surcharge des classes du cœur : seul le Gestionnaire de modules peut l'activer ou le désactiver ici</target>
@@ -1557,6 +1565,10 @@
       <trans-unit id="db5cbbabf889352395075915a1c3ca69" approved="yes">
         <source>Shared with shops your account cannot manage</source>
         <target state="final">Partagé avec des boutiques que votre compte ne peut pas gérer</target>
+      </trans-unit>
+      <trans-unit id="12a521af593422cd508f7707662c9eb2" approved="yes">
+        <source>Shops</source>
+        <target state="final">Boutiques</target>
       </trans-unit>
       <trans-unit id="1ee625ee20ddd673543b015e9a46b13a" approved="yes">
         <source>Show the %count% rights</source>

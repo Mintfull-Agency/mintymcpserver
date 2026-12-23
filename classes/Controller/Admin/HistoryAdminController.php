@@ -448,6 +448,7 @@ final class HistoryAdminController extends AbstractAdminController
             ProductLinks::CARRIERS => $this->trans('Carriers', [], self::DOMAIN),
             ProductLinks::COMBINATION_IMAGES => $this->trans('Combination images', [], self::DOMAIN),
             ProductLinks::OUT_OF_STOCK => $this->trans('Out-of-stock behaviour', [], self::DOMAIN),
+            ProductLinks::SHOPS => $this->trans('Shops', [], self::DOMAIN),
             default => $kind,
         };
     }
@@ -469,6 +470,7 @@ final class HistoryAdminController extends AbstractAdminController
                 '%ids%' => implode(', ', array_map('intval', is_array($conflict['ids'] ?? null) ? $conflict['ids'] : [])),
             ], self::DOMAIN),
             'links_not_kept' => $this->trans('These links were not kept in the history', [], self::DOMAIN),
+            ChangeReverter::CONFLICT_DEFAULT_SHOP => $this->trans('It is the default shop of the product since: change it on the product page first', [], self::DOMAIN),
             default => null,
         };
     }
@@ -526,6 +528,7 @@ final class HistoryAdminController extends AbstractAdminController
             DeletionPolicy::NOT_RESTORED_LOGO => $this->trans('The logo is not put back: add it again from the back office', [], self::DOMAIN),
             DeletionPolicy::NOT_RESTORED_OPEN_CARTS => $this->trans('Carts not yet ordered that used this address do not get it back', [], self::DOMAIN),
             'packs_lowered' => $this->trans('Packs lowered with this product are not raised back: adjust their stock by hand', [], self::DOMAIN),
+            ChangeReverter::NOT_RESTORED_SHOP_VALUES => $this->trans('Added back with the values of its default shop (price, status, texts, stock), not those it had on that shop', [], self::DOMAIN),
             default => '',
         };
     }

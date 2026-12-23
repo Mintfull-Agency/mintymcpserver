@@ -27,7 +27,9 @@ use Mintfull\MintyMcpServer\Catalog\OutOfStock;
  *   of each stock line of the product on the shop (on its group when the group shares its stock), 0 being the
  *   product's own line; a combination without a stock line is left out. Older records hold
  *   ['value' => ...], the product's own line only, read as ['lines' => [0 => value], 'all_lines' => true]: the
- *   write then set every line, so the undo puts that value back on every line.
+ *   write then set every line, so the undo puts that value back on every line;
+ * - shops: ['ids' => list<id_shop>, 'default' => id_shop_default], the shops the product is on (product_shop). The
+ *   default shop is kept to plan an undo (the shop values are copied from it, and it is never taken off), not compared.
  */
 final class ProductLinks
 {
@@ -38,8 +40,9 @@ final class ProductLinks
     public const CARRIERS = 'carriers';
     public const COMBINATION_IMAGES = 'combination_images';
     public const OUT_OF_STOCK = 'out_of_stock';
+    public const SHOPS = 'shops';
 
-    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS, self::COMBINATION_IMAGES, self::OUT_OF_STOCK];
+    public const KINDS = [self::CATEGORIES, self::TAGS, self::ACCESSORIES, self::FEATURES, self::CARRIERS, self::COMBINATION_IMAGES, self::OUT_OF_STOCK, self::SHOPS];
 
     /** Class of the object the links belong to, as in the history records. */
     public const PRODUCT_CLASS = 'Product';
@@ -75,6 +78,9 @@ final class ProductLinks
             case self::ACCESSORIES:
             case self::CARRIERS:
                 return ['ids' => self::ids($links['ids'] ?? [])];
+
+            case self::SHOPS:
+                return ['ids' => self::ids($links['ids'] ?? []), 'default' => is_numeric($links['default'] ?? null) ? max(0, (int) $links['default']) : 0];
 
             case self::TAGS:
                 $languages = [];
@@ -175,7 +181,7 @@ final class ProductLinks
 
     /**
      * What a revert shows: one entry per part that differs (the whole list for categories, related
-     * products and carriers, a language for tags, a feature for features, a combination for the
+     * products, carriers and shops, a language for tags, a feature for features, a combination for the
      * images of the combinations). "now" is the state after the change, "restored" the state the
      * revert puts back.
      *
@@ -196,6 +202,7 @@ final class ProductLinks
             case self::CATEGORIES:
             case self::ACCESSORIES:
             case self::CARRIERS:
+            case self::SHOPS:
                 if ($before['ids'] !== $after['ids']) {
                     $changes[] = ['field' => $kind, 'id_lang' => null, 'now' => $after['ids'], 'restored' => $before['ids']];
                 }
@@ -248,7 +255,7 @@ final class ProductLinks
     /**
      * The ids a link set points to, by kind of target, to check they still exist before putting
      * them back: categories, products (related products), predefined feature values, carrier
-     * references, images (images of the combinations). Tags are recreated from their names,
+     * references, images (images of the combinations), shops. Tags are recreated from their names,
      * custom feature values from their texts: never missing.
      *
      * @param array<mixed> $links
@@ -260,7 +267,7 @@ final class ProductLinks
         $links = self::normalize($kind, $links);
 
         return match ($kind) {
-            self::CATEGORIES, self::ACCESSORIES, self::CARRIERS => $links['ids'],
+            self::CATEGORIES, self::ACCESSORIES, self::CARRIERS, self::SHOPS => $links['ids'],
             self::FEATURES => self::predefinedValues($links),
             self::COMBINATION_IMAGES => self::imageIds($links),
             default => [],
@@ -300,6 +307,26 @@ final class ProductLinks
         sort($ids);
 
         return $ids;
+    }
+
+    /**
+     * What putting the shops back writes: the shops to take the product off, and those to add it to
+     * again (in id order).
+     *
+     * @param array<mixed> $current
+     * @param array<mixed> $wanted
+     *
+     * @return array{remove: list<int>, add: list<int>}
+     */
+    public static function shopWrites(array $current, array $wanted): array
+    {
+        $current = self::normalize(self::SHOPS, $current);
+        $wanted = self::normalize(self::SHOPS, $wanted);
+
+        return [
+            'remove' => array_values(array_diff($current['ids'], $wanted['ids'])),
+            'add' => array_values(array_diff($wanted['ids'], $current['ids'])),
+        ];
     }
 
     /**
@@ -399,6 +426,10 @@ final class ProductLinks
     {
         if (self::CATEGORIES === $kind) {
             unset($links['positions']);
+        }
+        if (self::SHOPS === $kind) {
+            // Moves with the product's shops (Product::delete() picks another one): only the list counts.
+            unset($links['default']);
         }
 
         return $links;

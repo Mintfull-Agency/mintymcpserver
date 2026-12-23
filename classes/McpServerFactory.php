@@ -73,6 +73,7 @@ use Mintfull\MintyMcpServer\Tool\PrettyBlocksReadTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksTranslationTools;
 use Mintfull\MintyMcpServer\Tool\PrettyBlocksWriteTools;
 use Mintfull\MintyMcpServer\Tool\ProductDuplicateTools;
+use Mintfull\MintyMcpServer\Tool\ProductShopTools;
 use Mintfull\MintyMcpServer\Tool\ProductTools;
 use Mintfull\MintyMcpServer\Tool\ShopTools;
 use Mintfull\MintyMcpServer\Tool\StatsTools;
@@ -208,6 +209,7 @@ final class McpServerFactory
         ));
         $registry->addProvider(new StatsTools(new StatsService(new StatsRepository($db))));
         $registry->addProvider(CatalogTools::create($db, $logger));
+        $registry->addProvider(ProductShopTools::create($db, $logger));
         $registry->addProvider(CatalogFeatureTools::create($db, $logger));
         $registry->addProvider(CatalogTextTools::create($db, $logger));
         $registry->addProvider(CatalogImageTools::create($db, $logger));
