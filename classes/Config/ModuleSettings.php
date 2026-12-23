@@ -70,6 +70,8 @@ class ModuleSettings
         self::KEY_MAX_DISCOUNT_PERCENT,
         self::KEY_MAX_PRICE_CHANGE_PERCENT,
         self::KEY_WRITE_CONFIRMATION,
+        self::KEY_MESSAGES_DAILY_CAP,
+        self::KEY_MESSAGES_COOLDOWN_DAYS,
     ];
 
     public function isEnabled(int $idShop): bool

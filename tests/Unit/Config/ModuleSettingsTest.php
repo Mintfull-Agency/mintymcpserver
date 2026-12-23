@@ -55,4 +55,21 @@ final class ModuleSettingsTest extends TestCase
 
         self::assertTrue((new ModuleSettings())->isCompactToolList(1));
     }
+
+    public function testUninstall_EverySettingStored_LeavesNoneBehind(): void
+    {
+        $keys = array_values(array_filter(
+            (new \ReflectionClass(ModuleSettings::class))->getConstants(),
+            static fn (mixed $value, string $name): bool => str_starts_with($name, 'KEY_'),
+            ARRAY_FILTER_USE_BOTH
+        ));
+        self::assertContains(ModuleSettings::KEY_MESSAGES_DAILY_CAP, $keys);
+        foreach ($keys as $key) {
+            \Configuration::$values[$key] = '1';
+        }
+
+        self::assertTrue((new ModuleSettings())->uninstall());
+
+        self::assertSame([], array_values(array_intersect($keys, array_keys(\Configuration::$values))));
+    }
 }
