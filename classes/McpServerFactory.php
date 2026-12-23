@@ -105,11 +105,11 @@ final class McpServerFactory
 
     /**
      * Version of the extension contract (hooks, ToolDefinition, PromptDefinition, ExtensionRight...), passed to
-     * both hooks as $params['api_version']. The major number changes only when that contract breaks.
+     * every hook as $params['api_version']. The major number changes only when that contract breaks.
      *
      * @api
      */
-    public const EXTENSION_API_VERSION = '1.1';
+    public const EXTENSION_API_VERSION = '1.2';
 
     /**
      * Receives $params['order'] (\Order), $params['documents'] (Export\OrderDocuments), $params['id_shop'] and
