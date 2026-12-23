@@ -32,7 +32,36 @@ namespace Symfony\Component\HttpFoundation {
     }
 }
 
+namespace PrestaShop\Autoload {
+    if (!class_exists(PrestashopAutoload::class)) {
+        class PrestashopAutoload
+        {
+            public static function getInstance(): self
+            {
+                return new self();
+            }
+
+            public function generateIndex(): void
+            {
+            }
+        }
+    }
+}
+
 namespace PrestaShop\PrestaShop\Adapter {
+    if (!class_exists(SymfonyContainer::class)) {
+        /**
+         * As on the MCP front controller: no back-office kernel, so no container.
+         */
+        class SymfonyContainer
+        {
+            public static function getInstance(): ?object
+            {
+                return null;
+            }
+        }
+    }
+
     if (!class_exists(Configuration::class)) {
         class Configuration
         {

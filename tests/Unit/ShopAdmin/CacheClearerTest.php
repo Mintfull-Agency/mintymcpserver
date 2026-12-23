@@ -6,6 +6,7 @@ namespace Mintfull\MintyMcpServer\Tests\Unit\ShopAdmin;
 
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\ShopAdmin\CacheClearer;
+use Mintfull\MintyMcpServer\ShopAdmin\KernelCacheLock;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -50,5 +51,103 @@ final class CacheClearerTest extends TestCase
         // An environment with no lock taken is left alone.
         self::assertFileExists($this->root . '/dev/admin/Container.php');
         self::assertFileExists($this->root . '/dev/FrontContainer.php');
+    }
+
+    /**
+     * The core of the unit tests has no CacheClearLocker, as PrestaShop 8.
+     */
+    public function testClearAll_PrestaShop8_RemovesTheKernelCacheUnderItsLockAtTheEndOfTheRequest(): void
+    {
+        $lockFile = $this->root . '/prod/AppKernelProdContainer.php.cache_clear.lock';
+        file_put_contents($lockFile, '');
+        $lock = $this->createMock(KernelCacheLock::class);
+        $lock->method('isSupported')->willReturn(true);
+        $lock->expects(self::once())->method('lock')->willReturn(true);
+        $lock->expects(self::once())->method('unlock')->willReturnCallback(function () use ($lockFile): void {
+            self::assertFileDoesNotExist($this->root . '/prod/FrontContainer.php', 'unlocked once the cache is removed');
+            self::assertFileExists($lockFile, 'the waiting requests watch this file');
+        });
+        \Hook::$fired = [];
+
+        $result = $this->clearer($lock, $tasks)->clearAll();
+
+        self::assertContains('symfony', $result['steps']);
+        self::assertStringContainsString('removed under the core lock', $result['through']);
+        // Nothing goes while the request still runs on this cache.
+        self::assertFileExists($this->root . '/prod/FrontContainer.php');
+        self::assertCount(1, $tasks);
+
+        $tasks[0]();
+
+        self::assertDirectoryDoesNotExist($this->root . '/prod/modules');
+        self::assertFileExists($this->root . '/prod/smarty/compile/page.php');
+        self::assertFileExists($this->root . '/prod/class_index.php');
+        self::assertFileExists($this->root . '/dev/FrontContainer.php');
+        self::assertSame(['actionClearSf2Cache'], \Hook::$fired);
+    }
+
+    public function testRemoveKernelCache_CompiledContainer_StaysForTheRunningRequestsUntilTheNextClearing(): void
+    {
+        mkdir($this->root . '/prod/ContainerAbC12_x');
+        file_put_contents($this->root . '/prod/ContainerAbC12_x/getRouterService.php', '<?php');
+        file_put_contents($this->root . '/prod/AppKernelProdContainer.php', '<?php');
+        $clearer = new CacheClearer($this->createStub(ModuleLogger::class));
+
+        $clearer->removeKernelCache($this->root . '/prod');
+
+        self::assertFileDoesNotExist($this->root . '/prod/AppKernelProdContainer.php');
+        self::assertFileExists($this->root . '/prod/ContainerAbC12_x/getRouterService.php');
+        // The marker Symfony itself looks for when it compiles another container.
+        self::assertFileExists($this->root . '/prod/ContainerAbC12_x.legacy');
+
+        $clearer->removeKernelCache($this->root . '/prod');
+
+        self::assertDirectoryDoesNotExist($this->root . '/prod/ContainerAbC12_x');
+        self::assertFileDoesNotExist($this->root . '/prod/ContainerAbC12_x.legacy');
+    }
+
+    public function testClearAll_KernelLockRefused_LeavesTheSymfonyCacheAndSaysWhy(): void
+    {
+        $lock = $this->createMock(KernelCacheLock::class);
+        $lock->method('isSupported')->willReturn(true);
+        $lock->method('lock')->willReturn(false);
+        $lock->expects(self::never())->method('unlock');
+
+        $result = $this->clearer($lock, $tasks)->clearAll();
+
+        self::assertSame(['smarty', 'xml', 'media', 'class_index'], $result['steps']);
+        self::assertStringContainsString('another process is clearing them, or their lock file', $result['through']);
+        self::assertSame([], $tasks);
+    }
+
+    public function testClearAll_CoreWithoutAnyLock_RemovesTheCacheAndSaysItHasNone(): void
+    {
+        $lock = $this->createMock(KernelCacheLock::class);
+        $lock->method('isSupported')->willReturn(false);
+        $lock->expects(self::never())->method('lock');
+
+        $result = $this->clearer($lock, $tasks)->clearAll();
+        $tasks[0]();
+
+        self::assertContains('symfony', $result['steps']);
+        self::assertStringContainsString('without a lock', $result['through']);
+        self::assertFileDoesNotExist($this->root . '/prod/FrontContainer.php');
+    }
+
+    /**
+     * @param list<\Closure(): void>|null $tasks filled with what the clearer leaves for the end of the request
+     */
+    private function clearer(KernelCacheLock $lock, ?array &$tasks): CacheClearer
+    {
+        $tasks = [];
+
+        return new CacheClearer(
+            $this->createStub(ModuleLogger::class),
+            $lock,
+            static function (\Closure $task) use (&$tasks): void {
+                $tasks[] = $task;
+            },
+            $this->root . '/prod/'
+        );
     }
 }
