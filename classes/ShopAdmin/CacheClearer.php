@@ -35,9 +35,17 @@ class CacheClearer
     private const APPLICATIONS = ['admin', 'admin-api', 'front'];
     /** Entries of var/cache/<env> rebuilt here before the Symfony step: removing them would race with running pages. */
     private const KEPT = ['smarty', 'class_index.php'];
+    /**
+     * Doctrine proxies of the PrestaShop 8 kernel: outside debug mode the front container loads them from
+     * there and cannot write them, only the back-office kernel does, each time it compiles its container.
+     */
+    private const KERNEL_PROXIES = 'doctrine';
     /** End of the name of the lock file of AppKernel (PrestaShop 8), inside the folder that is cleared. */
     private const KERNEL_LOCK_SUFFIX = '.cache_clear.lock';
     private const UNDER_LOCK = 'Symfony caches removed under the core lock right after this answer';
+
+    /** What the removal already planned for the end of this request does; static: each tool has its own clearer. */
+    private static ?string $planned = null;
 
     private readonly KernelCacheLock $kernelLock;
 
@@ -108,7 +116,7 @@ class CacheClearer
         $fs = new Filesystem();
         $environments = [];
         foreach ($locked as [$environment, $application]) {
-            $fs->remove($cacheRoot . '/' . $environment . '/' . $application);
+            $this->removeEntry($fs, $cacheRoot . '/' . $environment . '/' . $application);
             $environments[$environment] = true;
         }
         foreach (array_keys($environments) as $environment) {
@@ -117,14 +125,15 @@ class CacheClearer
                 if (in_array($entry, ['.', '..'], true) || in_array($entry, self::APPLICATIONS, true) || in_array($entry, self::KEPT, true)) {
                     continue;
                 }
-                $fs->remove($dir . '/' . $entry);
+                $this->removeEntry($fs, $dir . '/' . $entry);
             }
         }
     }
 
     /**
      * PrestaShop 8 and older: one kernel, whose cache is the whole folder of the environment, legacy
-     * entries included. Everything goes except the kept entries and the lock file the waiting requests watch.
+     * entries included. Everything goes except the kept entries, the Doctrine proxies and the lock file the
+     * waiting requests watch.
      *
      * The services of the compiled container (Container<hash>/) are read one by one by the requests that
      * are still running: as cache:clear does, the folder stays with a ".legacy" marker next to it, and
@@ -135,7 +144,7 @@ class CacheClearer
     {
         $fs = new Filesystem();
         $cacheDir = rtrim($cacheDir, '/') . '/';
-        $entries = is_dir($cacheDir) ? array_diff(scandir($cacheDir) ?: [], ['.', '..'], self::KEPT) : [];
+        $entries = is_dir($cacheDir) ? array_diff(scandir($cacheDir) ?: [], ['.', '..', self::KERNEL_PROXIES], self::KEPT) : [];
         foreach ($entries as $entry) {
             if (str_ends_with($entry, self::KERNEL_LOCK_SUFFIX)) {
                 continue;
@@ -144,7 +153,19 @@ class CacheClearer
                 $fs->touch($cacheDir . $entry . '.legacy');
                 continue;
             }
-            $fs->remove($cacheDir . $entry);
+            $this->removeEntry($fs, $cacheDir . $entry);
+        }
+    }
+
+    /**
+     * An entry that cannot be deleted (written by root from a console...) must not keep the next ones.
+     */
+    private function removeEntry(Filesystem $fs, string $path): void
+    {
+        try {
+            $fs->remove($path);
+        } catch (\Throwable $e) {
+            $this->logger->error('Symfony cache entry not removed: ' . $e->getMessage(), ['entry' => basename($path)]);
         }
     }
 
@@ -156,6 +177,10 @@ class CacheClearer
      */
     private function scheduleSymfonyRemoval(): array
     {
+        if (null !== self::$planned) {
+            // Cleared twice in one request (JSON-RPC batch): the lock is ours, and the removal is still to come.
+            return ['scheduled' => true, 'how' => self::$planned];
+        }
         if (!class_exists(CacheClearLocker::class)) {
             return $this->scheduleKernelRemoval();
         }
@@ -171,7 +196,9 @@ class CacheClearer
         if ([] === $locked) {
             return $this->notLocked();
         }
-        $this->removeAtTheEnd(
+
+        return $this->removeAtTheEnd(
+            self::UNDER_LOCK,
             fn () => $this->removeSymfonyCaches(_PS_ROOT_DIR_ . '/var/cache', $locked),
             static function () use ($locked): void {
                 foreach ($locked as [$environment, $application]) {
@@ -179,8 +206,6 @@ class CacheClearer
                 }
             }
         );
-
-        return ['scheduled' => true, 'how' => self::UNDER_LOCK];
     }
 
     /**
@@ -194,15 +219,12 @@ class CacheClearer
         if ($supported && !$this->kernelLock->lock()) {
             return $this->notLocked();
         }
-        $this->removeAtTheEnd(
+
+        return $this->removeAtTheEnd(
+            $supported ? self::UNDER_LOCK : 'Symfony caches removed right after this answer, without a lock: this PrestaShop version has none',
             fn () => $this->removeKernelCache($this->kernelCacheDir ?? _PS_CACHE_DIR_),
             fn () => $this->kernelLock->unlock()
         );
-
-        return [
-            'scheduled' => true,
-            'how' => $supported ? self::UNDER_LOCK : 'Symfony caches removed right after this answer, without a lock: this PrestaShop version has none',
-        ];
     }
 
     /**
@@ -219,9 +241,12 @@ class CacheClearer
     /**
      * @param \Closure(): void $remove
      * @param \Closure(): void $unlock
+     *
+     * @return array{scheduled: bool, how: string}
      */
-    private function removeAtTheEnd(\Closure $remove, \Closure $unlock): void
+    private function removeAtTheEnd(string $how, \Closure $remove, \Closure $unlock): array
     {
+        self::$planned = $how;
         ($this->defer)(function () use ($remove, $unlock): void {
             try {
                 $remove();
@@ -237,8 +262,11 @@ class CacheClearer
                 } finally {
                     ob_end_clean();
                 }
+                self::$planned = null;
                 $unlock();
             }
         });
+
+        return ['scheduled' => true, 'how' => $how];
     }
 }
