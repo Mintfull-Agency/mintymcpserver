@@ -57,7 +57,7 @@ class OrderPdfRenderer
             : (string) $order->invoice_number;
 
         return ['files' => [[
-            'name' => 'invoice-' . ltrim($number, '#') . '.pdf',
+            'name' => self::fileName('invoice', ltrim($number, '#')),
             'contents' => $this->pdf($invoices, \PDF::TEMPLATE_INVOICE),
         ]], 'missing' => null];
     }
@@ -73,7 +73,7 @@ class OrderPdfRenderer
         $prefix = (string) \Configuration::get('PS_DELIVERY_PREFIX', (int) $order->id_lang, null, (int) $order->id_shop);
 
         return ['files' => [[
-            'name' => 'delivery-slip-' . $prefix . sprintf('%06d', (int) $order->delivery_number) . '.pdf',
+            'name' => self::fileName('delivery-slip', $prefix . sprintf('%06d', (int) $order->delivery_number)),
             'contents' => $this->pdf($order->getInvoicesCollection(), \PDF::TEMPLATE_DELIVERY_SLIP),
         ]], 'missing' => null];
     }
@@ -89,12 +89,20 @@ class OrderPdfRenderer
         $files = [];
         foreach ($order->getOrderSlipsCollection()->getResults() as $slip) {
             $files[] = [
-                'name' => 'credit-slip-' . $prefix . sprintf('%06d', (int) $slip->id) . '.pdf',
+                'name' => self::fileName('credit-slip', $prefix . sprintf('%06d', (int) $slip->id)),
                 'contents' => $this->pdf($slip, \PDF::TEMPLATE_ORDER_SLIP),
             ];
         }
 
         return ['files' => $files, 'missing' => null];
+    }
+
+    /**
+     * A slash in a number or a prefix (year in the invoice number: "2026/000123") would make a sub-folder in the archive.
+     */
+    private static function fileName(string $document, string $number): string
+    {
+        return $document . '-' . strtr($number, ['/' => '-', '\\' => '-']) . '.pdf';
     }
 
     private function pdf(mixed $objects, string $template): string
