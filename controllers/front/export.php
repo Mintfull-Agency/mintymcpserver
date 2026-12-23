@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Export\ExportDownload;
 use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\Http\OutputGuard;
@@ -9,6 +10,9 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\McpServerFactory;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
+use Mintfull\MintyMcpServer\Security\AccessResolver;
+use Mintfull\MintyMcpServer\Security\EmployeePermissionChecker;
+use Mintfull\MintyMcpServer\Security\TokenAuthenticator;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -19,7 +23,7 @@ if (!defined('_PS_VERSION_')) {
  * index.php?fc=module&module=mintymcpserver&controller=export&id=<32 hex>.
  *
  * The link is the only key (like a pre-signed URL): it lasts one hour and dies with the
- * connection that asked for it. As for the MCP endpoint, the storefront initialisation is skipped.
+ * connection that asked for it, or with the access of its owner. As for the MCP endpoint, the storefront initialisation is skipped.
  */
 class MintyMcpServerExportModuleFrontController extends ModuleFrontController
 {
@@ -52,7 +56,16 @@ class MintyMcpServerExportModuleFrontController extends ModuleFrontController
         try {
             $db = Db::getInstance();
             $logger = new ModuleLogger();
-            $download = new ExportDownload(ExportStore::createDefault(), new TokenRepository($db), new AuditLogRepository($db, $logger));
+            $tokens = new TokenRepository($db);
+            $settings = new ModuleSettings();
+            $permissionChecker = new EmployeePermissionChecker();
+            $download = new ExportDownload(
+                ExportStore::createDefault(),
+                $tokens,
+                new AuditLogRepository($db, $logger),
+                new TokenAuthenticator($tokens, new AccessResolver($settings, $permissionChecker), $permissionChecker, $settings),
+                $logger
+            );
             $found = $download->resolve((string) Tools::getValue('id'), (int) $this->context->shop->id, McpServerFactory::clientIp());
         } catch (Throwable $e) {
             (new ModuleLogger())->error('Export download failure: ' . $e->getMessage(), [

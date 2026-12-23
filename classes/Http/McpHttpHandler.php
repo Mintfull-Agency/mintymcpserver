@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Config\ModuleSettings;
 use Mintfull\MintyMcpServer\Dto\AuditEntry;
 use Mintfull\MintyMcpServer\Exception\AuthenticationException;
 use Mintfull\MintyMcpServer\Exception\JsonRpcException;
+use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\History\ChangeStore;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\McpServer;
@@ -35,6 +36,7 @@ final class McpHttpHandler
         private readonly ModuleSettings $settings,
         private readonly ModuleLogger $logger,
         private readonly ChangeStore $changes,
+        private readonly ExportStore $exports,
     ) {
     }
 
@@ -202,10 +204,23 @@ final class McpHttpHandler
      */
     private function maybePurge(): void
     {
-        if (1 !== random_int(1, 200)) {
-            return;
+        if (1 === random_int(1, 200)) {
+            $this->purge();
         }
+    }
+
+    /**
+     * Deletes what is past its retention: audit log, log files, history, expired export archives.
+     */
+    public function purge(): void
+    {
         // The request has been handled: a failed purge must not turn its answer into an error.
+        try {
+            // First: these archives hold invoices, a failure of the other purges must not keep them.
+            $this->exports->purgeExpired();
+        } catch (\Throwable $e) {
+            $this->logger->error('Purge of the expired exports failed: ' . $e->getMessage());
+        }
         try {
             $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
             ModuleLogger::purgeFiles($this->settings->logRetentionDays());

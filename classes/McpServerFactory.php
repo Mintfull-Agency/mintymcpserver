@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\Catalog\Images\ImageRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductRemover;
 use Mintfull\MintyMcpServer\Catalog\ProductTypeSwitch;
 use Mintfull\MintyMcpServer\Config\ModuleSettings;
+use Mintfull\MintyMcpServer\Export\ExportStore;
 use Mintfull\MintyMcpServer\Extension\ExtensionLoader;
 use Mintfull\MintyMcpServer\History\ChangeJournal;
 use Mintfull\MintyMcpServer\History\ChangeStore;
@@ -153,7 +154,7 @@ final class McpServerFactory
             );
         };
 
-        return new McpHttpHandler($authenticator, $serverFactory, $auditLog, $settings, $logger, new ChangeStore($db));
+        return new McpHttpHandler($authenticator, $serverFactory, $auditLog, $settings, $logger, new ChangeStore($db), ExportStore::createDefault());
     }
 
     /**

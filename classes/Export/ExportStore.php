@@ -11,7 +11,8 @@ namespace Mintfull\MintyMcpServer\Export;
  * but is never served directly: the public id of an archive is a 128-bit random value, and the
  * files are named after its SHA-256, so knowing a download link gives no path to the file. The
  * folder also refuses listing and direct access (index.php, .htaccess). Expired archives, and
- * the leftovers of an export interrupted by a fatal error, are deleted on the next export.
+ * the leftovers of an export interrupted by a fatal error, are deleted on the next export and by
+ * the retention purge of the MCP endpoint (McpHttpHandler).
  *
  * Several web servers may share the folder: the metadata of an archive is written to a temporary
  * file then renamed (atomic), and the purge only deletes unreadable metadata once it is older
