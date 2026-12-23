@@ -14,6 +14,7 @@ use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Repository\AuditLogRepository;
 use Mintfull\MintyMcpServer\Repository\TokenRepository;
 use Mintfull\MintyMcpServer\Security\AccessResolver;
+use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Security\EmployeePermissionChecker;
 use Mintfull\MintyMcpServer\Security\TokenAuthenticator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -178,6 +179,10 @@ final class ExportStoreTest extends TestCase
         yield 'employee deleted' => [['idEmployee' => 0], [], false];
         yield 'employee without access to the MCP page' => [[], ['canUseMcp' => false], false];
         yield 'employee without access to the shop' => [[], ['canAccessShop' => false], false];
+        yield 'connection without personal_data.read' => [['scopes' => [Capability::ORDERS_READ]], [], false];
+        yield 'connection without orders.read' => [['scopes' => [Capability::PERSONAL_DATA_READ]], [], false];
+        yield 'personal_data.read removed by the administrator' => [[], ['personalData' => false], false];
+        yield 'rights removed from the employee profile' => [[], ['granted' => false], false];
     }
 
     /**
@@ -189,7 +194,7 @@ final class ExportStoreTest extends TestCase
     {
         $export = $this->saveOne();
         $token = new Token(...$token + [
-            'id' => 4, 'idEmployee' => 5, 'idShop' => 1, 'name' => 'test', 'prefix' => 'mcp_test', 'scopes' => [], 'allowedIps' => [],
+            'id' => 4, 'idEmployee' => 5, 'idShop' => 1, 'name' => 'test', 'prefix' => 'mcp_test', 'scopes' => [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ], 'allowedIps' => [],
             'expiresAt' => null, 'lastUsedAt' => null, 'lastUsedIp' => null, 'revokedAt' => null, 'createdAt' => new \DateTimeImmutable('-10 days'),
         ]);
         $audit = $this->createMock(AuditLogRepository::class);
@@ -217,7 +222,7 @@ final class ExportStoreTest extends TestCase
 
     private function token(?\DateTimeImmutable $revokedAt = null, int $idShop = 1): Token
     {
-        return new Token(4, 5, $idShop, 'test', 'mcp_test', [], [], null, null, null, $revokedAt, new \DateTimeImmutable('2026-01-01'));
+        return new Token(4, 5, $idShop, 'test', 'mcp_test', [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ], [], null, null, null, $revokedAt, new \DateTimeImmutable('2026-01-01'));
     }
 
     /**
@@ -232,8 +237,12 @@ final class ExportStoreTest extends TestCase
         $settings->method('isEnabled')->willReturn($shop['enabled'] ?? true);
         $settings->method('isOAuthEnabled')->willReturn($shop['oauth'] ?? true);
         $settings->method('maxTokenLifetimeDays')->willReturn(0);
+        $settings->method('allowedCapabilities')->willReturn(
+            ($shop['personalData'] ?? true) ? [Capability::ORDERS_READ, Capability::PERSONAL_DATA_READ] : [Capability::ORDERS_READ]
+        );
         $permissions = $this->createStub(EmployeePermissionChecker::class);
         $permissions->method('canUseMcp')->willReturn($shop['canUseMcp'] ?? true);
+        $permissions->method('isGranted')->willReturn($shop['granted'] ?? true);
         $permissions->method('canAccessShop')->willReturn($shop['canAccessShop'] ?? true);
 
         return new ExportDownload(

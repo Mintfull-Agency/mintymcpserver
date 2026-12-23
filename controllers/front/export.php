@@ -23,7 +23,8 @@ if (!defined('_PS_VERSION_')) {
  * index.php?fc=module&module=mintymcpserver&controller=export&id=<32 hex>.
  *
  * The link is the only key (like a pre-signed URL): it lasts one hour and dies with the
- * connection that asked for it, or with the access of its owner. As for the MCP endpoint, the storefront initialisation is skipped.
+ * connection that asked for it, or with the access of its owner (rights on orders and personal data included).
+ * As for the MCP endpoint, the storefront initialisation is skipped.
  */
 class MintyMcpServerExportModuleFrontController extends ModuleFrontController
 {
