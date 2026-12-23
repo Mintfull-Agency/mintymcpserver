@@ -214,19 +214,19 @@ final class McpHttpHandler
      */
     public function purge(): void
     {
-        // The request has been handled: a failed purge must not turn its answer into an error.
-        try {
-            // First: these archives hold invoices, a failure of the other purges must not keep them.
-            $this->exports->purgeExpired();
-        } catch (\Throwable $e) {
-            $this->logger->error('Purge of the expired exports failed: ' . $e->getMessage());
-        }
-        try {
-            $this->auditLog->purgeOlderThan($this->settings->logRetentionDays());
-            ModuleLogger::purgeFiles($this->settings->logRetentionDays());
-            $this->changes->purgeOld();
-        } catch (\Throwable $e) {
-            $this->logger->error('Retention purge failed: ' . $e->getMessage());
+        $purges = [
+            'expired exports' => fn () => $this->exports->purgeExpired(),
+            'audit log' => fn () => $this->auditLog->purgeOlderThan($this->settings->logRetentionDays()),
+            'log files' => fn () => ModuleLogger::purgeFiles($this->settings->logRetentionDays()),
+            'history' => fn () => $this->changes->purgeOld(),
+        ];
+        foreach ($purges as $what => $purge) {
+            // The request has been handled: a failed purge must not turn its answer into an error, nor skip the next ones.
+            try {
+                $purge();
+            } catch (\Throwable $e) {
+                $this->logger->error(sprintf('Purge failed (%s): %s', $what, $e->getMessage()));
+            }
         }
     }
 }
