@@ -196,7 +196,10 @@ More details: [`docs/index.html#architecture`](docs/index.html#architecture).
   location ^~ /upload/mintymcpserver { deny all; }
   ```
 
-- **Several web servers** (Kubernetes replicas, load balancing): `upload/` must be shared between them, as for product images, otherwise a download link made on one server is not found on another.
+- **Several web servers** (Kubernetes replicas, load balancing): `upload/` must be shared between them, as for product images, otherwise a download link made on one server is not found on another. Three things stay on the server that answers the call, and are lost when a container is replaced, unless their files are shared too:
+  - `robots.txt` and `llms.txt` (`seo_generate_robots_txt`, `seo_generate_llms_txt`), at the root of the shop. Make each one a symbolic link to a file on a shared volume (both are written through the link), or ship them with the deployment and leave the right `seo.update` off.
+  - `config/themes/<theme>/shop<id>.json` (`theme_set_page_layout`), as when page layouts are chosen in the back office: share the folder `config/themes/`, or leave the right `theme.update` off.
+  - `var/cache/`: `cache_clear` and `module_set_active` clear the cache of the server that answers. Restart the others, or clear their cache, after them.
 
 - **Apache with PHP-FPM**: if the `Authorization` header does not reach PHP, add to the shop's `.htaccess`:
 
