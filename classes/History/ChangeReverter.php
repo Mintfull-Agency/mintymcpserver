@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\History;
 
+use Mintfull\MintyMcpServer\Catalog\ProductShopPlan;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Shipping\CarrierState;
 use Mintfull\MintyMcpServer\ShopAdmin\CacheClearer;
@@ -49,6 +50,14 @@ class ChangeReverter
     public const MODULE_SELF = 'module_self';
     public const MODULE_IMPACT = 'module_impact';
     public const MODULE_OVERRIDES = 'module_overrides';
+    /** The shops of a product would lose its default shop, which PrestaShop never takes it off. */
+    public const CONFLICT_DEFAULT_SHOP = 'default_shop_removed';
+    /** Taking a product off a shop with the multistore feature off would delete it. */
+    public const CONFLICT_MULTISTORE_OFF = 'multistore_off';
+    /** The advanced stock management handles the product's stock: taking it off a shop deletes it everywhere. */
+    public const CONFLICT_ADVANCED_STOCK = 'advanced_stock_managed';
+    /** A product added back to a shop gets the values of its default shop and no stock, not what it had there. */
+    public const NOT_RESTORED_SHOP_VALUES = 'shop_values';
 
     /**
      * @param StockLedger|null $stock null: the PrestaShop one, built on first use
@@ -365,21 +374,39 @@ class ChangeReverter
                 // managed (CatalogWriter::productShops()), so does the undo. The carriers ticked are per
                 // shop (product_carrier): only the shop of the change is written.
                 $productShops = $this->shop->shopsOf('Product', $record->objectId);
-                if ([] !== $productShops && !in_array($idShop, $productShops, true)) {
+                // Its shops themselves: the undo of a removal puts it back on this shop.
+                if (ProductLinks::SHOPS !== $kind && [] !== $productShops && !in_array($idShop, $productShops, true)) {
                     $step['conflicts'][] = ['reason' => 'not_on_this_shop'];
                 }
-                $written = ProductLinks::CARRIERS === $kind ? [$idShop] : $productShops;
+                $current = $this->shop->productLinks($record->objectId, $kind, $idShop);
+                $written = match ($kind) {
+                    ProductLinks::CARRIERS => [$idShop],
+                    ProductLinks::SHOPS => self::shopsWritten($current, $before, $idShop),
+                    default => $productShops,
+                };
                 if (null !== $idEmployee && !$this->shop->mayManageShops($written, $idEmployee)) {
                     $step['blocker'] = self::BLOCKER_SHOPS;
                 }
                 $step['fields'] = ProductLinks::changes($kind, $before, $after, (int) ($record->payload['id_lang'] ?? 0));
-                $current = $this->shop->productLinks($record->objectId, $kind, $idShop);
                 if (null === $current) {
                     $step['conflicts'][] = ['reason' => 'deleted_since'];
                     break;
                 }
                 if (!ProductLinks::equals($kind, $current, $after)) {
                     $step['conflicts'][] = ['reason' => 'links_changed_since', 'field' => $kind];
+                }
+                if (ProductLinks::SHOPS === $kind) {
+                    $writes = ProductLinks::shopWrites($current, $before);
+                    if (in_array((int) $current['default'], $writes['remove'], true)) {
+                        // PrestaShop never takes a product off its default shop.
+                        $step['conflicts'][] = ['reason' => self::CONFLICT_DEFAULT_SHOP, 'field' => $kind];
+                    }
+                    foreach ($this->shopRemovalConflicts($record->objectId, $writes['remove']) as $reason) {
+                        $step['conflicts'][] = ['reason' => $reason, 'field' => $kind];
+                    }
+                    if ([] !== $writes['add']) {
+                        $step['not_restored'][] = self::NOT_RESTORED_SHOP_VALUES;
+                    }
                 }
                 $missing = $this->shop->missingLinkTargets($kind, ProductLinks::targets($kind, $before));
                 if ([] !== $missing) {
@@ -589,6 +616,56 @@ class ChangeReverter
     // ---- end of carriers ----
 
     // ---- Product links ----
+
+    /**
+     * Shops an undo of a change of the product's shops writes: those it is taken off or added to again,
+     * and the shop whose values an add copies (ProductLinks::shopSource()), as catalog_add_products_to_shop
+     * requires both.
+     *
+     * @param array<string, mixed>|null $current normalized, null when the product is gone
+     * @param array<string, mixed> $before normalized
+     *
+     * @return list<int>
+     */
+    private static function shopsWritten(?array $current, array $before, int $idShop): array
+    {
+        if (null === $current) {
+            return [$idShop];
+        }
+        $writes = ProductLinks::shopWrites($current, $before);
+        $shops = array_merge([$idShop], $writes['remove'], $writes['add']);
+        $source = ProductLinks::shopSource($current);
+        if ([] !== $writes['add'] && $source > 0) {
+            $shops[] = $source;
+        }
+        $shops = array_values(array_unique($shops));
+        sort($shops);
+
+        return $shops;
+    }
+
+    /**
+     * What stops the undo taking the product off these shops, found before it starts: thrown halfway,
+     * the records undone before it would stay undone. Its default shop is checked apart, and its last
+     * shop never stops it: the undo adds the product back to its other shops first.
+     *
+     * @param list<int> $shops shops the undo takes the product off
+     *
+     * @return list<string> the conflict reasons
+     */
+    private function shopRemovalConflicts(int $idProduct, array $shops): array
+    {
+        $reasons = [];
+        foreach ($shops as $shop) {
+            $reasons[] = match ($this->shop->shopRemovalRefusal($idProduct, $shop)) {
+                ProductShopPlan::SKIP_MULTISTORE_OFF => self::CONFLICT_MULTISTORE_OFF,
+                ProductShopPlan::SKIP_ADVANCED_STOCK => self::CONFLICT_ADVANCED_STOCK,
+                default => null,
+            };
+        }
+
+        return array_values(array_unique(array_filter($reasons)));
+    }
 
     /**
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} the links before and after the change

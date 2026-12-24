@@ -359,6 +359,7 @@ if (!class_exists('Shop')) {
         }
 
         public const CONTEXT_SHOP = 1;
+        public const CONTEXT_GROUP = 2;
         public const CONTEXT_ALL = 4;
 
         /** Last context set: [type, id]. */
@@ -367,6 +368,21 @@ if (!class_exists('Shop')) {
         public static function setContext(int $type, ?int $id = null): void
         {
             self::$context = [$type, $id];
+        }
+
+        public static function getContext(): int
+        {
+            return self::$context[0];
+        }
+
+        public static function getContextShopID(bool $nullValueWithoutMultishop = false): ?int
+        {
+            return self::CONTEXT_SHOP === self::$context[0] ? self::$context[1] : null;
+        }
+
+        public static function getContextShopGroupID(bool $nullValueWithoutMultishop = false): ?int
+        {
+            return self::CONTEXT_GROUP === self::$context[0] ? self::$context[1] : null;
         }
 
         public static function getTotalShops(bool $active = true, ?int $idShopGroup = null): int

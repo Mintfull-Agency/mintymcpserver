@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Tests\Unit\History;
 
+use Mintfull\MintyMcpServer\Catalog\ProductShopPlan;
 use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ChangeOperation;
 use Mintfull\MintyMcpServer\History\ChangeRecord;
@@ -14,6 +15,7 @@ use Mintfull\MintyMcpServer\History\ProductLinks;
 use Mintfull\MintyMcpServer\History\RevertFailed;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Repository\CatalogRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -455,6 +457,148 @@ final class ProductLinksHistoryTest extends TestCase
      * @param array<string, mixed> $before
      * @param array<string, mixed> $after
      */
+    public function testRecords_ShopsChanged_ComparesTheListNotTheDefaultShop(): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [2], 'default' => 2]];
+        $this->recording->productLinksWillChange(7, ProductLinks::SHOPS);
+        $this->shop->links[7][ProductLinks::SHOPS] = ['ids' => [1, 2], 'default' => 2];
+        $records = $this->recording->records();
+
+        self::assertCount(1, $records);
+        self::assertSame(['ids' => [2], 'default' => 2], $records[0]->payload['before']);
+        self::assertSame('Product:7:shops', $records[0]->objectRef());
+        self::assertTrue(ProductLinks::equals(ProductLinks::SHOPS, ['ids' => [1, 2], 'default' => 1], ['ids' => [1, 2], 'default' => 2]));
+    }
+
+    public function testShopWrites_CurrentAndWantedShops_ListsTheShopsToTakeTheProductOffAndToAddItTo(): void
+    {
+        self::assertSame(['remove' => [3], 'add' => [1]], ProductLinks::shopWrites(['ids' => [2, 3], 'default' => 2], ['ids' => [1, 2], 'default' => 2]));
+        self::assertSame(['remove' => [], 'add' => []], ProductLinks::shopWrites(['ids' => [1, 2]], ['ids' => [2, 1]]));
+    }
+
+    public function testPreview_ProductAddedToThisShop_OnlyNeedsThisShop(): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [1, 2], 'default' => 2]];
+        $this->shop->shops['Product:7'] = [1, 2];
+        $this->shop->managedShopIds = [1];
+
+        $preview = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [2], 'default' => 2], ['ids' => [1, 2], 'default' => 2])]), 5);
+
+        self::assertTrue($preview['can_revert']);
+        self::assertSame([['field' => 'shops', 'id_lang' => null, 'now' => [1, 2], 'restored' => [2]]], $preview['objects'][0]['fields']);
+        self::assertSame([], $preview['objects'][0]['not_restored']);
+    }
+
+    public function testPreview_ProductTakenOffThisShop_NeedsItsDefaultShopToo(): void
+    {
+        // Taken off shop 1, the shop of the change: the undo adds it back with the values of shop 2.
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [2], 'default' => 2]];
+        $this->shop->shops['Product:7'] = [2];
+        $record = self::links(ProductLinks::SHOPS, ['ids' => [1, 2], 'default' => 2], ['ids' => [2], 'default' => 2]);
+
+        $this->shop->managedShopIds = [1];
+        $refused = $this->reverter->preview($this->store->add(1, [$record]), 5);
+        $this->shop->managedShopIds = [1, 2];
+        $allowed = $this->reverter->preview($this->store->add(2, [$record]), 5);
+
+        self::assertSame(ChangeReverter::BLOCKER_SHOPS, $refused['blocker']);
+        self::assertTrue($allowed['can_revert']);
+        self::assertSame([], $allowed['objects'][0]['conflicts']);
+        self::assertSame([ChangeReverter::NOT_RESTORED_SHOP_VALUES], $allowed['objects'][0]['not_restored']);
+    }
+
+    public function testPreview_ShopToTakeTheProductOffIsItsDefaultShopSince_IsRefused(): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [1, 2], 'default' => 1]];
+        $this->shop->shops['Product:7'] = [1, 2];
+
+        $preview = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [2], 'default' => 2], ['ids' => [1, 2], 'default' => 2])]), 5);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame([['reason' => ChangeReverter::CONFLICT_DEFAULT_SHOP, 'field' => 'shops']], $preview['objects'][0]['conflicts']);
+    }
+
+    /**
+     * Thrown halfway, the records undone before it (categories, combinations) would stay undone.
+     *
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function removalsRefusedSince(): iterable
+    {
+        yield 'multistore off' => [ProductShopPlan::SKIP_MULTISTORE_OFF, ChangeReverter::CONFLICT_MULTISTORE_OFF];
+        yield 'advanced stock management' => [ProductShopPlan::SKIP_ADVANCED_STOCK, ChangeReverter::CONFLICT_ADVANCED_STOCK];
+    }
+
+    #[DataProvider('removalsRefusedSince')]
+    public function testPreview_ShopToTakeTheProductOffRefusedSince_IsRefused(string $refusal, string $reason): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [1, 2], 'default' => 2]];
+        $this->shop->shops['Product:7'] = [1, 2];
+        $this->shop->removalRefusals = [1 => $refusal];
+
+        $preview = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [2], 'default' => 2], ['ids' => [1, 2], 'default' => 2])]), 5);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame([['reason' => $reason, 'field' => 'shops']], $preview['objects'][0]['conflicts']);
+    }
+
+    public function testPreview_LastShopRefusal_IsNoConflict(): void
+    {
+        // The undo adds the product back to shop 1 before it takes it off shop 2.
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [2], 'default' => 1]];
+        $this->shop->shops['Product:7'] = [2];
+        $this->shop->removalRefusals = [2 => ProductShopPlan::SKIP_LAST_SHOP];
+
+        $preview = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [1], 'default' => 1], ['ids' => [2], 'default' => 1])]), 5);
+
+        self::assertSame([], $preview['objects'][0]['conflicts']);
+    }
+
+    public function testPreview_DefaultShopNoLongerOnTheProduct_NeedsTheShopItsValuesComeFrom(): void
+    {
+        // Taken off shop 1, its default shop 3 without its product_shop row: the undo copies the values of shop 2.
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [2, 4], 'default' => 3]];
+        $this->shop->shops['Product:7'] = [2, 4];
+        $record = self::links(ProductLinks::SHOPS, ['ids' => [1, 2, 4], 'default' => 3], ['ids' => [2, 4], 'default' => 3]);
+
+        $this->shop->managedShopIds = [1, 3];
+        $refused = $this->reverter->preview($this->store->add(1, [$record]), 5);
+        $this->shop->managedShopIds = [1, 2];
+        $allowed = $this->reverter->preview($this->store->add(2, [$record]), 5);
+
+        self::assertSame(ChangeReverter::BLOCKER_SHOPS, $refused['blocker']);
+        self::assertTrue($allowed['can_revert']);
+    }
+
+    public function testShopSource_DefaultShopWhileTheProductIsOnIt_ElseItsFirstShop(): void
+    {
+        self::assertSame(2, ProductLinks::shopSource(['ids' => [1, 2], 'default' => 2]));
+        self::assertSame(2, ProductLinks::shopSource(['ids' => [3, 2], 'default' => 1]));
+        self::assertSame(0, ProductLinks::shopSource(['ids' => [], 'default' => 1]));
+    }
+
+    public function testPreview_ShopDeletedSince_IsRefused(): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [2], 'default' => 2]];
+        $this->shop->missingTargets = [1];
+
+        $preview = $this->reverter->preview($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [1, 2], 'default' => 2], ['ids' => [2], 'default' => 2])]));
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame(['reason' => 'link_target_deleted', 'field' => 'shops', 'ids' => [1]], $preview['objects'][0]['conflicts'][0]);
+    }
+
+    public function testRevert_ShopsChanged_PutsTheListBack(): void
+    {
+        $this->shop->links[7] = [ProductLinks::SHOPS => ['ids' => [1, 2], 'default' => 2]];
+        $this->shop->shops['Product:7'] = [1, 2];
+
+        $this->reverter->revert($this->store->add(1, [self::links(ProductLinks::SHOPS, ['ids' => [2], 'default' => 2], ['ids' => [1, 2], 'default' => 2])]), 5, null, 1);
+
+        self::assertSame(['7:shops'], $this->shop->restoredLinks);
+        self::assertSame([2], $this->shop->productLinks(7, ProductLinks::SHOPS, 1)['ids']);
+    }
+
     private static function links(string $kind, array $before, array $after): ChangeRecord
     {
         return new ChangeRecord(ChangeOperation::PRODUCT_LINKS, 'Product', 7, 'Pull', [

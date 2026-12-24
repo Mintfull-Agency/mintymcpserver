@@ -119,11 +119,44 @@ final class StockGatewayTest extends TestCase
     {
         $gateway = $this->getMockBuilder(StockGateway::class)
             ->setConstructorArgs([$this->logger])
-            ->onlyMethods(['coreSavesMovements', 'updateQuantity', 'syncPhysicalQuantity', 'stockId', 'addMovement'])
+            ->onlyMethods(['coreSavesMovements', 'updateQuantity', 'syncPhysicalQuantity', 'stockId', 'addMovement', 'lineQuantity', 'writeLineQuantity'])
             ->getMock();
         $gateway->method('coreSavesMovements')->willReturn($coreSaves);
 
         return $gateway;
+    }
+
+    public function testSetLineQuantity_PackOrPackedProduct_WritesTheLineOnlyWithTheMovementOfTheDifference(): void
+    {
+        // StockAvailable::updateQuantity() would move the products of a pack, or the packs of a product, with it.
+        $gateway = $this->gateway(coreSaves: true);
+        $gateway->method('lineQuantity')->with(5, 7, 2)->willReturn(4);
+        $gateway->expects(self::never())->method('updateQuantity');
+        $gateway->expects(self::once())->method('writeLineQuantity')->with(5, 7, 10, 2);
+        $gateway->expects(self::once())->method('syncPhysicalQuantity')->with(5, 2);
+        $gateway->method('stockId')->willReturn(40);
+        $saved = null;
+        $gateway->expects(self::once())->method('addMovement')->willReturnCallback(
+            static function (\StockMvt $movement) use (&$saved): bool {
+                $saved = $movement;
+
+                return true;
+            }
+        );
+
+        self::assertTrue($gateway->setLineQuantity(5, 7, 10, 2, $this->employee()));
+        self::assertInstanceOf(\StockMvt::class, $saved);
+        self::assertSame([1, 6, 11], [$saved->sign, $saved->physical_quantity, $saved->id_stock_mvt_reason]);
+    }
+
+    public function testSetLineQuantity_SameQuantity_WritesNothing(): void
+    {
+        $gateway = $this->gateway(coreSaves: false);
+        $gateway->method('lineQuantity')->willReturn(10);
+        $gateway->expects(self::never())->method('writeLineQuantity');
+        $gateway->expects(self::never())->method('addMovement');
+
+        self::assertTrue($gateway->setLineQuantity(5, 7, 10, 2, $this->employee()));
     }
 
     private function employee(): \Employee

@@ -785,7 +785,7 @@ final class CombinationTools implements ToolProviderInterface
         if ([] !== $notOnProduct) {
             throw new InvalidArgumentsException(
                 sprintf('Product #%d is not on shop %s.', $idProduct, self::ids($notOnProduct)),
-                'Use the shops of product_shops in combinations_list; a product is added to a shop in the back office. Nothing was changed.'
+                'Use the shops of product_shops in combinations_list; a product is added to a shop with catalog_add_products_to_shop. Nothing was changed.'
             );
         }
         ShopAuthority::assertManagesAll(array_values(array_unique(array_merge([$ctx->idShop], $add, $remove))), $ctx->employee, self::LABEL);
