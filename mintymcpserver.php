@@ -45,7 +45,7 @@ class MintyMcpServer extends Module
     {
         $this->name = 'mintymcpserver';
         $this->tab = 'administration';
-        $this->version = '2.2.0';
+        $this->version = '2.3.0';
         $this->author = 'Mintfull Agency';
         $this->need_instance = 0;
         $this->bootstrap = true;
