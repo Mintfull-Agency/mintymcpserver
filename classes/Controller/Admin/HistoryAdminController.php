@@ -471,6 +471,8 @@ final class HistoryAdminController extends AbstractAdminController
             ], self::DOMAIN),
             'links_not_kept' => $this->trans('These links were not kept in the history', [], self::DOMAIN),
             ChangeReverter::CONFLICT_DEFAULT_SHOP => $this->trans('It is the default shop of the product since: change it on the product page first', [], self::DOMAIN),
+            ChangeReverter::CONFLICT_MULTISTORE_OFF => $this->trans('The multistore feature is off: PrestaShop would delete the product instead of taking it off a shop', [], self::DOMAIN),
+            ChangeReverter::CONFLICT_ADVANCED_STOCK => $this->trans('The advanced stock management handles its stock: taking it off a shop would delete its stock on every shop', [], self::DOMAIN),
             default => null,
         };
     }
@@ -528,7 +530,7 @@ final class HistoryAdminController extends AbstractAdminController
             DeletionPolicy::NOT_RESTORED_LOGO => $this->trans('The logo is not put back: add it again from the back office', [], self::DOMAIN),
             DeletionPolicy::NOT_RESTORED_OPEN_CARTS => $this->trans('Carts not yet ordered that used this address do not get it back', [], self::DOMAIN),
             'packs_lowered' => $this->trans('Packs lowered with this product are not raised back: adjust their stock by hand', [], self::DOMAIN),
-            ChangeReverter::NOT_RESTORED_SHOP_VALUES => $this->trans('Added back with the values of its default shop (price, status, texts, stock), not those it had on that shop', [], self::DOMAIN),
+            ChangeReverter::NOT_RESTORED_SHOP_VALUES => $this->trans('Added back with the values of its default shop (price, status, texts) and no stock, not those it had on that shop', [], self::DOMAIN),
             default => '',
         };
     }

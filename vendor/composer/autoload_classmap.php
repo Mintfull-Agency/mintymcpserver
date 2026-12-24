@@ -30,6 +30,7 @@ return array(
     'Mintfull\\MintyMcpServer\\CatalogStructure\\PriceRuleRepository' => $baseDir . '/classes/CatalogStructure/PriceRuleRepository.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\PriceRuleService' => $baseDir . '/classes/CatalogStructure/PriceRuleService.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\RemoteImage' => $baseDir . '/classes/CatalogStructure/RemoteImage.php',
+    'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopContext' => $baseDir . '/classes/CatalogStructure/ShopContext.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopLinks' => $baseDir . '/classes/CatalogStructure/ShopLinks.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopScope' => $baseDir . '/classes/CatalogStructure/ShopScope.php',
     'Mintfull\\MintyMcpServer\\CatalogStructure\\SqlReader' => $baseDir . '/classes/CatalogStructure/SqlReader.php',

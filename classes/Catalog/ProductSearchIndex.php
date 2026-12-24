@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Catalog;
 
-use Mintfull\MintyMcpServer\CatalogStructure\AllShopsContext;
+use Mintfull\MintyMcpServer\CatalogStructure\ShopContext;
 
 /**
  * The search index of a product, on every shop it is on.
@@ -50,13 +50,12 @@ class ProductSearchIndex
 
     /**
      * Indexes the product again on every shop it is on, when the automatic indexation is on. Off, it is
-     * only marked to index on all of them, as Product::update() of the core does.
-     *
-     * @param int $idShop shop context to restore afterwards (the shop of the token)
+     * only marked to index on all of them, as Product::update() of the core does. The shop context it
+     * is called in is restored afterwards: an undo from the back office goes on writing the shops it chose.
      *
      * @return bool false when the automatic indexation is off: nothing was indexed
      */
-    public function refresh(int $idProduct, int $idShop): bool
+    public function refresh(int $idProduct): bool
     {
         $db = \Db::getInstance();
         $db->update('product_shop', ['indexed' => 0], '`id_product` = ' . $idProduct);
@@ -65,7 +64,7 @@ class ProductSearchIndex
             return false;
         }
         $db->delete('search_index', '`id_product` = ' . $idProduct);
-        AllShopsContext::run($idShop, static fn (): bool => (bool) \Search::indexation(false, $idProduct));
+        ShopContext::run(\Shop::CONTEXT_ALL, null, static fn (): bool => (bool) \Search::indexation(false, $idProduct));
 
         return true;
     }

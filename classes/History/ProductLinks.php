@@ -310,6 +310,20 @@ final class ProductLinks
     }
 
     /**
+     * The shop whose values putting the product back on a shop copies: its default shop while it is on
+     * it, else the first of its shops (0 when it is on none). The undo reads it, and the rights checked
+     * before it are on that shop.
+     *
+     * @param array<mixed> $current
+     */
+    public static function shopSource(array $current): int
+    {
+        $current = self::normalize(self::SHOPS, $current);
+
+        return in_array($current['default'], $current['ids'], true) ? $current['default'] : ($current['ids'][0] ?? 0);
+    }
+
+    /**
      * What putting the shops back writes: the shops to take the product off, and those to add it to
      * again (in id order).
      *

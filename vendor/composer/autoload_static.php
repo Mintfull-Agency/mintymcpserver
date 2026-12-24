@@ -45,6 +45,7 @@ class ComposerStaticInit4cf9083f602f8ce9f3f1b0185bf6d55a
         'Mintfull\\MintyMcpServer\\CatalogStructure\\PriceRuleRepository' => __DIR__ . '/../..' . '/classes/CatalogStructure/PriceRuleRepository.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\PriceRuleService' => __DIR__ . '/../..' . '/classes/CatalogStructure/PriceRuleService.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\RemoteImage' => __DIR__ . '/../..' . '/classes/CatalogStructure/RemoteImage.php',
+        'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopContext' => __DIR__ . '/../..' . '/classes/CatalogStructure/ShopContext.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopLinks' => __DIR__ . '/../..' . '/classes/CatalogStructure/ShopLinks.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\ShopScope' => __DIR__ . '/../..' . '/classes/CatalogStructure/ShopScope.php',
         'Mintfull\\MintyMcpServer\\CatalogStructure\\SqlReader' => __DIR__ . '/../..' . '/classes/CatalogStructure/SqlReader.php',

@@ -15,6 +15,11 @@ final class ProductShopPlan
     public const SKIP_LAST_SHOP = 'last_shop';
     public const SKIP_DEFAULT_SHOP = 'default_shop';
     public const SKIP_ADVANCED_STOCK = 'advanced_stock';
+    /**
+     * Only for a removal refused one product at a time (ProductShopGateway::removalRefusal()): the tools
+     * refuse the whole call.
+     */
+    public const SKIP_MULTISTORE_OFF = 'multistore_off';
 
     /**
      * Products to add to the shop, those already on it left out.

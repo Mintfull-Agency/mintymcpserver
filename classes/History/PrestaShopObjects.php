@@ -487,10 +487,15 @@ final class PrestaShopObjects implements ShopObjects
             default => false,
         };
         if ($done) {
-            $this->productSaved($idProduct, $kind, $idShop);
+            $this->productSaved($idProduct, $kind);
         }
 
         return $done;
+    }
+
+    public function shopRemovalRefusal(int $idProduct, int $idShop): ?string
+    {
+        return ProductShopGateway::create($this->logger)->removalRefusal($idProduct, $idShop);
     }
 
     public function missingLinkTargets(string $kind, array $ids): array
@@ -691,8 +696,9 @@ final class PrestaShopObjects implements ShopObjects
     }
 
     /**
-     * The product added again to the shops it was taken off, with the values of its default shop (as
-     * catalog_add_products_to_shop does), then taken off the shops it was added to: never off its last shop.
+     * The product added again to the shops it was taken off, with the values of the shop
+     * ProductLinks::shopSource() picks (whose rights the preview checked) and no stock, which the
+     * removal did not keep; then taken off the shops it was added to: never off its last shop.
      *
      * @param array<string, mixed> $current normalized
      * @param array<string, mixed> $links normalized
@@ -704,10 +710,11 @@ final class PrestaShopObjects implements ShopObjects
         if ([] !== $writes['remove'] && !$gateway->multistoreActive()) {
             throw new \RuntimeException(sprintf('The multistore feature is off: PrestaShop would delete product %d instead of taking it off a shop.', $idProduct));
         }
-        $source = in_array((int) $current['default'], $current['ids'], true) ? (int) $current['default'] : (int) ($current['ids'][0] ?? 0);
+        $source = ProductLinks::shopSource($current);
         $employee = \Context::getContext()->employee;
+        $employee = $employee instanceof \Employee ? $employee : new \Employee();
         foreach ($writes['add'] as $toShop) {
-            $gateway->addToShop($idProduct, $source, $toShop, $employee instanceof \Employee ? $employee : new \Employee());
+            $gateway->addToShop($idProduct, $source, $toShop, $employee, withQuantities: false);
         }
         foreach ($writes['remove'] as $fromShop) {
             $gateway->removeFromShop($idProduct, $fromShop);
@@ -721,12 +728,12 @@ final class PrestaShopObjects implements ShopObjects
      * caches, and the search index (tags, features and categories are indexed). Logged, not thrown:
      * the links are already back.
      */
-    private function productSaved(int $idProduct, string $kind, int $idShop): void
+    private function productSaved(int $idProduct, string $kind): void
     {
         try {
             (new CatalogWriter())->notify([$idProduct]);
-            // Not Search::indexation() in this shop's context: it would wipe the words of the product's other shops.
-            (new ProductSearchIndex())->refresh($idProduct, $idShop);
+            // Not Search::indexation() alone: in a shop context, it wipes the words of the product's other shops.
+            (new ProductSearchIndex())->refresh($idProduct);
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('History: the %s of product %d are back, but a module failed on the "product saved" signal: %s', $kind, $idProduct, $e->getMessage()), [
                 'id_product' => $idProduct,

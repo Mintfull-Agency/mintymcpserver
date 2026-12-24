@@ -119,6 +119,11 @@ interface ShopObjects
     public function missingLinkTargets(string $kind, array $ids): array;
 
     /**
+     * Why PrestaShop cannot take the product off that shop now (ProductShopPlan::SKIP_*), or null.
+     */
+    public function shopRemovalRefusal(int $idProduct, int $idShop): ?string;
+
+    /**
      * Name of the product in that language and shop, for the history ('' when unknown).
      */
     public function productName(int $idProduct, int $idShop, int $idLang): string;

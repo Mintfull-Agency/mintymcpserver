@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Catalog;
 
+use Mintfull\MintyMcpServer\CatalogStructure\ShopContext;
 use Mintfull\MintyMcpServer\Combination\CombinationGateway;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
@@ -30,11 +31,24 @@ use Mintfull\MintyMcpServer\Stock\StockGateway;
  * (ProductLinks::SHOPS), undone by the opposite move: the ObjectModel writes it makes are not recorded
  * one by one (SELF_REPORTED). That includes the prices the catalog price rules write again for the
  * product on every shop: recorded as creations, an undo would delete those of the other shops.
+ *
+ * Both run in the context of the shop written, as on the MCP endpoint (the shop of the token), even
+ * for an undo from the back office in another context: Product::delete() keeps the stock line of a group
+ * that shares its stock while a shop of the context's group has the product, so from another context it
+ * deletes a line other shops sell from, or keeps one no shop sells from any more.
  */
 class ProductShopGateway
 {
     /** Classes whose writes an add or a removal makes, recorded as one change of the product's shops. */
     public const SELF_REPORTED = ['Product', 'Combination', 'StockAvailable', 'Image', 'SpecificPrice'];
+
+    /** Why a removal is refused (removalRefusal()), as removeFromShop() says it. */
+    private const REFUSALS = [
+        ProductShopPlan::SKIP_MULTISTORE_OFF => 'the multistore feature is off',
+        ProductShopPlan::SKIP_DEFAULT_SHOP => 'it is its default shop',
+        ProductShopPlan::SKIP_ADVANCED_STOCK => 'the advanced stock management handles its stock',
+        ProductShopPlan::SKIP_LAST_SHOP => 'it is on no other shop',
+    ];
 
     public function __construct(
         private readonly ProductShopRepository $repository,
@@ -59,29 +73,28 @@ class ProductShopGateway
      * Adds the product to $toShop with what it has on $fromShop: its shop values and texts, its main
      * category, combinations, stock, carriers and images, as ProductShopUpdater::copyToShop() does.
      *
+     * @param bool $withQuantities false: the new stock lines stay at 0 (an undo of a removal, whose
+     *                             stock was not kept)
+     *
      * @throws ToolException when PrestaShop refuses a write; what was written before stays
      */
-    public function addToShop(int $idProduct, int $fromShop, int $toShop, \Employee $employee): void
-    {
+    public function addToShop(
+        int $idProduct,
+        int $fromShop,
+        int $toShop,
+        \Employee $employee,
+        bool $withQuantities = true,
+    ): void {
         $target = $this->repository->shop($toShop);
         if (null === $target) {
             throw new ToolException(sprintf('Shop #%d no longer exists.', $toShop));
         }
-        $recording = ChangeCapture::active();
-        $recording?->reportsItself(self::SELF_REPORTED);
-        $recording?->productLinksWillChange($idProduct, ProductLinks::SHOPS);
-        // Read before any write: copying a combination creates the stock lines it needs.
-        $linesBefore = $this->stockLines($idProduct, $toShop);
-
-        $product = $this->copyProductRow($idProduct, $fromShop, $toShop);
-        $this->copyCategories($product, $fromShop, $toShop, $target['id_category']);
-        $combinations = $this->copyCombinations($idProduct, $fromShop, $toShop, (int) $product->id_shop_default);
-        $this->copyStock($idProduct, $fromShop, $toShop, $combinations, $linesBefore, $employee);
-        $this->copyCarriers($idProduct, $fromShop, $toShop);
-        $this->copyImages($idProduct, $fromShop, $toShop);
-        // The new row copied indexed = 1 from the source shop.
-        $this->search->markToIndex($idProduct, [$toShop]);
-        self::cleanCaches($idProduct);
+        $home = $target['id_category'];
+        ShopContext::run(
+            \Shop::CONTEXT_SHOP,
+            $toShop,
+            fn () => $this->copyToShop($idProduct, $fromShop, $toShop, $withQuantities ? $employee : null, $home)
+        );
     }
 
     /**
@@ -95,11 +108,69 @@ class ProductShopGateway
     {
         $refusal = $this->removalRefusal($idProduct, $idShop);
         if (null !== $refusal) {
-            throw new ConflictException(sprintf('Product #%d cannot be taken off shop #%d: %s.', $idProduct, $idShop, $refusal), 'Nothing was changed for this product.');
+            throw new ConflictException(
+                sprintf('Product #%d cannot be taken off shop #%d: %s.', $idProduct, $idShop, self::REFUSALS[$refusal]),
+                'Nothing was changed for this product.'
+            );
         }
         if (!in_array($idShop, $this->repository->shopsOf([$idProduct])[$idProduct] ?? [], true)) {
             return;
         }
+        ShopContext::run(\Shop::CONTEXT_SHOP, $idShop, fn () => $this->deleteFromShop($idProduct, $idShop));
+    }
+
+    /**
+     * Why PrestaShop cannot take the product off this shop (ProductShopPlan::SKIP_*), or null. Its last
+     * shop comes after the other reasons: an undo adds the product back to its other shops first.
+     */
+    public function removalRefusal(int $idProduct, int $idShop): ?string
+    {
+        if (!$this->multistoreActive()) {
+            // ObjectModel::hasMultishopEntries() answers false then: Product::delete() would delete the product.
+            return ProductShopPlan::SKIP_MULTISTORE_OFF;
+        }
+        $shops = $this->repository->shopsOf([$idProduct])[$idProduct] ?? [];
+        if (!in_array($idShop, $shops, true)) {
+            return null;
+        }
+        if (($this->repository->defaultShops([$idProduct])[$idProduct] ?? 0) === $idShop) {
+            return ProductShopPlan::SKIP_DEFAULT_SHOP;
+        }
+        if ([] !== $this->repository->advancedStockManaged($idShop, [$idProduct])) {
+            return ProductShopPlan::SKIP_ADVANCED_STOCK;
+        }
+        if (count($shops) < 2) {
+            return ProductShopPlan::SKIP_LAST_SHOP;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param \Employee|null $employee author of the quantities copied; null: none, the new stock lines stay at 0
+     * @param int $home the home category of the target shop
+     */
+    private function copyToShop(int $idProduct, int $fromShop, int $toShop, ?\Employee $employee, int $home): void
+    {
+        $recording = ChangeCapture::active();
+        $recording?->reportsItself(self::SELF_REPORTED);
+        $recording?->productLinksWillChange($idProduct, ProductLinks::SHOPS);
+        // Read before any write: copying a combination creates the stock lines it needs.
+        $linesBefore = $this->stockLines($idProduct, $toShop);
+
+        $product = $this->copyProductRow($idProduct, $fromShop, $toShop);
+        $this->copyCategories($product, $fromShop, $toShop, $home);
+        $combinations = $this->copyCombinations($idProduct, $fromShop, $toShop, (int) $product->id_shop_default);
+        $this->copyStock($idProduct, $fromShop, $toShop, $combinations, $linesBefore, $employee);
+        $this->copyCarriers($idProduct, $fromShop, $toShop);
+        $this->copyImages($idProduct, $fromShop, $toShop);
+        // The new row copied indexed = 1 from the source shop.
+        $this->search->markToIndex($idProduct, [$toShop]);
+        self::cleanCaches($idProduct);
+    }
+
+    private function deleteFromShop(int $idProduct, int $idShop): void
+    {
         $recording = ChangeCapture::active();
         $recording?->reportsItself(self::SELF_REPORTED);
         $recording?->productLinksWillChange($idProduct, ProductLinks::SHOPS);
@@ -123,32 +194,6 @@ class ProductShopGateway
         \SpecificPriceRule::applyAllRules([$idProduct]);
         $this->search->forgetOnShop($idProduct, $idShop);
         self::cleanCaches($idProduct);
-    }
-
-    /**
-     * Why PrestaShop cannot take the product off this shop, or null.
-     */
-    public function removalRefusal(int $idProduct, int $idShop): ?string
-    {
-        if (!$this->multistoreActive()) {
-            // ObjectModel::hasMultishopEntries() answers false then: Product::delete() would delete the product.
-            return 'the multistore feature is off';
-        }
-        $shops = $this->repository->shopsOf([$idProduct])[$idProduct] ?? [];
-        if (!in_array($idShop, $shops, true)) {
-            return null;
-        }
-        if (count($shops) < 2) {
-            return 'it is on no other shop';
-        }
-        if (($this->repository->defaultShops([$idProduct])[$idProduct] ?? 0) === $idShop) {
-            return 'it is its default shop';
-        }
-        if ([] !== $this->repository->advancedStockManaged($idShop, [$idProduct])) {
-            return 'the advanced stock management handles its stock';
-        }
-
-        return null;
     }
 
     /**
@@ -248,9 +293,16 @@ class ProductShopGateway
      *
      * @param list<int> $combinations combinations of the product on the target shop
      * @param array<int, int> $linesBefore stock lines the target shop sold from before the copy
+     * @param \Employee|null $employee author of the quantities copied; null: none, the lines stay at 0
      */
-    private function copyStock(int $idProduct, int $fromShop, int $toShop, array $combinations, array $linesBefore, \Employee $employee): void
-    {
+    private function copyStock(
+        int $idProduct,
+        int $fromShop,
+        int $toShop,
+        array $combinations,
+        array $linesBefore,
+        ?\Employee $employee,
+    ): void {
         $source = $this->stockRows($idProduct, $fromShop);
         foreach ($source as $idCombination => $line) {
             if (isset($linesBefore[$idCombination]) || (0 !== $idCombination && !in_array($idCombination, $combinations, true))) {
@@ -261,7 +313,7 @@ class ProductShopGateway
             }
             // The total line of a product with combinations is their sum: it moves with them.
             $isTotal = 0 === $idCombination && [] !== $combinations;
-            if (!$isTotal && 0 !== $line['quantity']) {
+            if (null !== $employee && !$isTotal && 0 !== $line['quantity']) {
                 $this->stock->applyDelta($idProduct, $idCombination, $line['quantity'], $toShop, $employee);
             }
             if ('' !== $line['location']) {

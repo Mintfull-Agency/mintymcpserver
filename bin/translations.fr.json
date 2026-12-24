@@ -569,5 +569,7 @@
 "\"Thank-you e-mails to customers per 24 hours\" must be a whole number from 0 to %cap% and \"Days before the same customer can get another one\" from 0 to %days%. Nothing was saved.": "« E-mails de remerciement aux clients par 24 heures » doit être un nombre entier de 0 à %cap% et « Jours avant qu'un même client puisse en recevoir un autre » de 0 à %days%. Rien n'a été enregistré.",
 "Shops": "Boutiques",
 "It is the default shop of the product since: change it on the product page first": "C'est devenu la boutique par défaut du produit : changez-la d'abord sur la fiche produit",
-"Added back with the values of its default shop (price, status, texts, stock), not those it had on that shop": "Remis avec les valeurs de sa boutique par défaut (prix, statut, textes, stock), pas celles qu'il avait sur cette boutique"
+"Added back with the values of its default shop (price, status, texts) and no stock, not those it had on that shop": "Remis avec les valeurs de sa boutique par défaut (prix, statut, textes) et sans stock, pas celles qu'il avait sur cette boutique",
+"The multistore feature is off: PrestaShop would delete the product instead of taking it off a shop": "La multiboutique est désactivée : PrestaShop supprimerait le produit au lieu de le retirer d'une boutique",
+"The advanced stock management handles its stock: taking it off a shop would delete its stock on every shop": "La gestion avancée des stocks gère son stock : le retirer d'une boutique supprimerait son stock sur toutes les boutiques"
 }

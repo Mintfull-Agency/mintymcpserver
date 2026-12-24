@@ -166,9 +166,9 @@
         <source>Add the block below at the end of the file and save it. If the file already has a [mcp_servers.%name%] block, replace that block with this one: Codex refuses the whole file when a name appears twice.</source>
         <target state="final">Ajoutez le bloc ci-dessous à la fin du fichier et enregistrez-le. Si le fichier contient déjà un bloc [mcp_servers.%name%], remplacez-le par celui-ci : Codex refuse tout le fichier quand un nom y figure deux fois.</target>
       </trans-unit>
-      <trans-unit id="2cd5a807a80df21fe9a1ab0418662304" approved="yes">
-        <source>Added back with the values of its default shop (price, status, texts, stock), not those it had on that shop</source>
-        <target state="final">Remis avec les valeurs de sa boutique par défaut (prix, statut, textes, stock), pas celles qu'il avait sur cette boutique</target>
+      <trans-unit id="63eb35cd810e900990f008a8c7f47c24" approved="yes">
+        <source>Added back with the values of its default shop (price, status, texts) and no stock, not those it had on that shop</source>
+        <target state="final">Remis avec les valeurs de sa boutique par défaut (prix, statut, textes) et sans stock, pas celles qu'il avait sur cette boutique</target>
       </trans-unit>
       <trans-unit id="67e0b5b9a29badf455d41ac5c09bea2a" approved="yes">
         <source>Added to other shops since it was created</source>
@@ -1702,6 +1702,10 @@
         <source>The MCP server is switched on</source>
         <target state="final">Le serveur MCP est activé</target>
       </trans-unit>
+      <trans-unit id="ce8adcfb0b81bf6926f3fe179d14303c" approved="yes">
+        <source>The advanced stock management handles its stock: taking it off a shop would delete its stock on every shop</source>
+        <target state="final">La gestion avancée des stocks gère son stock : le retirer d'une boutique supprimerait son stock sur toutes les boutiques</target>
+      </trans-unit>
       <trans-unit id="a214f099ee3dc672b8cc3262e0e7f62c" approved="yes">
         <source>The change could not be undone. Details are in Advanced Parameters &gt; Logs.</source>
         <target state="final">La modification n'a pas pu être annulée. Le détail est dans Paramètres avancés &gt; Logs.</target>
@@ -1749,6 +1753,10 @@
       <trans-unit id="924974d59a12866f86798aebd07c18bd" approved="yes">
         <source>The module goes back to its previous state on these shops</source>
         <target state="final">Le module retrouve son état précédent sur ces boutiques</target>
+      </trans-unit>
+      <trans-unit id="e91d27849fc7be10f1bc334def0ecf91" approved="yes">
+        <source>The multistore feature is off: PrestaShop would delete the product instead of taking it off a shop</source>
+        <target state="final">La multiboutique est désactivée : PrestaShop supprimerait le produit au lieu de le retirer d'une boutique</target>
       </trans-unit>
       <trans-unit id="8088e2b0d061cc1d8350ff99187c2fa0" approved="yes">
         <source>The old links are put back</source>

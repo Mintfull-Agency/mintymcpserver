@@ -112,7 +112,7 @@ final class ProductShopTools implements ToolProviderInterface
                 . 'stock here (unless this shop shares it with another shop of its group that keeps the product), its carriers and its place '
                 . 'in this shop\'s search. Its specific prices for this shop are kept. ' . CatalogTools::FILTER_HELP . ' Always run it first '
                 . 'with dry_run true, tell the user the number of products and the notes, and wait for their go. ' . $steps . 'change_revert '
-                . 'adds them back, with the values of their default shop, not those they had here.',
+                . 'adds them back, with the values of their default shop and no stock, not those they had here.',
                 [
                     'filter' => CatalogTools::FILTER_SCHEMA,
                     'max_changes' => Schema::integer(
@@ -190,7 +190,7 @@ final class ProductShopTools implements ToolProviderInterface
             try {
                 $this->gateway->addToShop($idProduct, $fromShop, $idShop, $ctx->employee);
                 $done[] = $idProduct;
-                $indexed = $this->search->refresh($idProduct, $idShop) && $indexed;
+                $indexed = $this->search->refresh($idProduct) && $indexed;
             } catch (\Throwable $e) {
                 $this->stopped(self::ADD, $idProduct, $done, $e, $ctx, ['id_source_shop' => $fromShop]);
             }
@@ -394,7 +394,8 @@ final class ProductShopTools implements ToolProviderInterface
         if ($prices > 0) {
             $notes[] = sprintf('%d specific prices set for this shop are kept: they apply again if the products come back.', $prices);
         }
-        $notes[] = 'change_revert adds them back to this shop, with the values of their default shop (price, status, texts, stock), not those they had here.';
+        $notes[] = 'change_revert adds them back to this shop, with the values of their default shop (price, status, texts) and no '
+            . 'stock, not those they had here.';
 
         return $notes;
     }

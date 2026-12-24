@@ -251,6 +251,14 @@ final class FakeShopObjects implements ShopObjects
         return ProductLinks::normalize($kind, $this->links[$idProduct][$kind] ?? []);
     }
 
+    /** @var array<int, string> what shopRemovalRefusal() answers, by shop (ProductShopPlan::SKIP_*) */
+    public array $removalRefusals = [];
+
+    public function shopRemovalRefusal(int $idProduct, int $idShop): ?string
+    {
+        return $this->removalRefusals[$idShop] ?? null;
+    }
+
     public function restoreProductLinks(int $idProduct, string $kind, array $links, int $idShop): bool
     {
         if ($this->failSaves || !isset($this->links[$idProduct])) {
