@@ -10,11 +10,13 @@ use Mintfull\MintyMcpServer\Catalog\ProductSearchIndex;
 use Mintfull\MintyMcpServer\Catalog\ProductShopGateway;
 use Mintfull\MintyMcpServer\Catalog\ProductShopPlan;
 use Mintfull\MintyMcpServer\Catalog\ProductShopRepository;
+use Mintfull\MintyMcpServer\Dto\Token;
 use Mintfull\MintyMcpServer\Exception\ConflictException;
 use Mintfull\MintyMcpServer\Exception\ForbiddenException;
 use Mintfull\MintyMcpServer\Exception\InvalidArgumentsException;
 use Mintfull\MintyMcpServer\Exception\ToolException;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
+use Mintfull\MintyMcpServer\Security\AccessReport;
 use Mintfull\MintyMcpServer\Security\AuthContext;
 use Mintfull\MintyMcpServer\Security\Capability;
 use Mintfull\MintyMcpServer\Support\Args;
@@ -54,7 +56,7 @@ final class ProductShopToolsTest extends CatalogToolsTestCase
         $this->writer = $this->createMock(CatalogWriter::class);
     }
 
-    public function testTools_RightsAndAnnotations(): void
+    public function testGetTools_BothTools_HaveTheirRightsAndAnnotations(): void
     {
         $add = $this->tool($this->provider(), 'catalog_add_products_to_shop');
         $remove = $this->tool($this->provider(), 'catalog_remove_products_from_shop');
@@ -164,7 +166,7 @@ final class ProductShopToolsTest extends CatalogToolsTestCase
         self::assertSame([10, 12], $result['added_product_ids']);
     }
 
-    public function testAdd_StopsOnAFailure_NamingTheProductsAddedBefore(): void
+    public function testAdd_StopsOnAFailure_NamingTheProductsAddedBeforeAndSignalingThem(): void
     {
         $this->matched([10, 12, 14], [10 => [2], 12 => [2], 14 => [2]]);
         $this->gateway->method('addToShop')->willReturnCallback(static function (int $id): void {
@@ -172,6 +174,7 @@ final class ProductShopToolsTest extends CatalogToolsTestCase
                 throw new ToolException('PrestaShop could not add product #12 to shop #1 (database error).');
             }
         });
+        $this->writer->expects(self::once())->method('notify')->with([10]);
 
         try {
             $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10, 12, 14]]], false);
@@ -180,6 +183,64 @@ final class ProductShopToolsTest extends CatalogToolsTestCase
             self::assertStringContainsString('stopped at product 12', $e->getMessage());
             self::assertStringContainsString('Changed before it: 10.', $e->getMessage());
         }
+    }
+
+    public function testAdd_SearchIndexFailsAfterAnAdd_ReportsItAndGoesOn(): void
+    {
+        $this->matched([10, 12], [10 => [2], 12 => [2]]);
+        $this->search = $this->createStub(ProductSearchIndex::class);
+        $this->search->method('refresh')->willReturnCallback(static function (int $id): bool {
+            if (10 === $id) {
+                throw new \RuntimeException('search_word is full');
+            }
+
+            return true;
+        });
+        $this->gateway->expects(self::exactly(2))->method('addToShop');
+        $this->writer->expects(self::once())->method('notify')->with([10, 12]);
+
+        $result = $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10, 12]]], false);
+
+        self::assertSame([10, 12], $result['added_product_ids']);
+        self::assertStringContainsString('search index failed (10)', implode("\n", $result['notes']));
+    }
+
+    public function testAdd_ProductJoiningTheHomeCategoryOnAShopNotManaged_IsReportedThenRefused(): void
+    {
+        // Product 10 has no category of this shop: it joins its home category, a link it gets on shop 3 too.
+        $this->matched([10], [10 => [2, 3]]);
+        $this->repository->method('categoriesOnShop')->willReturn([]);
+        $context = $this->contextManaging([1, 2]);
+
+        $dryRun = $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10]]], true, $context);
+        self::assertStringContainsString('cannot manage shop #3', implode("\n", $dryRun['notes']));
+
+        $this->gateway->expects(self::never())->method('addToShop');
+        $this->expectException(ForbiddenException::class);
+        $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10]]], false, $context);
+    }
+
+    public function testAdd_ProductWithACategoryOfTheShop_NeedsOnlyTheSourceAndThisShop(): void
+    {
+        $this->matched([10], [10 => [2, 3]]);
+        $this->repository->method('categoriesOnShop')->willReturn([10 => [9]]);
+        $this->gateway->expects(self::once())->method('addToShop');
+
+        $result = $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10]]], false, $this->contextManaging([1, 2]));
+
+        self::assertSame([10], $result['added_product_ids']);
+    }
+
+    public function testAdd_DryRunHomeCategoryOfOtherShops_NamesTheShopsItAlsoShowsOn(): void
+    {
+        $this->matched([10, 12], [10 => [2], 12 => [2, 3]]);
+        $this->repository->method('categoriesOnShop')->willReturn([10 => [9]]);
+        $this->repository->method('shopsWithCategory')->willReturn([1, 2]);
+
+        $notes = implode("\n", $this->add(['source_shop_id' => 2, 'filter' => ['product_ids' => [10, 12]]], true)['notes']);
+
+        self::assertStringContainsString('1 of them join this home category (#2)', $notes);
+        self::assertStringContainsString('shops 2 too', $notes);
     }
 
     public function testRemove_DryRun_LeavesDefaultAndLastShopsAside(): void
@@ -263,6 +324,37 @@ final class ProductShopToolsTest extends CatalogToolsTestCase
         return ($this->tool($this->provider(), 'catalog_remove_products_from_shop')->handler)(
             new Args($args + ['dry_run' => $dryRun]),
             $this->context()
+        );
+    }
+
+    /**
+     * A context whose employee, not a super admin, manages these shops only.
+     *
+     * @param list<int> $shops
+     */
+    private function contextManaging(array $shops): AuthContext
+    {
+        $employee = new class ($shops) extends \Employee {
+            /** @param list<int> $shops */
+            public function __construct(private readonly array $shops)
+            {
+                parent::__construct(5);
+            }
+
+            public function hasAuthOnShop(int $idShop): bool
+            {
+                return in_array($idShop, $this->shops, true);
+            }
+        };
+        $effective = Capability::cases();
+
+        return new AuthContext(
+            new Token(1, 5, 1, 'test', 'mcp_test', $effective, [], null, null, null, null, new \DateTimeImmutable()),
+            $employee,
+            1,
+            1,
+            new AccessReport($effective, []),
+            '127.0.0.1'
         );
     }
 

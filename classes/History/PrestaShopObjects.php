@@ -733,7 +733,7 @@ final class PrestaShopObjects implements ShopObjects
         try {
             (new CatalogWriter())->notify([$idProduct]);
             // Not Search::indexation() alone: in a shop context, it wipes the words of the product's other shops.
-            (new ProductSearchIndex())->refresh($idProduct);
+            (new ProductSearchIndex())->refresh($idProduct, evenIfManual: true);
         } catch (\Throwable $e) {
             $this->logger->error(sprintf('History: the %s of product %d are back, but a module failed on the "product saved" signal: %s', $kind, $idProduct, $e->getMessage()), [
                 'id_product' => $idProduct,

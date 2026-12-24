@@ -77,6 +77,10 @@ final class ProductShopsTest extends MultistoreTestCase
 
     public function testRemove_DefaultShop_IsLeftOnIt(): void
     {
+        // On the second shop too: on its default shop only, it would be left out as on no other shop.
+        if (!self::onShop(self::shop('second')['id_shop'])) {
+            self::tool('catalog_add_products_to_shop', ['filter' => ['product_ids' => [self::PRODUCT]], 'source_shop_id' => 1, 'dry_run' => false], self::clientOf('second'));
+        }
         $result = self::tool('catalog_remove_products_from_shop', ['filter' => ['product_ids' => [self::PRODUCT]]]);
 
         self::assertSame(0, $result['would_remove']);

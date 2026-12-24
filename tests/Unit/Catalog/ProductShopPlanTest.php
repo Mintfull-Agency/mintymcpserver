@@ -41,7 +41,7 @@ final class ProductShopPlanTest extends TestCase
      * @param list<int> $onShop
      */
     #[DataProvider('mainCategories')]
-    public function testMainCategoryOnShop_PicksTheSourceOneThenTheFirstSharedThenHome(int $sourceMain, array $onShop, int $expected): void
+    public function testMainCategoryOnShop_SourceSharedOrNot_PicksTheSourceOneThenTheFirstSharedThenHome(int $sourceMain, array $onShop, int $expected): void
     {
         self::assertSame($expected, ProductShopPlan::mainCategoryOnShop($sourceMain, $onShop, 2));
     }
@@ -56,12 +56,28 @@ final class ProductShopPlanTest extends TestCase
         yield 'none shared: home' => [12, [], 2];
     }
 
-    public function testHomeOnly_ProductsWithNoOtherCategoryOfTheShop(): void
+    public function testHomeOnly_NoOtherCategoryOfTheShop_ListsTheProducts(): void
     {
         self::assertSame([10, 11], ProductShopPlan::homeOnly([10, 11, 12], [10 => [], 11 => [2], 12 => [2, 9]], 2));
     }
 
-    public function testMainCategoryChanges_SourceMainCategoryNotOnTheShop(): void
+    public function testHomeJoiners_NoCategoryOfTheShop_ListsTheProducts(): void
+    {
+        self::assertSame([10], ProductShopPlan::homeJoiners([10, 11, 12], [11 => [2], 12 => [2, 9]]));
+    }
+
+    public function testHomeAlsoShownOn_OtherShopsOfTheProductsWithTheCategory_ListsThemWithoutTheTarget(): void
+    {
+        self::assertSame([3], ProductShopPlan::homeAlsoShownOn([10, 12], [10 => [1, 3], 12 => [4], 11 => [2]], [1, 2, 3], 1));
+        self::assertSame([], ProductShopPlan::homeAlsoShownOn([], [10 => [1, 3]], [1, 3], 1));
+    }
+
+    public function testJoinersShops_EveryShopOfTheProducts_InIdOrder(): void
+    {
+        self::assertSame([1, 2, 3], ProductShopPlan::joinersShops([10, 12], [10 => [3, 1], 12 => [2, 3], 11 => [4]]));
+    }
+
+    public function testMainCategoryChanges_SourceMainCategoryNotOnTheShop_ListsTheProducts(): void
     {
         self::assertSame([11, 12], ProductShopPlan::mainCategoryChanges([10, 11, 12], [10 => 9, 11 => 15, 12 => 9], [10 => [9], 11 => [9], 12 => []]));
     }

@@ -81,10 +81,11 @@ final class ProductShopTools implements ToolProviderInterface
                 . 'images it has on the source shop, and this shop\'s search finds it (the source shop\'s search is left as it is). The filter '
                 . 'is read on the source shop; products already on this shop are skipped. Categories are shared by every shop: a product keeps '
                 . 'all its categories; its main category here is that of the source shop when this shop has it, else the first of its categories '
-                . 'this shop has, else this shop\'s home category, which it then joins. The dry run counts the products, those already here, '
-                . 'those that would be shown in the home category only, and those enabled (visible here at once). Specific prices set for the '
-                . 'source shop only are not copied. ' . CatalogTools::FILTER_HELP . ' Always run it first with dry_run true, tell the user the '
-                . 'number of products and the notes, and wait for their go. ' . $steps . 'The employee must manage both shops. change_revert '
+                . 'this shop has, else this shop\'s home category, which it then joins (on every shop that has that category). The dry run '
+                . 'counts the products, those already here, those that would be shown in the home category only, and those enabled (visible '
+                . 'here at once). Specific prices set for the source shop only are not copied. ' . CatalogTools::FILTER_HELP . ' Always run it '
+                . 'first with dry_run true, tell the user the number of products and the notes, and wait for their go. ' . $steps . 'The '
+                . 'employee must manage both shops, and every shop of a product that joins the home category. change_revert '
                 . 'takes the products off this shop again, as catalog_remove_products_from_shop does.',
                 [
                     'source_shop_id' => Schema::id('Shop the products come from (an unknown id gets the list of shops).'),
@@ -158,14 +159,18 @@ final class ProductShopTools implements ToolProviderInterface
         $maxChanges = $args->int('max_changes', null, 1, self::MAX_CHANGES);
 
         $matched = $this->match($fromShop, $ctx->idLang, $selection, $maxChanges);
-        $plan = ProductShopPlan::additions($matched, $this->repository->shopsOf($matched), $idShop);
+        $shops = $this->repository->shopsOf($matched);
+        $plan = ProductShopPlan::additions($matched, $shops, $idShop);
         $toAdd = $plan['add'];
         [$changed, $remaining, $stepNote] = self::steps($toAdd, $maxChanges, $dryRun, 'add');
-        $notes = $this->additionNotes($toAdd, $fromShop, $target);
+        $onShop = $this->repository->categoriesOnShop($idShop, $toAdd);
+        $notes = $this->additionNotes($toAdd, $fromShop, $target, $onShop, $shops);
         if (null !== $stepNote) {
             $notes[] = $stepNote;
         }
-        $refusal = self::shopRefusal([$fromShop, $idShop], $ctx);
+        $joiners = ProductShopPlan::homeJoiners($changed, $onShop);
+        $refusal = self::shopRefusal([$fromShop, $idShop], $ctx)
+            ?? self::homeCategoryRefusal(ProductShopPlan::joinersShops($joiners, $shops), $joiners, $ctx);
 
         $result = [
             'source_shop' => ['id_shop' => $source['id_shop'], 'name' => $source['name']],
@@ -186,13 +191,23 @@ final class ProductShopTools implements ToolProviderInterface
 
         $done = [];
         $indexed = true;
+        $notIndexed = [];
         foreach ($changed as $idProduct) {
             try {
                 $this->gateway->addToShop($idProduct, $fromShop, $idShop, $ctx->employee);
-                $done[] = $idProduct;
-                $indexed = $this->search->refresh($idProduct) && $indexed;
             } catch (\Throwable $e) {
                 $this->stopped(self::ADD, $idProduct, $done, $e, $ctx, ['id_source_shop' => $fromShop]);
+            }
+            $done[] = $idProduct;
+            // The product is on the shop: a search failure is reported, it does not stop the others.
+            try {
+                $indexed = $this->search->refresh($idProduct) && $indexed;
+            } catch (\Throwable $e) {
+                $notIndexed[] = $idProduct;
+                $this->logger->error(sprintf('%s: product %d added, but its search index failed: %s', self::ADD, $idProduct, $e->getMessage()), [
+                    'id_shop' => $idShop,
+                    'file' => $e->getFile() . ':' . $e->getLine(),
+                ], (int) $ctx->employee->id);
             }
         }
         if ([] !== $done) {
@@ -206,6 +221,13 @@ final class ProductShopTools implements ToolProviderInterface
         if (!$indexed) {
             $result['notes'][] = 'The automatic search indexation is off: these products are marked to index. Add them to this shop\'s search '
                 . 'from Shop Parameters > Search ("Add missing products to the index").';
+        }
+        if ([] !== $notIndexed) {
+            $result['notes'][] = sprintf(
+                'Added, but their search index failed (%s): they are marked to index. Add them from Shop Parameters > Search ("Add missing '
+                . 'products to the index"). Details are in Advanced Parameters > Logs.',
+                self::idList($notIndexed)
+            );
         }
         if (!$this->notify($done, $ctx, self::ADD)) {
             $result['notes'][] = 'Everything above was saved, but a module failed on the "product saved" signal: caches may lag. Details are in Advanced Parameters > Logs.';
@@ -275,10 +297,12 @@ final class ProductShopTools implements ToolProviderInterface
     /**
      * @param list<int> $toAdd
      * @param array{id_shop: int, name: string, id_shop_group: int, id_category: int, share_stock: bool} $target
+     * @param array<int, list<int>> $onShop categories of each product that this shop has
+     * @param array<int, list<int>> $shops shops of each product
      *
      * @return list<string>
      */
-    private function additionNotes(array $toAdd, int $fromShop, array $target): array
+    private function additionNotes(array $toAdd, int $fromShop, array $target, array $onShop, array $shops): array
     {
         if ([] === $toAdd) {
             return [];
@@ -291,7 +315,6 @@ final class ProductShopTools implements ToolProviderInterface
             count($active),
             count($toAdd) - count($active)
         );
-        $onShop = $this->repository->categoriesOnShop($idShop, $toAdd);
         $homeOnly = ProductShopPlan::homeOnly($toAdd, $onShop, $target['id_category']);
         if ([] !== $homeOnly) {
             $notes[] = sprintf(
@@ -299,6 +322,17 @@ final class ProductShopTools implements ToolProviderInterface
                 . 'Put them in categories of this shop afterwards with catalog_update_products (add_to_category, set_default_category).',
                 count($homeOnly),
                 self::idList($homeOnly)
+            );
+        }
+        $joiners = ProductShopPlan::homeJoiners($toAdd, $onShop);
+        $alsoOn = ProductShopPlan::homeAlsoShownOn($joiners, $shops, $this->repository->shopsWithCategory($target['id_category']), $idShop);
+        if ([] !== $alsoOn) {
+            $notes[] = sprintf(
+                '%d of them join this home category (#%d): the categories of a product are shared by every shop, so they show in it on '
+                . 'shops %s too, which have this category. Changing them needs your account to manage every shop they are on.',
+                count($joiners),
+                $target['id_category'],
+                implode(', ', $alsoOn)
             );
         }
         $moved = array_values(array_diff(ProductShopPlan::mainCategoryChanges($toAdd, $this->repository->mainCategories($fromShop, $toAdd), $onShop), $homeOnly));
@@ -477,6 +511,10 @@ final class ProductShopTools implements ToolProviderInterface
      */
     private function stopped(string $tool, int $idProduct, array $done, \Throwable $e, AuthContext $ctx, array $context): never
     {
+        // The products done before it are saved: modules get their signal all the same.
+        if ([] !== $done) {
+            $this->notify($done, $ctx, $tool);
+        }
         $this->logger->error(sprintf('%s stopped at product %d: %s', $tool, $idProduct, $e->getMessage()), $context + [
             'id_shop' => $ctx->idShop,
             'done' => implode(',', $done),
@@ -556,6 +594,36 @@ final class ProductShopTools implements ToolProviderInterface
                 return new ForbiddenException(
                     sprintf('Your employee account cannot manage shop #%d: adding products from one shop to another needs both.', $idShop),
                     'Ask an administrator to give your profile access to both shops, or to add the products from the back office.'
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Products that join the home category of this shop get that link on every shop they are on: the
+     * employee must manage them all, as catalog_update_products requires for a category change.
+     *
+     * @param list<int> $shopIds shops of those products
+     * @param list<int> $joiners
+     */
+    private static function homeCategoryRefusal(array $shopIds, array $joiners, AuthContext $ctx): ?ForbiddenException
+    {
+        $employee = $ctx->employee;
+        if ($employee->isSuperAdmin()) {
+            return null;
+        }
+        foreach ($shopIds as $idShop) {
+            if (!$employee->hasAuthOnShop($idShop)) {
+                return new ForbiddenException(
+                    sprintf(
+                        'Your employee account cannot manage shop #%d: products %s have no category of this shop and would join its home '
+                        . 'category, a link they get on every shop they are on.',
+                        $idShop,
+                        self::idList($joiners)
+                    ),
+                    'Ask an administrator to give your profile access to every shop of these products, or leave them out of the filter.'
                 );
             }
         }

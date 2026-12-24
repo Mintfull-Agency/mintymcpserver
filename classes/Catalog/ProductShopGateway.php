@@ -286,10 +286,10 @@ class ProductShopGateway
     }
 
     /**
-     * The stock of the source shop, on the lines the target shop did not sell from before: quantities (as
-     * employee editions, with their stock movement), locations and the out-of-stock behaviour. The total
-     * line of a product with combinations follows them. A line the target shop shares with other shops of
-     * its group is left as it is.
+     * The stock of the source shop, on the lines the target shop did not sell from before: quantities (set
+     * on each line as employee editions, with their stock movement, without moving the products of a pack),
+     * locations and the out-of-stock behaviour. The total line of a product with combinations follows them.
+     * A line the target shop shares with other shops of its group is left as it is.
      *
      * @param list<int> $combinations combinations of the product on the target shop
      * @param array<int, int> $linesBefore stock lines the target shop sold from before the copy
@@ -314,7 +314,7 @@ class ProductShopGateway
             // The total line of a product with combinations is their sum: it moves with them.
             $isTotal = 0 === $idCombination && [] !== $combinations;
             if (null !== $employee && !$isTotal && 0 !== $line['quantity']) {
-                $this->stock->applyDelta($idProduct, $idCombination, $line['quantity'], $toShop, $employee);
+                $this->stock->setLineQuantity($idProduct, $idCombination, $line['quantity'], $toShop, $employee);
             }
             if ('' !== $line['location']) {
                 \StockAvailable::setLocation($idProduct, $line['location'], $toShop, $idCombination);

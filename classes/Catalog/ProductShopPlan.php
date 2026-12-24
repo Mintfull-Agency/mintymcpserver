@@ -112,6 +112,63 @@ final class ProductShopPlan
     }
 
     /**
+     * Products that join the home category of the shop, having no category of it: category_product has
+     * no id_shop, so they are in that category on every shop that has it, wherever they are.
+     *
+     * @param list<int> $productIds
+     * @param array<int, list<int>> $onShop categories of each product that the shop has
+     *
+     * @return list<int>
+     */
+    public static function homeJoiners(array $productIds, array $onShop): array
+    {
+        return array_values(array_filter($productIds, static fn (int $id): bool => [] === ($onShop[$id] ?? [])));
+    }
+
+    /**
+     * Shops, other than the target, where the products joining its home category show in it too: those of
+     * the products that have the category.
+     *
+     * @param list<int> $joiners
+     * @param array<int, list<int>> $shops shops of each product
+     * @param list<int> $categoryShops shops that have the home category
+     *
+     * @return list<int>
+     */
+    public static function homeAlsoShownOn(array $joiners, array $shops, array $categoryShops, int $toShop): array
+    {
+        $also = [];
+        foreach ($joiners as $id) {
+            $also = array_merge($also, array_intersect($shops[$id] ?? [], $categoryShops));
+        }
+        $also = array_values(array_diff(array_unique($also), [$toShop]));
+        sort($also);
+
+        return $also;
+    }
+
+    /**
+     * Shops whose rights an add needs beyond the source and the target: those of the products that join
+     * the home category, a link the product has on every shop (as catalog_update_products requires).
+     *
+     * @param list<int> $joiners
+     * @param array<int, list<int>> $shops shops of each product
+     *
+     * @return list<int>
+     */
+    public static function joinersShops(array $joiners, array $shops): array
+    {
+        $all = [];
+        foreach ($joiners as $id) {
+            $all = array_merge($all, $shops[$id] ?? []);
+        }
+        $all = array_values(array_unique($all));
+        sort($all);
+
+        return $all;
+    }
+
+    /**
      * Products whose main category on the shop would not be that of the source shop.
      *
      * @param list<int> $productIds

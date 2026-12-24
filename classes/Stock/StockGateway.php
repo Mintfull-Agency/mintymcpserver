@@ -68,6 +68,40 @@ class StockGateway
     /**
      * Whether StockAvailable::updateQuantity() can save the movement itself (it needs the Symfony container).
      */
+    /**
+     * Sets the quantity of one stock line, as the product page does when a product joins a shop
+     * (ProductStockUpdater): that line only, never the products of a pack nor the packs that contain
+     * the product, which StockAvailable::updateQuantity() moves with it.
+     *
+     * @return bool whether the stock movement was saved
+     */
+    public function setLineQuantity(int $idProduct, int $idCombination, int $quantity, int $idShop, \Employee $employee): bool
+    {
+        $delta = $quantity - $this->lineQuantity($idProduct, $idCombination, $idShop);
+        if (0 === $delta) {
+            return true;
+        }
+        ChangeCapture::active()?->stockWillMove($idProduct, $idCombination, $idShop);
+        $this->writeLineQuantity($idProduct, $idCombination, $quantity, $idShop);
+        $this->syncPhysicalQuantity($idProduct, $idShop);
+        $reason = (int) \Configuration::get($delta > 0 ? 'PS_STOCK_MVT_INC_EMPLOYEE_EDITION' : 'PS_STOCK_MVT_DEC_EMPLOYEE_EDITION');
+
+        return $this->saveMovement($idProduct, $idCombination, $delta, $idShop, $reason, $employee);
+    }
+
+    protected function lineQuantity(int $idProduct, int $idCombination, int $idShop): int
+    {
+        return (int) \StockAvailable::getQuantityAvailableByProduct($idProduct, $idCombination, $idShop);
+    }
+
+    /**
+     * The line only, and the total line of the product's combinations (StockAvailable::postSave()).
+     */
+    protected function writeLineQuantity(int $idProduct, int $idCombination, int $quantity, int $idShop): void
+    {
+        \StockAvailable::setQuantity($idProduct, $idCombination, $quantity, $idShop, false);
+    }
+
     protected function coreSavesMovements(): bool
     {
         $container = SymfonyContainer::getInstance();

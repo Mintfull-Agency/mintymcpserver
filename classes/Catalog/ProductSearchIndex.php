@@ -50,17 +50,18 @@ class ProductSearchIndex
 
     /**
      * Indexes the product again on every shop it is on, when the automatic indexation is on. Off, it is
-     * only marked to index on all of them, as Product::update() of the core does. The shop context it
-     * is called in is restored afterwards: an undo from the back office goes on writing the shops it chose.
+     * only marked to index on all of them, as Product::update() of the core does, unless $evenIfManual
+     * (an undo indexes as product_update does, always). The shop context it is called in is restored
+     * afterwards: an undo from the back office goes on writing the shops it chose.
      *
-     * @return bool false when the automatic indexation is off: nothing was indexed
+     * @return bool false when nothing was indexed (automatic indexation off)
      */
-    public function refresh(int $idProduct): bool
+    public function refresh(int $idProduct, bool $evenIfManual = false): bool
     {
         $db = \Db::getInstance();
         $db->update('product_shop', ['indexed' => 0], '`id_product` = ' . $idProduct);
         $db->update('product', ['indexed' => 0], '`id_product` = ' . $idProduct);
-        if (!$this->isAutomatic()) {
+        if (!$evenIfManual && !$this->isAutomatic()) {
             return false;
         }
         $db->delete('search_index', '`id_product` = ' . $idProduct);

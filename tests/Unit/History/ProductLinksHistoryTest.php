@@ -470,7 +470,7 @@ final class ProductLinksHistoryTest extends TestCase
         self::assertTrue(ProductLinks::equals(ProductLinks::SHOPS, ['ids' => [1, 2], 'default' => 1], ['ids' => [1, 2], 'default' => 2]));
     }
 
-    public function testShopWrites_ListsTheShopsToTakeTheProductOffAndToAddItTo(): void
+    public function testShopWrites_CurrentAndWantedShops_ListsTheShopsToTakeTheProductOffAndToAddItTo(): void
     {
         self::assertSame(['remove' => [3], 'add' => [1]], ProductLinks::shopWrites(['ids' => [2, 3], 'default' => 2], ['ids' => [1, 2], 'default' => 2]));
         self::assertSame(['remove' => [], 'add' => []], ProductLinks::shopWrites(['ids' => [1, 2]], ['ids' => [2, 1]]));

@@ -164,6 +164,19 @@ class ProductShopRepository
     }
 
     /**
+     * Shops that have the category (category_shop).
+     *
+     * @return list<int>
+     */
+    public function shopsWithCategory(int $idCategory): array
+    {
+        return array_map(
+            static fn (array $row): int => (int) $row['id_shop'],
+            $this->rows('SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'category_shop` WHERE `id_category` = ' . $idCategory . ' ORDER BY `id_shop`', [1])
+        );
+    }
+
+    /**
      * Number of specific prices set for this shop only on the products.
      *
      * @param list<int> $productIds
