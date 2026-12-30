@@ -26,6 +26,12 @@ use Mintfull\MintyMcpServer\Shipping\CarrierState;
  *   the combinations, pack items), move back with it, and are not recorded;
  * - modules: enabling or disabling a module is not an ObjectModel write, so ModuleSwitcher reports
  *   it by hand (moduleWillSwitch() and moduleSwitched()).
+ *
+ * Extension tools report their SQL writes through SqlWrites: a row of a table of their module
+ * (rowWillChange(), rowInserted()), or an ObjectModel whose tables they write by SQL
+ * (objectIdWillChange()). Objects and rows are recorded in the order of their first write, so that
+ * an undo, which goes from the last record to the first, puts back a row written both ways in the
+ * right order.
  */
 final class ChangeRecording
 {
@@ -87,6 +93,23 @@ final class ChangeRecording
     private array $links = [];
     // ---- end of product links ----
 
+    // ---- Rows of module tables (SqlWrites) ----
+    /**
+     * Rows reported by the extension tool, by TableRow::ref(): the row before the call, null when the
+     * call inserted it.
+     *
+     * @var array<string, array{table: string, key: array<string, string>, before: array<string, string|null>|null}>
+     */
+    private array $rows = [];
+
+    /**
+     * Objects ("o:" ref) and rows ("r:" ref) in the order of their first write.
+     *
+     * @var array<string, true>
+     */
+    private array $order = [];
+    // ---- end of rows ----
+
     private bool $truncated = false;
 
     /** @var list<string> refs of the customers deleted during the call ("Customer:N"), erased from the history (GDPR) */
@@ -140,11 +163,18 @@ final class ChangeRecording
     private array $ignoredKeys = [];
     // ---- end of carriers ----
 
+    /**
+     * @param list<string> $tables module tables the tool declared (ToolDefinition::$tables): the only
+     *                             ones SqlWrites accepts rows of during this call
+     * @param TableRows|null $tableRows null: the PrestaShop one, built on first use
+     */
     public function __construct(
         public readonly string $tool,
         public readonly int $idShop,
         public readonly int $idLang,
         private readonly ShopObjects $shop,
+        private readonly array $tables = [],
+        private ?TableRows $tableRows = null,
     ) {
     }
 
@@ -173,6 +203,7 @@ final class ChangeRecording
             return;
         }
         $fields = (array) $this->shop->fields($tracked['class']);
+        $this->order['o:' . $tracked['ref']] = true;
         $this->objects[$tracked['ref']] = [
             'operation' => ChangeOperation::UPDATE,
             'class' => $tracked['class'],
@@ -202,6 +233,7 @@ final class ChangeRecording
 
             return;
         }
+        $this->order['o:' . $tracked['ref']] = true;
         $this->objects[$tracked['ref']] = [
             'operation' => ChangeOperation::CREATE,
             'class' => $tracked['class'],
@@ -253,6 +285,7 @@ final class ChangeRecording
             $entry['reason'] = $capture['reason'];
         }
 
+        $this->order['o:' . $tracked['ref']] = true;
         $this->objects[$tracked['ref']] = $entry;
     }
 
@@ -354,6 +387,7 @@ final class ChangeRecording
             return;
         }
         // As objectWillChange(), without loading the object a second time.
+        $this->order['o:' . $tracked['ref']] = true;
         $this->objects[$tracked['ref']] = [
             'operation' => ChangeOperation::UPDATE,
             'class' => $tracked['class'],
@@ -365,6 +399,76 @@ final class ChangeRecording
     }
 
     // ---- end of product links ----
+
+    // ---- Rows of module tables (SqlWrites) ----
+
+    /**
+     * Whether the tool declared this table (ToolDefinition::$tables): SqlWrites refuses the others.
+     */
+    public function writesTable(string $table): bool
+    {
+        return in_array($table, $this->tables, true);
+    }
+
+    /**
+     * Called BEFORE a row is updated or deleted by SQL (and by the undo, before it writes a row back):
+     * the row is read once, at the first call for it, and compared with the row at the end of the call.
+     * A row missing now is recorded as inserted by the call.
+     *
+     * @param array<mixed> $key the primary key of the row, [column => value]
+     *
+     * @throws \InvalidArgumentException when the table does not exist or the key is not its primary key
+     */
+    public function rowWillChange(string $table, array $key): void
+    {
+        $this->trackRow($table, $key, true);
+    }
+
+    /**
+     * Called AFTER a row was inserted by SQL, with the key it got (auto-increment included): the
+     * undo deletes it. Only for a row that did not exist before the call.
+     *
+     * @param array<mixed> $key
+     *
+     * @throws \InvalidArgumentException when the table does not exist or the key is not its primary key
+     */
+    public function rowInserted(string $table, array $key): void
+    {
+        $this->trackRow($table, $key, false);
+    }
+
+    /**
+     * @param array<mixed> $key
+     */
+    private function trackRow(string $table, array $key, bool $readBefore): void
+    {
+        $primary = TableRow::isTableName($table) ? $this->tableRows()->primaryKey($table) : null;
+        if (null === $primary) {
+            throw new \InvalidArgumentException(sprintf('Table "%s" does not exist or has no primary key.', $table));
+        }
+        $normalized = TableRow::key($key, $primary);
+        if (null === $normalized) {
+            throw new \InvalidArgumentException(sprintf('The key of a row of table "%s" must give its primary key (%s), each column an integer or a non-empty string.', $table, implode(', ', $primary)));
+        }
+        $ref = TableRow::ref($table, $normalized);
+        if (isset($this->rows[$ref]) || !$this->hasRoom()) {
+            // Already known: its state before the call was read at its first write.
+            return;
+        }
+        $this->order['r:' . $ref] = true;
+        $this->rows[$ref] = [
+            'table' => $table,
+            'key' => $normalized,
+            'before' => $readBefore ? $this->tableRows()->read($table, $normalized) : null,
+        ];
+    }
+
+    private function tableRows(): TableRows
+    {
+        return $this->tableRows ??= new PrestaShopTableRows(\Db::getInstance());
+    }
+
+    // ---- end of rows ----
 
     // ---- Carriers ----
 
@@ -504,8 +608,14 @@ final class ChangeRecording
             return $this->lightRecords();
         }
         $records = [];
-        foreach ($this->objects as $object) {
-            $record = $this->objectRecord($object);
+        // Objects and rows of module tables, in the order of their first write.
+        foreach (array_keys($this->order) as $entry) {
+            $ref = substr($entry, 2);
+            $record = match (true) {
+                str_starts_with($entry, 'o:') && isset($this->objects[$ref]) => $this->objectRecord($this->objects[$ref]),
+                str_starts_with($entry, 'r:') && isset($this->rows[$ref]) => $this->rowRecord($this->rows[$ref]),
+                default => null,
+            };
             if (null !== $record) {
                 $records[] = $record;
             }
@@ -669,6 +779,46 @@ final class ChangeRecording
 
         return new ChangeRecord(ChangeOperation::UPDATE, $object['class'], $object['id'], $label, $diff, null, $owner, $owner === $object['owner'] ? '' : $object['owner']);
     }
+
+    // ---- Rows of module tables (SqlWrites) ----
+
+    /**
+     * @param array{table: string, key: array<string, string>, before: array<string, string|null>|null} $entry
+     */
+    private function rowRecord(array $entry): ?ChangeRecord
+    {
+        $table = $entry['table'];
+        $key = $entry['key'];
+        $before = $entry['before'];
+        $after = $this->tableRows()->read($table, $key);
+        $type = TableRow::type($table);
+        $id = TableRow::objectId($key);
+        $label = TableRow::label($key);
+        $payload = ['table' => $table, 'key' => $key];
+
+        if (null === $before) {
+            // Inserted by the call, or inserted and deleted again: nothing left to undo then.
+            return null === $after ? null : new ChangeRecord(ChangeOperation::ROW_INSERT, $type, $id, $label, $payload + ['fingerprint' => TableRow::fingerprint($after)], null, TableRow::owner($after));
+        }
+        if (null === $after) {
+            if ([] !== TableRow::secrets($before)) {
+                // Inserting it again would need its credentials, which the history never keeps.
+                return new ChangeRecord(ChangeOperation::DELETE, $type, $id, $label, $payload + ['reason' => DeletionPolicy::REASON_CREDENTIALS], null, TableRow::owner($before));
+            }
+
+            return new ChangeRecord(ChangeOperation::ROW_DELETE, $type, $id, $label, $payload + ['row' => $before], null, TableRow::owner($before));
+        }
+        $columns = TableRow::diff($before, $after);
+        if ([] === $columns) {
+            return null;
+        }
+        $owner = TableRow::owner($after);
+        $formerOwner = TableRow::owner($before);
+
+        return new ChangeRecord(ChangeOperation::ROW_UPDATE, $type, $id, $label, $payload + ['columns' => $columns], null, $owner, $owner === $formerOwner ? '' : $formerOwner);
+    }
+
+    // ---- end of rows ----
 
     // Stock (phase 2) ---------------------------------------------------------------------------
 
@@ -857,6 +1007,10 @@ final class ChangeRecording
         foreach ($this->carriers as $entry) {
             $records[] = new ChangeRecord(ChangeOperation::CARRIER, 'Carrier', $entry['reference'], (string) ($entry['before']['name'] ?? ''), []);
         }
+        foreach ($this->rows as $entry) {
+            $operation = null === $entry['before'] ? ChangeOperation::ROW_INSERT : ChangeOperation::ROW_UPDATE;
+            $records[] = new ChangeRecord($operation, TableRow::type($entry['table']), TableRow::objectId($entry['key']), TableRow::label($entry['key']), []);
+        }
 
         return $records;
     }
@@ -951,7 +1105,7 @@ final class ChangeRecording
     private function hasRoom(): bool
     {
         // Product links, stock lines and modules count too: a bulk change of 1000 products stays bounded.
-        if (count($this->objects) + count($this->configuration) + count($this->links) + count($this->stock) + count($this->modules) + count($this->carriers) < self::MAX_OBJECTS) {
+        if (count($this->objects) + count($this->configuration) + count($this->links) + count($this->stock) + count($this->modules) + count($this->carriers) + count($this->rows) < self::MAX_OBJECTS) {
             return true;
         }
         $this->truncated = true;

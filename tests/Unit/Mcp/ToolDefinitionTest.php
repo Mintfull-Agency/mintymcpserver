@@ -30,6 +30,7 @@ final class ToolDefinitionTest extends TestCase
             undoable: false,
             openWorld: true,
             objectRights: ['MyModuleItem' => ['delete' => Capability::CONTENT_UPDATE]],
+            tables: ['mymodule_item'],
         );
         $handler = static fn (Args $args): array => ['handler' => 'new'];
 

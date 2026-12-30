@@ -11,7 +11,10 @@ final class ChangeSetPresenter
 {
     public const HIDDEN = '(hidden)';
 
-    /** Objects that name a person: their label is shown only with personal_data.read. */
+    /**
+     * Objects that name a person: their label is shown only with personal_data.read. The values of a
+     * row of a module table (TableRow) too: the server cannot tell what its columns hold.
+     */
     private const PERSONAL_TYPES = ['Customer', 'Address', 'CustomerThread', 'CustomerMessage', 'Guest'];
     /** Long texts (descriptions) are cut in listings: the full value stays in the history. */
     private const MAX_VALUE_LENGTH = 300;
@@ -72,7 +75,7 @@ final class ChangeSetPresenter
         foreach ($preview['objects'] as $index => $object) {
             $type = (string) ($object['type'] ?? '');
             // A customer or an address holds personal data in every field, whatever tool wrote it.
-            $shown = $showValues && ($showPersonal || !self::isPersonal($type))
+            $shown = $showValues && ($showPersonal || (!self::isPersonal($type) && !TableRow::isRowType($type)))
                 && ('Configuration' !== $type || OwnSettings::isShown((string) $object['label']));
             foreach (['fields', 'conflicts'] as $list) {
                 foreach (is_array($object[$list] ?? null) ? $object[$list] : [] as $position => $entry) {
@@ -134,6 +137,10 @@ final class ChangeSetPresenter
             }
 
             return ['module' => ['name' => (string) ($record->payload['name'] ?? $record->label), 'shops' => $shops]];
+        }
+        // ---- Rows of module tables ----
+        if (TableRow::isRowType($record->objectType) && is_string($record->payload['table'] ?? null) && is_array($record->payload['key'] ?? null)) {
+            return ['row' => ['table' => $record->payload['table'], 'key' => $record->payload['key']]];
         }
         // ---- Carriers ----
         if (ChangeOperation::CARRIER === $record->operation) {

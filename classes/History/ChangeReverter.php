@@ -25,6 +25,10 @@ use Mintfull\MintyMcpServer\Stock\StockRepository;
  * A stock change is undone by the opposite stock movement, with no check on the quantity (sales
  * moved it since, on purpose); a module switch is undone by switching it back, refused when that
  * would need a confirmation module_set_active asks for.
+ *
+ * A row of a module table (SqlWrites) is written back by SQL: its old columns, deleted when the
+ * change inserted it, inserted again when the change deleted it. Only the columns the change wrote
+ * are compared: a date or another column edited since does not block the undo.
  */
 class ChangeReverter
 {
@@ -62,6 +66,7 @@ class ChangeReverter
     /**
      * @param StockLedger|null $stock null: the PrestaShop one, built on first use
      * @param ModuleStates|null $modules null: the PrestaShop one, built on first use
+     * @param TableRows|null $tableRows null: the PrestaShop one, built on first use
      */
     public function __construct(
         private readonly ChangeStore $store,
@@ -69,6 +74,7 @@ class ChangeReverter
         private readonly ModuleLogger $logger,
         private ?StockLedger $stock = null,
         private ?ModuleStates $modules = null,
+        private ?TableRows $tableRows = null,
     ) {
     }
 
@@ -150,7 +156,7 @@ class ChangeReverter
             throw new RevertFailed($preview, null);
         }
 
-        $recording = new ChangeRecording(UndoPolicy::REVERT_TOOL, $set->idShop, $idLang, $this->shop);
+        $recording = new ChangeRecording(UndoPolicy::REVERT_TOOL, $set->idShop, $idLang, $this->shop, tableRows: $this->tableRows);
         $own = ChangeCapture::begin($recording);
         $failure = null;
         try {
@@ -425,6 +431,12 @@ class ChangeReverter
             case ChangeOperation::CARRIER: // ---- Carriers ----
                 $step = $this->planCarrier($idShop, $record, $idEmployee, $step);
                 break;
+
+            case ChangeOperation::ROW_INSERT: // ---- Rows of module tables ----
+            case ChangeOperation::ROW_UPDATE:
+            case ChangeOperation::ROW_DELETE:
+                $step = $this->planRow($idShop, $record, $idEmployee, $step, $set, $settledSetIds);
+                break;
         }
 
         return $step;
@@ -533,8 +545,154 @@ class ChangeReverter
                 // undo of this undo deletes the object again.
                 $this->shop->recreate($record->objectType, $record->objectId, $record->payload, $idShop);
                 break;
+
+            case ChangeOperation::ROW_INSERT: // ---- Rows of module tables ----
+            case ChangeOperation::ROW_UPDATE:
+            case ChangeOperation::ROW_DELETE:
+                $this->undoRow($record, $recording);
+                break;
         }
     }
+
+    // ---- Rows of module tables ----
+
+    /**
+     * @param array<string, mixed> $step
+     * @param list<int> $settledSetIds see preview()
+     *
+     * @return array<string, mixed>
+     */
+    private function planRow(int $idShop, ChangeRecord $record, ?int $idEmployee, array $step, ?ChangeSet $set, array $settledSetIds): array
+    {
+        $row = self::rowOf($record);
+        if (null === $row) {
+            $step['conflicts'][] = ['reason' => 'row_not_kept'];
+
+            return $step;
+        }
+        [$table, $key] = $row;
+        $current = $this->tableRows()->read($table, $key);
+        $step['row'] = ['table' => $table, 'key' => $key];
+
+        switch ($record->operation) {
+            case ChangeOperation::ROW_UPDATE:
+                if (null === $current) {
+                    $step['conflicts'][] = ['reason' => 'deleted_since'];
+                    break;
+                }
+                $step['action'] = 'restore_fields';
+                $columns = self::rowColumns($record);
+                foreach ($columns as $column => $sides) {
+                    $step['fields'][] = ['field' => $column, 'id_lang' => null, 'now' => $current[$column] ?? null, 'restored' => $sides[ObjectDiff::BEFORE]];
+                }
+                foreach (TableRow::conflicts($columns, $current) as $conflict) {
+                    $step['conflicts'][] = ['reason' => 'field_changed_since'] + $conflict;
+                }
+                break;
+
+            case ChangeOperation::ROW_INSERT:
+                if (null === $current) {
+                    // Already gone: nothing left to remove.
+                    $step['action'] = 'already_removed';
+                    break;
+                }
+                $step['action'] = 'delete';
+                if (TableRow::fingerprint($current) !== ($record->payload['fingerprint'] ?? null)) {
+                    $step['conflicts'][] = ['reason' => 'edited_since_creation'];
+                }
+                if (null !== $set && [] !== array_diff($this->store->laterChangesOf($idShop, [$record->objectRef()], $set->id), $settledSetIds)) {
+                    $step['conflicts'][] = ['reason' => 'changed_by_later_change'];
+                }
+                break;
+
+            case ChangeOperation::ROW_DELETE:
+                $step['action'] = 'recreate';
+                foreach (TableRow::values($record->payload['row'] ?? null) as $column => $value) {
+                    $step['fields'][] = ['field' => $column, 'id_lang' => null, 'now' => null, 'restored' => $value];
+                }
+                if (null !== $current) {
+                    // Inserted again since, with the same key: putting the old row back would need to replace it.
+                    $step['conflicts'][] = ['reason' => DeletionPolicy::CONFLICT_EXISTS_AGAIN];
+                }
+                break;
+        }
+
+        // As for an object: the shop of its id_shop column, every shop when it has none.
+        $shop = TableRow::shop($current ?? TableRow::values($record->payload['row'] ?? null));
+        if (null !== $idEmployee && !$this->shop->mayManageShops(null === $shop ? [] : [$shop], $idEmployee)) {
+            $step['blocker'] = self::BLOCKER_SHOPS;
+        }
+
+        return $step;
+    }
+
+    /**
+     * Writes the row back as it was before the change. Reported to the recording of the undo first,
+     * so that this undo can be undone too.
+     */
+    private function undoRow(ChangeRecord $record, ChangeRecording $recording): void
+    {
+        $row = self::rowOf($record);
+        if (null === $row) {
+            throw new \RuntimeException(sprintf('The row of %s %s was not kept.', $record->objectType, $record->label));
+        }
+        [$table, $key] = $row;
+        $recording->rowWillChange($table, $key);
+        $done = match ($record->operation) {
+            ChangeOperation::ROW_UPDATE => $this->tableRows()->update($table, $key, array_map(
+                static fn (array $sides): ?string => $sides[ObjectDiff::BEFORE],
+                self::rowColumns($record)
+            )),
+            ChangeOperation::ROW_INSERT => null === $this->tableRows()->read($table, $key) || $this->tableRows()->delete($table, $key),
+            default => $this->tableRows()->insert($table, TableRow::values($record->payload['row'] ?? null)),
+        };
+        if (!$done) {
+            throw new \RuntimeException(sprintf('Row %s of table %s could not be put back.', $record->label, $table));
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, string>}|null [table, key] of a row record
+     */
+    private static function rowOf(ChangeRecord $record): ?array
+    {
+        $table = $record->payload['table'] ?? null;
+        $key = $record->payload['key'] ?? null;
+        if (!is_string($table) || !TableRow::isTableName($table) || TableRow::type($table) !== $record->objectType || !is_array($key) || [] === $key) {
+            return null;
+        }
+        $normalized = [];
+        foreach ($key as $column => $value) {
+            if (!is_string($column) || !TableRow::isColumnName($column) || !is_scalar($value)) {
+                return null;
+            }
+            $normalized[$column] = (string) $value;
+        }
+
+        return [$table, $normalized];
+    }
+
+    /**
+     * @return array<string, array{before: string|null, after: string|null}>
+     */
+    private static function rowColumns(ChangeRecord $record): array
+    {
+        $columns = [];
+        foreach (is_array($record->payload['columns'] ?? null) ? $record->payload['columns'] : [] as $column => $sides) {
+            if (is_string($column) && is_array($sides)) {
+                $columns[$column] = [ObjectDiff::BEFORE => self::text($sides[ObjectDiff::BEFORE] ?? null), ObjectDiff::AFTER => self::text($sides[ObjectDiff::AFTER] ?? null)];
+            }
+        }
+
+        return $columns;
+    }
+
+    private function tableRows(): TableRows
+    {
+        return $this->tableRows ??= new PrestaShopTableRows(\Db::getInstance());
+    }
+
+    // ---- end of rows ----
 
     // ---- Carriers ----
 

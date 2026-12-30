@@ -63,6 +63,8 @@ final class DeletionPolicy
     public const REASON_ERASED = 'personal_data_erased';
     /** Too many rows linked to it (carts of a cart rule) to keep them in the history. */
     public const REASON_TOO_MANY_LINKS = 'too_many_links';
+    /** A row of a module table holding a credential (token, key...), which the history never keeps. */
+    public const REASON_CREDENTIALS = 'holds_credentials';
 
     /** What a recreation does not give back (shown in the preview). */
     public const NOT_RESTORED_LOGO = 'logo';

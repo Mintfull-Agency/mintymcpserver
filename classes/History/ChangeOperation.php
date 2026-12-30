@@ -52,6 +52,14 @@ enum ChangeOperation: string
      */
     case CARRIER = 'carrier';
 
+    // ---- Rows of module tables (SqlWrites) ----
+    /** A tool inserted a row in a table of its module by SQL: the undo deletes it, if nobody changed it since. */
+    case ROW_INSERT = 'row_insert';
+    /** Columns of a row of a module table changed by SQL: put back the old values. */
+    case ROW_UPDATE = 'row_update';
+    /** A tool deleted a row of a module table by SQL: the undo inserts it again, with the same key. */
+    case ROW_DELETE = 'row_delete';
+
     public function isUndoable(): bool
     {
         return self::DELETE !== $this;

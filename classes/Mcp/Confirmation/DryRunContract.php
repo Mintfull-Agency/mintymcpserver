@@ -76,6 +76,7 @@ final class DryRunContract
             undoable: $tool->undoable,
             openWorld: $tool->openWorld,
             objectRights: $tool->objectRights,
+            tables: $tool->tables,
         );
     }
 }

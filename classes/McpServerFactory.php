@@ -111,7 +111,7 @@ final class McpServerFactory
      *
      * @api
      */
-    public const EXTENSION_API_VERSION = '1.2';
+    public const EXTENSION_API_VERSION = '1.3';
 
     /**
      * Receives $params['order'] (\Order), $params['documents'] (Export\OrderDocuments), $params['id_shop'] and

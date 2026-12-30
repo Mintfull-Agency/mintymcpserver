@@ -20,6 +20,10 @@ namespace Mintfull\MintyMcpServer\History;
  *   along with it, total of the combinations or pack items, are not recorded: they follow it).
  * - MODULE: payload = ['name', 'active_before' => [id_shop => bool], 'active_after' => [id_shop => bool]],
  *   only the shops whose state changed.
+ * - ROW_INSERT, ROW_UPDATE, ROW_DELETE (a row of a module table written by SQL, objectType
+ *   "Table:<table>"): payload = ['table', 'key' => [column => value]] plus, for an insertion,
+ *   'fingerprint' (TableRow::fingerprint() of the row after the call); for an update, 'columns'
+ *   (TableRow::diff()); for a deletion, 'row' (every column before the call).
  */
 final class ChangeRecord
 {
@@ -59,6 +63,10 @@ final class ChangeRecord
             return mb_substr($this->objectType . ':' . $this->objectId . ':' . $this->linkKind(), 0, 191);
         }
         // ---- end of product links ----
+        // A row of a module table: its whole key, which may hold several columns or a string.
+        if (TableRow::isRowType($this->objectType) && is_array($this->payload['key'] ?? null)) {
+            return mb_substr($this->objectType . ':' . TableRow::keyText($this->payload['key']), 0, 191);
+        }
 
         return mb_substr($this->objectType . ':' . $this->objectId, 0, 191);
     }
@@ -86,6 +94,9 @@ final class ChangeRecord
                 is_array($this->payload['changed'] ?? null) ? $this->payload['changed'] : [],
                 'is_string'
             ));
+        }
+        if (ChangeOperation::ROW_UPDATE === $this->operation) {
+            return array_values(array_map('strval', array_keys(is_array($this->payload['columns'] ?? null) ? $this->payload['columns'] : [])));
         }
         if (ChangeOperation::UPDATE !== $this->operation) {
             return [];

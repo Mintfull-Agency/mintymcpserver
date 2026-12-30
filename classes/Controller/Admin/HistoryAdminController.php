@@ -342,7 +342,7 @@ final class HistoryAdminController extends AbstractAdminController
     private function operationLabel(string $operation): string
     {
         return match ($operation) {
-            ChangeOperation::CREATE->value => $this->trans('created', [], self::DOMAIN),
+            ChangeOperation::CREATE->value, ChangeOperation::ROW_INSERT->value => $this->trans('created', [], self::DOMAIN),
             ChangeOperation::DELETE->value => $this->trans('deleted', [], self::DOMAIN),
             ChangeOperation::CONFIGURATION->value => $this->trans('setting changed', [], self::DOMAIN),
             // ---- Product links ----
@@ -353,7 +353,7 @@ final class HistoryAdminController extends AbstractAdminController
             // Modules (phase 2)
             ChangeOperation::MODULE->value => $this->trans('module enabled or disabled', [], self::DOMAIN),
             // Phase 2: a light object, recreated by the undo.
-            ChangeOperation::DELETE_UNDOABLE->value => $this->trans('deleted, can be recreated', [], self::DOMAIN),
+            ChangeOperation::DELETE_UNDOABLE->value, ChangeOperation::ROW_DELETE->value => $this->trans('deleted, can be recreated', [], self::DOMAIN),
             // ---- Carriers ----
             ChangeOperation::CARRIER->value => $this->trans('carrier settings changed', [], self::DOMAIN),
             default => $this->trans('changed', [], self::DOMAIN),

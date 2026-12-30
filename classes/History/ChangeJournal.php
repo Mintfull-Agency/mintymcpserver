@@ -31,7 +31,7 @@ class ChangeJournal
         if (!UndoPolicy::records($tool)) {
             return null;
         }
-        $recording = new ChangeRecording($tool->name, $context->idShop, $context->idLang, $this->shop);
+        $recording = new ChangeRecording($tool->name, $context->idShop, $context->idLang, $this->shop, $tool->tables);
 
         return ChangeCapture::begin($recording) ? $recording : null;
     }

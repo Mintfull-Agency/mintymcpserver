@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Mintfull\MintyMcpServer\Mcp;
 
+use Mintfull\MintyMcpServer\History\CoreTables;
 use Mintfull\MintyMcpServer\History\ObjectRights;
+use Mintfull\MintyMcpServer\History\TableRow;
+use Mintfull\MintyMcpServer\History\UndoPolicy;
 use Mintfull\MintyMcpServer\Mcp\Compact\CompactToolList;
 use Mintfull\MintyMcpServer\Mcp\Confirmation\DryRunContract;
 use Mintfull\MintyMcpServer\Security\AuthContext;
@@ -40,6 +43,9 @@ final class ToolRegistry
     /** @var array<string, true> tool and prompt names that cannot be registered */
     private array $reserved = [];
 
+    /** @var array<string, string> module tables declared by tools (ToolDefinition::$tables) => their module */
+    private array $tables = [];
+
     /**
      * @param RightCatalog|null $rights when given, a tool or prompt bound to a module right the catalog does not know is refused
      * @param string|null $modulesDir where the classes named in objectRights must be defined (_PS_MODULE_DIR_ by default)
@@ -59,6 +65,7 @@ final class ToolRegistry
     {
         $tools = $this->tools;
         $prompts = $this->prompts;
+        $tables = $this->tables;
         try {
             foreach ($provider->getTools() as $tool) {
                 $this->add($tool);
@@ -71,6 +78,7 @@ final class ToolRegistry
         } catch (\Throwable $e) {
             $this->tools = $tools;
             $this->prompts = $prompts;
+            $this->tables = $tables;
 
             throw $e;
         }
@@ -156,9 +164,13 @@ final class ToolRegistry
         self::assertValidSchema($tool);
         $this->assertKnownRights('Tool', $tool->name, $tool->requiredCapabilities());
         $this->assertValidObjectRights($tool);
+        $module = $this->assertValidTables($tool);
 
         // A write that offers a dry run gets the confirmation_token argument its dry_run=false calls need (McpServer).
         $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
+        foreach ($tool->tables as $table) {
+            $this->tables[$table] = (string) $module;
+        }
     }
 
     public function get(string $name): ?ToolDefinition
@@ -256,6 +268,39 @@ final class ToolRegistry
             }
             $this->assertKnownRights('Tool', $tool->name, [$rights['delete']]);
         }
+    }
+
+    /**
+     * tables name tables of the tool's module, without the prefix and in lower case, as PrestaShop
+     * names its own. The module is the one of the tool's right. A table of PrestaShop (CoreTables) is
+     * refused: its rows belong to objects an undo must go through. So is a table another module
+     * declared: an undo of one module's tool would write the rows of another. The tool must be one
+     * the history records, or the declaration would have no effect.
+     *
+     * @return string|null the module of the tool, null when it declares no table
+     */
+    private function assertValidTables(ToolDefinition $tool): ?string
+    {
+        if ([] === $tool->tables) {
+            return null;
+        }
+        $module = $tool->capability instanceof ExtensionRight ? $tool->capability->module() : null;
+        if (null === $module || !array_is_list($tool->tables)) {
+            throw new \InvalidArgumentException(sprintf('Tool "%s": tables must list tables of the module of its right; the tool must require a right of a module.', $tool->name));
+        }
+        if (!UndoPolicy::records($tool)) {
+            throw new \InvalidArgumentException(sprintf('Tool "%s": tables only make sense on a write tool the history records (not readOnly, not undoable: false; pass undoable: true for a tool bound to an orders right).', $tool->name));
+        }
+        foreach ($tool->tables as $table) {
+            if (!is_string($table) || !TableRow::isTableName($table) || CoreTables::isCore($table)) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": tables only takes tables of its module, without the prefix and in lower case; "%s" is not one (tables of PrestaShop and of this module are refused).', $tool->name, is_scalar($table) ? (string) $table : gettype($table)));
+            }
+            if (isset($this->tables[$table]) && $this->tables[$table] !== $module) {
+                throw new \InvalidArgumentException(sprintf('Tool "%s": table "%s" is already declared by module %s.', $tool->name, $table, $this->tables[$table]));
+            }
+        }
+
+        return $module;
     }
 
     private function isObjectModelOf(string $class, string $module): bool
