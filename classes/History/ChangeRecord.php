@@ -65,7 +65,7 @@ final class ChangeRecord
         // ---- end of product links ----
         // A row of a module table: its whole key, which may hold several columns or a string.
         if (TableRow::isRowType($this->objectType) && is_array($this->payload['key'] ?? null)) {
-            return mb_substr($this->objectType . ':' . TableRow::keyText($this->payload['key']), 0, 191);
+            return TableRow::fitRef($this->objectType . ':' . TableRow::keyText($this->payload['key']));
         }
 
         return mb_substr($this->objectType . ':' . $this->objectId, 0, 191);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mintfull\MintyMcpServer\Mcp;
 
 use Mintfull\MintyMcpServer\History\CoreTables;
+use Mintfull\MintyMcpServer\History\DeclaredTables;
 use Mintfull\MintyMcpServer\History\ObjectRights;
 use Mintfull\MintyMcpServer\History\TableRow;
 use Mintfull\MintyMcpServer\History\UndoPolicy;
@@ -79,6 +80,7 @@ final class ToolRegistry
             $this->tools = $tools;
             $this->prompts = $prompts;
             $this->tables = $tables;
+            DeclaredTables::set($this->tables);
 
             throw $e;
         }
@@ -170,6 +172,9 @@ final class ToolRegistry
         $this->tools[$tool->name] = DryRunContract::withConfirmationArgument($tool);
         foreach ($tool->tables as $table) {
             $this->tables[$table] = (string) $module;
+        }
+        if ([] !== $tool->tables) {
+            DeclaredTables::set($this->tables);
         }
     }
 

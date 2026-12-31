@@ -21,7 +21,25 @@ interface TableRows
     public function primaryKey(string $table): ?array;
 
     /**
-     * The row as stored now, read past every cache, or null when there is none with this key.
+     * Unique indexes of the table other than the primary key, each as its columns in index order.
+     *
+     * @return list<list<string>>
+     */
+    public function uniqueKeys(string $table): array;
+
+    /**
+     * The key of a row holding these values in these columns, or null when there is none.
+     *
+     * @param array<string, string> $values
+     *
+     * @return array<string, string>|null
+     */
+    public function keyOf(string $table, array $values): ?array;
+
+    /**
+     * The row as stored now, read past every cache, or null when there is none with this key. Only
+     * the columns the history may write back: not the generated columns, nor the columns the
+     * database sets itself on update (ON UPDATE CURRENT_TIMESTAMP).
      *
      * @param array<string, string> $key
      *

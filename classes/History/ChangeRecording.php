@@ -368,23 +368,39 @@ final class ChangeRecording
     }
 
     /**
-     * For the writers that update fields of an object by SQL (bulk main category, bulk on/off):
-     * no hook runs, so they report the object here, by id, before they write.
+     * For the writers that update fields of an object by SQL (bulk main category, bulk on/off, and
+     * extensions through SqlWrites): no hook runs, so they report the object here, by id, before they
+     * write.
+     *
+     * @return bool false when the object cannot be recorded (no such object, or a class the history
+     *              does not follow): the write would be left out of the undo
      */
-    public function objectIdWillChange(string $class, int $id): void
+    public function objectIdWillChange(string $class, int $id): bool
     {
         $ref = $class . ':' . $id;
-        if ($id <= 0 || isset($this->objects[$ref]) || null === $this->shop->fields($class)) {
-            return;
+        if ($id <= 0 || null === $this->shop->fields($class)) {
+            return false;
         }
-        // Room first: a bulk write over the limit costs no load per object.
+        if (isset($this->objects[$ref])) {
+            return true;
+        }
+        if ($this->isStockLine($class)) {
+            // A quantity is undone as a movement, never written back (stockLineWillChange()).
+            $this->stockLineWillChange($class, $id, null);
+
+            return true;
+        }
+        // Room first: a bulk write over the limit costs no load per object (the set is truncated).
         if (!$this->hasRoom()) {
-            return;
+            return true;
         }
         $current = $this->shop->load($class, $id, $this->idShop);
         $tracked = null === $current ? null : $this->track($current);
-        if (null === $current || null === $tracked || isset($this->objects[$tracked['ref']])) {
-            return;
+        if (null === $current || null === $tracked) {
+            return false;
+        }
+        if (isset($this->objects[$tracked['ref']])) {
+            return true;
         }
         // As objectWillChange(), without loading the object a second time.
         $this->order['o:' . $tracked['ref']] = true;
@@ -396,6 +412,8 @@ final class ChangeRecording
             'label' => $this->shop->label($current, $this->idLang),
             'owner' => self::ownerOf($current),
         ];
+
+        return true;
     }
 
     // ---- end of product links ----
@@ -408,6 +426,15 @@ final class ChangeRecording
     public function writesTable(string $table): bool
     {
         return in_array($table, $this->tables, true);
+    }
+
+    /**
+     * Whether a hook may write this table during the call: a table another extension tool declared.
+     * Its writes are not recorded, as every write a hook of another module makes.
+     */
+    public function ignoresTable(string $table): bool
+    {
+        return !$this->writesTable($table) && DeclaredTables::has($table);
     }
 
     /**
@@ -446,9 +473,14 @@ final class ChangeRecording
         if (null === $primary) {
             throw new \InvalidArgumentException(sprintf('Table "%s" does not exist or has no primary key.', $table));
         }
+        $secret = TableRow::secretKeyColumns($primary);
+        if ([] !== $secret) {
+            // The key is stored in clear in the history, which never keeps a credential.
+            throw new \InvalidArgumentException(sprintf('Table "%s" cannot be recorded: its primary key holds %s, which looks like a credential.', $table, implode(', ', $secret)));
+        }
         $normalized = TableRow::key($key, $primary);
         if (null === $normalized) {
-            throw new \InvalidArgumentException(sprintf('The key of a row of table "%s" must give its primary key (%s), each column an integer or a non-empty string.', $table, implode(', ', $primary)));
+            throw new \InvalidArgumentException(sprintf('The key of a row of table "%s" must give its primary key (%s), each column an integer or a non-empty UTF-8 string.', $table, implode(', ', $primary)));
         }
         $ref = TableRow::ref($table, $normalized);
         if (isset($this->rows[$ref]) || !$this->hasRoom()) {
@@ -795,6 +827,10 @@ final class ChangeRecording
         $id = TableRow::objectId($key);
         $label = TableRow::label($key);
         $payload = ['table' => $table, 'key' => $key];
+        if (!TableRow::isText($before ?? []) || !TableRow::isText($after ?? [])) {
+            // A binary value would come back corrupted from the stored JSON: the call is listed, never undone.
+            $this->markIncomplete();
+        }
 
         if (null === $before) {
             // Inserted by the call, or inserted and deleted again: nothing left to undo then.

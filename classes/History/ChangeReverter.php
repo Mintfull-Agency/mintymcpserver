@@ -577,8 +577,10 @@ class ChangeReverter
         switch ($record->operation) {
             case ChangeOperation::ROW_UPDATE:
                 if (null === $current) {
+                    // Nothing to write: no shop to check, which would hide the reason.
                     $step['conflicts'][] = ['reason' => 'deleted_since'];
-                    break;
+
+                    return $step;
                 }
                 $step['action'] = 'restore_fields';
                 $columns = self::rowColumns($record);
@@ -588,13 +590,19 @@ class ChangeReverter
                 foreach (TableRow::conflicts($columns, $current) as $conflict) {
                     $step['conflicts'][] = ['reason' => 'field_changed_since'] + $conflict;
                 }
+                $restored = $current;
+                foreach ($columns as $column => $sides) {
+                    $restored[$column] = $sides[ObjectDiff::BEFORE];
+                }
+                $step = $this->uniqueRule($table, $key, $restored, array_keys($columns), $step);
                 break;
 
             case ChangeOperation::ROW_INSERT:
                 if (null === $current) {
-                    // Already gone: nothing left to remove.
+                    // Already gone: nothing left to remove, so no shop to check either.
                     $step['action'] = 'already_removed';
-                    break;
+
+                    return $step;
                 }
                 $step['action'] = 'delete';
                 if (TableRow::fingerprint($current) !== ($record->payload['fingerprint'] ?? null)) {
@@ -613,14 +621,69 @@ class ChangeReverter
                 if (null !== $current) {
                     // Inserted again since, with the same key: putting the old row back would need to replace it.
                     $step['conflicts'][] = ['reason' => DeletionPolicy::CONFLICT_EXISTS_AGAIN];
+                } else {
+                    $step = $this->uniqueRule($table, $key, TableRow::values($record->payload['row'] ?? null), null, $step);
                 }
                 break;
         }
 
-        // As for an object: the shop of its id_shop column, every shop when it has none.
-        $shop = TableRow::shop($current ?? TableRow::values($record->payload['row'] ?? null));
-        if (null !== $idEmployee && !$this->shop->mayManageShops(null === $shop ? [] : [$shop], $idEmployee)) {
+        // As for an object: the shop of its id_shop column, every shop when it has none. Both the
+        // shop of the row now and the shop it goes back to: a row moved between shops is written
+        // back to the shop it left.
+        $rows = [$current ?? TableRow::values($record->payload['row'] ?? null)];
+        if (ChangeOperation::ROW_UPDATE === $record->operation && null !== $current) {
+            $back = $current;
+            foreach (self::rowColumns($record) as $column => $sides) {
+                $back[$column] = $sides[ObjectDiff::BEFORE];
+            }
+            $rows[] = $back;
+        }
+        $shops = [];
+        foreach ($rows as $row) {
+            $shop = TableRow::shop($row);
+            if (null === $shop) {
+                $shops = [];
+                break;
+            }
+            $shops[] = $shop;
+        }
+        if (null !== $idEmployee && !$this->shop->mayManageShops(array_values(array_unique($shops)), $idEmployee)) {
             $step['blocker'] = self::BLOCKER_SHOPS;
+        }
+
+        return $step;
+    }
+
+    /**
+     * A value of a unique index put back, taken since by another row, would make the write fail
+     * half way through the undo: reported as a conflict, as for an object.
+     *
+     * @param array<string, string> $key
+     * @param array<string, string|null> $restored the row as the undo would leave it
+     * @param list<string>|null $written the columns the undo writes, null for the whole row
+     * @param array<string, mixed> $step
+     *
+     * @return array<string, mixed>
+     */
+    private function uniqueRule(string $table, array $key, array $restored, ?array $written, array $step): array
+    {
+        foreach ($this->tableRows()->uniqueKeys($table) as $columns) {
+            if (null !== $written && [] === array_intersect($columns, $written)) {
+                continue;
+            }
+            $values = [];
+            foreach ($columns as $column) {
+                $value = $restored[$column] ?? null;
+                if (null === $value) {
+                    // NULL never collides in a unique index.
+                    continue 2;
+                }
+                $values[$column] = $value;
+            }
+            $found = $this->tableRows()->keyOf($table, $values);
+            if (null !== $found && $found !== $key) {
+                $step['conflicts'][] = ['reason' => 'value_taken_since', 'field' => implode(', ', $columns)];
+            }
         }
 
         return $step;

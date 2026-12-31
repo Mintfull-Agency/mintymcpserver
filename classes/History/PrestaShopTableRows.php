@@ -13,6 +13,12 @@ final class PrestaShopTableRows implements TableRows
     /** @var array<string, list<string>|null> primary keys read during this request, by table */
     private array $keys = [];
 
+    /** @var array<string, list<list<string>>> other unique indexes read during this request, by table */
+    private array $uniqueKeys = [];
+
+    /** @var array<string, list<string>> columns the database writes itself, by table */
+    private array $skipped = [];
+
     public function __construct(private readonly \Db $db)
     {
     }
@@ -23,10 +29,47 @@ final class PrestaShopTableRows implements TableRows
             return null;
         }
         if (!array_key_exists($table, $this->keys)) {
-            $this->keys[$table] = $this->readPrimaryKey($table);
+            $this->keys[$table] = $this->readKeys($table);
+            if (null !== $this->keys[$table]) {
+                $this->skipped[$table] = $this->readSkippedColumns($table, $this->keys[$table]);
+            }
         }
 
         return $this->keys[$table];
+    }
+
+    public function uniqueKeys(string $table): array
+    {
+        if (null === $this->primaryKey($table)) {
+            return [];
+        }
+
+        return $this->uniqueKeys[$table] ?? [];
+    }
+
+    public function keyOf(string $table, array $values): ?array
+    {
+        $primary = $this->primaryKey($table);
+        if (null === $primary || [] === $values) {
+            return null;
+        }
+        $conditions = [];
+        foreach ($values as $column => $value) {
+            if (!TableRow::isColumnName($column)) {
+                return null;
+            }
+            $conditions[] = '`' . $column . '` = \'' . pSQL($value, true) . '\'';
+        }
+        $row = $this->db->getRow('SELECT `' . implode('`, `', $primary) . '` FROM `' . _DB_PREFIX_ . $table . '` WHERE ' . implode(' AND ', $conditions), false);
+        if (!is_array($row) || [] === $row) {
+            return null;
+        }
+        $key = [];
+        foreach ($primary as $column) {
+            $key[$column] = (string) ($row[$column] ?? '');
+        }
+
+        return $key;
     }
 
     public function read(string $table, array $key): ?array
@@ -41,8 +84,11 @@ final class PrestaShopTableRows implements TableRows
             return null;
         }
         $values = [];
+        $skipped = $this->skipped[$table] ?? [];
         foreach ($row as $column => $value) {
-            $values[(string) $column] = null === $value ? null : (is_scalar($value) ? (string) $value : null);
+            if (!in_array((string) $column, $skipped, true)) {
+                $values[(string) $column] = null === $value ? null : (is_scalar($value) ? (string) $value : null);
+            }
         }
 
         return $values;
@@ -58,7 +104,8 @@ final class PrestaShopTableRows implements TableRows
         if (null === $data) {
             return false;
         }
-        $done = $this->db->update($table, $data, $where, 1, false, false);
+        // use_cache on for the writes: it is what makes Db drop the cached reads of the table.
+        $done = $this->db->update($table, $data, $where, 1, false, true);
         $this->forgetObjects();
 
         return $done;
@@ -70,7 +117,7 @@ final class PrestaShopTableRows implements TableRows
         if (null === $data || [] === $data) {
             return false;
         }
-        $done = $this->db->insert($table, $data, false, false);
+        $done = $this->db->insert($table, $data, false, true);
         $this->forgetObjects();
 
         return $done;
@@ -82,19 +129,21 @@ final class PrestaShopTableRows implements TableRows
         if (null === $where) {
             return false;
         }
-        $done = $this->db->delete($table, $where, 1, false);
+        $done = $this->db->delete($table, $where, 1, true);
         $this->forgetObjects();
 
         return $done;
     }
 
     /**
+     * Reads the primary key, and keeps the other unique indexes for uniqueKeys().
+     *
      * @return list<string>|null
      */
-    private function readPrimaryKey(string $table): ?array
+    private function readKeys(string $table): ?array
     {
         try {
-            $rows = $this->db->executeS('SHOW KEYS FROM `' . _DB_PREFIX_ . $table . '` WHERE `Key_name` = \'PRIMARY\'', true, false);
+            $rows = $this->db->executeS('SHOW KEYS FROM `' . _DB_PREFIX_ . $table . '` WHERE `Non_unique` = 0', true, false);
         } catch (\Throwable) {
             // The table does not exist (PrestaShop throws in debug mode, returns false otherwise).
             return null;
@@ -103,16 +152,46 @@ final class PrestaShopTableRows implements TableRows
             return null;
         }
         usort($rows, static fn (array $a, array $b): int => (int) ($a['Seq_in_index'] ?? 0) <=> (int) ($b['Seq_in_index'] ?? 0));
-        $columns = [];
+        $indexes = [];
         foreach ($rows as $row) {
             $column = (string) ($row['Column_name'] ?? '');
             if (!TableRow::isColumnName($column)) {
                 return null;
             }
-            $columns[] = $column;
+            $indexes[(string) ($row['Key_name'] ?? '')][] = $column;
+        }
+        $primary = $indexes['PRIMARY'] ?? null;
+        unset($indexes['PRIMARY']);
+        $this->uniqueKeys[$table] = array_values($indexes);
+
+        return $primary;
+    }
+
+    /**
+     * Generated columns, and columns the database sets itself on update: an undo cannot write them.
+     *
+     * @param list<string> $primary kept in any case
+     *
+     * @return list<string>
+     */
+    private function readSkippedColumns(string $table, array $primary): array
+    {
+        try {
+            $columns = $this->db->executeS('SHOW COLUMNS FROM `' . _DB_PREFIX_ . $table . '`', true, false);
+        } catch (\Throwable) {
+            return [];
+        }
+        $skipped = [];
+        foreach (is_array($columns) ? $columns : [] as $column) {
+            $name = (string) ($column['Field'] ?? '');
+            // "VIRTUAL GENERATED", "STORED GENERATED" (MySQL), "PERSISTENT GENERATED" (MariaDB), not
+            // MySQL's "DEFAULT_GENERATED" of a default value; "on update current_timestamp()".
+            if (!in_array($name, $primary, true) && 1 === preg_match('/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b|\bon update\b/i', (string) ($column['Extra'] ?? ''))) {
+                $skipped[] = $name;
+            }
         }
 
-        return $columns;
+        return $skipped;
     }
 
     /**

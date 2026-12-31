@@ -8,6 +8,7 @@ use Mintfull\MintyMcpServer\History\ChangeCapture;
 use Mintfull\MintyMcpServer\History\ChangeOperation;
 use Mintfull\MintyMcpServer\History\ChangeRecording;
 use Mintfull\MintyMcpServer\History\ChangeSet;
+use Mintfull\MintyMcpServer\History\DeclaredTables;
 use Mintfull\MintyMcpServer\History\SqlWrites;
 use PHPUnit\Framework\TestCase;
 
@@ -28,6 +29,41 @@ final class SqlWritesTest extends TestCase
     protected function tearDown(): void
     {
         ChangeCapture::end($this->recording);
+        DeclaredTables::set([]);
+    }
+
+    public function testRowWillChange_TableOfAnotherToolFromAHook_IsIgnored(): void
+    {
+        DeclaredTables::set(['cpl_video' => 'coolplay', 'retractation_request' => 'retractationcommande']);
+        $this->rows->put('retractation_request', ['id_request' => '4', 'status' => 'new']);
+
+        SqlWrites::rowWillChange('retractation_request', ['id_request' => 4]);
+        $this->rows->put('retractation_request', ['id_request' => '4', 'status' => 'done']);
+
+        self::assertNull($this->recording->note());
+        self::assertSame([], $this->recording->records());
+    }
+
+    public function testObjectWillChange_ObjectThatDoesNotExist_MakesTheCallNotUndoable(): void
+    {
+        SqlWrites::objectWillChange(\Product::class, 404);
+
+        self::assertSame(ChangeSet::NOTE_INCOMPLETE, $this->recording->note());
+    }
+
+    public function testObjectIdWillChange_StockLine_IsRecordedAsAStockChange(): void
+    {
+        $this->shop->put(FakeShopObjects::stockLine(40, 7, 0, 10));
+        $this->shop->objects['Product'][7] = FakeShopObjects::product(7, 'Pull', '19.90');
+
+        // What SqlWrites::objectWillChange() calls (the test StockAvailable is no ObjectModel).
+        self::assertTrue($this->recording->objectIdWillChange('StockAvailable', 40));
+        $this->shop->put(FakeShopObjects::stockLine(40, 7, 0, 7));
+
+        $records = $this->recording->records();
+        self::assertNull($this->recording->note());
+        self::assertSame(ChangeOperation::STOCK, $records[0]->operation);
+        self::assertSame(-3, $records[0]->payload['delta']);
     }
 
     public function testRowWillChange_DeclaredTable_IsRecorded(): void

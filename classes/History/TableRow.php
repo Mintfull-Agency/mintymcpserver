@@ -23,6 +23,15 @@ final class TableRow
     /** Longest value of one key column: a key is an identifier, not a text. */
     private const MAX_KEY_LENGTH = 191;
 
+    /** Longest object ref the history stores (ChangeStore column). */
+    private const MAX_REF_LENGTH = 191;
+
+    /**
+     * Dates the database or the module sets on every write, with ObjectDiff::IGNORED_FIELDS: neither
+     * compared nor put back. Columns the database updates itself are left out when the row is read.
+     */
+    private const ROW_DATES = ['created_at', 'updated_at'];
+
     public static function isTableName(string $table): bool
     {
         return 1 === preg_match(self::TABLE_NAME, $table);
@@ -63,7 +72,7 @@ final class TableRow
             if (is_int($value)) {
                 $value = (string) $value;
             }
-            if (!is_string($value) || '' === $value || mb_strlen($value) > self::MAX_KEY_LENGTH) {
+            if (!is_string($value) || '' === $value || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > self::MAX_KEY_LENGTH) {
                 return null;
             }
             $normalized[$column] = $value;
@@ -113,7 +122,75 @@ final class TableRow
      */
     public static function ref(string $table, array $key): string
     {
-        return self::type($table) . ':' . self::keyText($key);
+        return self::fitRef(self::type($table) . ':' . self::keyText($key));
+    }
+
+    /**
+     * A ref the store can hold: one too long keeps its start and ends with a hash of the whole ref,
+     * so that two keys which differ only at the end never share a ref.
+     */
+    public static function fitRef(string $ref): string
+    {
+        if (mb_strlen($ref) <= self::MAX_REF_LENGTH) {
+            return $ref;
+        }
+
+        return mb_substr($ref, 0, self::MAX_REF_LENGTH - 41) . '#' . sha1($ref);
+    }
+
+    /**
+     * Whether the key shows nothing but numbers ("id_video 12"): any other key may name a person or
+     * hold a code, so it is shown only with personal_data.read.
+     *
+     * @param array<array-key, mixed> $key
+     */
+    public static function isPlainKey(array $key): bool
+    {
+        foreach ($key as $value) {
+            if (!is_int($value) && !(is_string($value) && 1 === preg_match('/^[0-9]{1,20}\z/', $value))) {
+                return false;
+            }
+        }
+
+        return [] !== $key;
+    }
+
+    /**
+     * As isPlainKey(), on a label made by label().
+     */
+    public static function isPlainLabel(string $label): bool
+    {
+        return 1 === preg_match('/^[A-Za-z0-9_]{1,64} [0-9]{1,20}(, [A-Za-z0-9_]{1,64} [0-9]{1,20})*\z/', $label);
+    }
+
+    /**
+     * Columns of the key that look like credentials (ObjectDiff::isSecretField()): the history would
+     * keep them in its key, so such a table is refused.
+     *
+     * @param list<string> $primary
+     *
+     * @return list<string>
+     */
+    public static function secretKeyColumns(array $primary): array
+    {
+        return array_values(array_filter($primary, static fn (string $column): bool => ObjectDiff::isSecretField($column)));
+    }
+
+    /**
+     * Whether every value is valid UTF-8: the history stores JSON, a binary value would come back
+     * corrupted.
+     *
+     * @param array<string, string|null> $row
+     */
+    public static function isText(array $row): bool
+    {
+        foreach ($row as $value) {
+            if (null !== $value && !mb_check_encoding($value, 'UTF-8')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -132,7 +209,8 @@ final class TableRow
     }
 
     /**
-     * The columns compared and put back (ObjectDiff::isTracked()): not the dates, not the credentials.
+     * The columns compared and put back (ObjectDiff::isTracked()): not the dates (created_at and
+     * updated_at too), not the credentials.
      *
      * @param array<string, string|null> $row
      *
@@ -140,7 +218,7 @@ final class TableRow
      */
     public static function tracked(array $row): array
     {
-        return array_filter($row, static fn (string $column): bool => ObjectDiff::isTracked($column), ARRAY_FILTER_USE_KEY);
+        return array_filter($row, static fn (string $column): bool => ObjectDiff::isTracked($column) && !in_array(strtolower($column), self::ROW_DATES, true), ARRAY_FILTER_USE_KEY);
     }
 
     /**

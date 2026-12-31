@@ -161,6 +161,7 @@ return array(
     'Mintfull\\MintyMcpServer\\History\\ConfigurationValue' => $baseDir . '/classes/History/ConfigurationValue.php',
     'Mintfull\\MintyMcpServer\\History\\ConfigurationWriter' => $baseDir . '/classes/History/ConfigurationWriter.php',
     'Mintfull\\MintyMcpServer\\History\\CoreTables' => $baseDir . '/classes/History/CoreTables.php',
+    'Mintfull\\MintyMcpServer\\History\\DeclaredTables' => $baseDir . '/classes/History/DeclaredTables.php',
     'Mintfull\\MintyMcpServer\\History\\DeletedObjectRepository' => $baseDir . '/classes/History/DeletedObjectRepository.php',
     'Mintfull\\MintyMcpServer\\History\\DeletionPolicy' => $baseDir . '/classes/History/DeletionPolicy.php',
     'Mintfull\\MintyMcpServer\\History\\DeletionSnapshot' => $baseDir . '/classes/History/DeletionSnapshot.php',

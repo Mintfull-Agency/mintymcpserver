@@ -64,6 +64,26 @@ final class TableRowTest extends TestCase
         self::assertSame(0, TableRow::objectId(['code' => '007']));
     }
 
+    public function testRef_KeysTooLongThatDifferAtTheEnd_StayApart(): void
+    {
+        $long = str_repeat('a', 150);
+        $first = TableRow::ref('cpl_video_product', ['id_video' => $long, 'id_product' => $long . 'b']);
+        $second = TableRow::ref('cpl_video_product', ['id_video' => $long, 'id_product' => $long . 'c']);
+
+        self::assertSame(191, mb_strlen($first));
+        self::assertNotSame($first, $second);
+        $record = new ChangeRecord(ChangeOperation::ROW_UPDATE, 'Table:cpl_video_product', 0, '', ['table' => 'cpl_video_product', 'key' => ['id_video' => $long, 'id_product' => $long . 'b']]);
+        self::assertSame($first, $record->objectRef());
+    }
+
+    public function testIsPlainKey_NumbersOnly(): void
+    {
+        self::assertTrue(TableRow::isPlainKey(['id_video' => '3', 'id_product' => 12]));
+        self::assertFalse(TableRow::isPlainKey(['email' => 'jane@example.com']));
+        self::assertTrue(TableRow::isPlainLabel('id_video 3, id_product 12'));
+        self::assertFalse(TableRow::isPlainLabel('email jane@example.com'));
+    }
+
     public function testObjectRef_RowRecord_UsesItsWholeKey(): void
     {
         $record = new ChangeRecord(ChangeOperation::ROW_UPDATE, 'Table:cpl_video_product', 0, 'id_video 3, id_product 12', [

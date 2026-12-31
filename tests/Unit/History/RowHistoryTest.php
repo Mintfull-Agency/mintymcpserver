@@ -334,6 +334,147 @@ final class RowHistoryTest extends TestCase
         self::assertSame(ChangeSet::NOTE_DELETION, $set->blocker());
     }
 
+    public function testRecords_BinaryValue_MakesTheCallNotUndoable(): void
+    {
+        $this->rows->put('cpl_video', ['uuid' => "\x9f\x00\xff"] + self::video(12, '1', 'Intro'));
+        $this->recording->rowWillChange('cpl_video', ['id_video' => 12]);
+        $this->rows->rows['cpl_video'] = [];
+
+        $this->recording->records();
+
+        self::assertSame(ChangeSet::NOTE_INCOMPLETE, $this->recording->note());
+    }
+
+    public function testRowWillChange_BinaryKey_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->recording->rowWillChange('cpl_video', ['id_video' => "\x9f\xff"]);
+    }
+
+    public function testRowWillChange_KeyColumnNamedLikeACredential_IsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('credential');
+
+        $this->recording->rowWillChange('cpl_token', ['token' => 'f00d']);
+    }
+
+    public function testRecords_UpdatedAt_IsNeitherComparedNorKept(): void
+    {
+        $this->rows->put('cpl_video', ['updated_at' => '2026-12-30 10:00:00'] + self::video(12, '1', 'Intro'));
+        $this->recording->rowWillChange('cpl_video', ['id_video' => 12]);
+        $this->rows->put('cpl_video', ['updated_at' => '2026-12-31 10:00:00'] + self::video(12, '3', 'Intro'));
+
+        self::assertSame(['position'], array_keys($this->recording->records()[0]->payload['columns']));
+    }
+
+    public function testRevert_PrimaryKeyChangedByTheCall_PutsTheRowBackUnderItsOldKey(): void
+    {
+        $this->recording = new ChangeRecording('coolplay_video_update', 1, 1, $this->shop, ['cpl_video_product'], $this->rows);
+        $this->rows->put('cpl_video_product', ['id_video' => '3', 'id_product' => '12', 'position' => '1']);
+        // Both keys reported before the UPDATE ... SET id_product = 15.
+        $this->recording->rowWillChange('cpl_video_product', ['id_video' => 3, 'id_product' => 12]);
+        $this->recording->rowWillChange('cpl_video_product', ['id_video' => 3, 'id_product' => 15]);
+        $this->rows->rows['cpl_video_product'] = [];
+        $this->rows->put('cpl_video_product', ['id_video' => '3', 'id_product' => '15', 'position' => '1']);
+        $set = $this->store->add(1, $this->recording->records());
+
+        $this->reverter->revert($set, 1, 5, 1);
+
+        self::assertNull($this->rows->row('cpl_video_product', ['id_video' => 3, 'id_product' => 15]));
+        self::assertSame(['id_video' => '3', 'id_product' => '12', 'position' => '1'], $this->rows->row('cpl_video_product', ['id_video' => 3, 'id_product' => 12]));
+    }
+
+    public function testPreview_RowMovedFromAShopTheEmployeeDoesNotManage_IsBlocked(): void
+    {
+        $this->shop->managedShopIds = [1];
+        $this->rows->put('cpl_video', ['id_shop' => '1'] + self::video(12, '1', 'Intro'));
+        $set = $this->store->add(1, [new ChangeRecord(ChangeOperation::ROW_UPDATE, 'Table:cpl_video', 12, 'id_video 12', [
+            'table' => 'cpl_video',
+            'key' => ['id_video' => '12'],
+            'columns' => ['id_shop' => ['before' => '2', 'after' => '1']],
+        ])]);
+
+        self::assertSame(ChangeReverter::BLOCKER_SHOPS, $this->reverter->preview($set, 1)['blocker']);
+    }
+
+    public function testPreview_InsertedRowAlreadyGone_NeedsNoShop(): void
+    {
+        $this->shop->managedShopIds = [1];
+        $set = $this->store->add(1, [self::insert(13, self::video(13, '1', 'Teaser'))]);
+
+        $preview = $this->reverter->preview($set, 1);
+
+        self::assertTrue($preview['can_revert']);
+        self::assertNull($preview['blocker']);
+    }
+
+    public function testPreview_RowDeletedSince_NamesTheReasonRatherThanTheShops(): void
+    {
+        $this->shop->managedShopIds = [1];
+        $set = $this->store->add(1, [self::update(12, '1', '3')]);
+
+        $preview = $this->reverter->preview($set, 1);
+
+        self::assertSame('deleted_since', $preview['objects'][0]['conflicts'][0]['reason']);
+        self::assertArrayNotHasKey('blocker', $preview['objects'][0]);
+    }
+
+    public function testPreview_UniqueValueTakenSinceByAnotherRow_IsAConflict(): void
+    {
+        $this->rows->put('cpl_video', ['code' => 'Y'] + self::video(12, '1', 'Intro'));
+        $this->rows->put('cpl_video', ['code' => 'X'] + self::video(14, '1', 'Other'));
+        $set = $this->store->add(1, [new ChangeRecord(ChangeOperation::ROW_UPDATE, 'Table:cpl_video', 12, 'id_video 12', [
+            'table' => 'cpl_video',
+            'key' => ['id_video' => '12'],
+            'columns' => ['code' => ['before' => 'X', 'after' => 'Y']],
+        ])]);
+
+        $preview = $this->reverter->preview($set);
+
+        self::assertFalse($preview['can_revert']);
+        self::assertSame(['reason' => 'value_taken_since', 'field' => 'code'], $preview['objects'][0]['conflicts'][0]);
+    }
+
+    public function testPreview_UniqueValueOfADeletedRowTakenSince_IsAConflict(): void
+    {
+        $this->rows->put('cpl_video', ['code' => 'X'] + self::video(14, '1', 'Other'));
+        $set = $this->store->add(1, [new ChangeRecord(ChangeOperation::ROW_DELETE, 'Table:cpl_video', 12, 'id_video 12', ['table' => 'cpl_video', 'key' => ['id_video' => '12'], 'row' => ['code' => 'X'] + self::video(12, '1', 'Intro')])]);
+
+        self::assertSame('value_taken_since', $this->reverter->preview($set)['objects'][0]['conflicts'][0]['reason']);
+    }
+
+    public function testPreview_UniqueValueStillItsOwn_IsNoConflict(): void
+    {
+        $this->rows->put('cpl_video', ['code' => 'X'] + self::video(12, '3', 'Intro'));
+        $set = $this->store->add(1, [self::update(12, '1', '3')]);
+
+        self::assertTrue($this->reverter->preview($set)['can_revert']);
+    }
+
+    public function testPresenter_TextKey_ShownOnlyWithPersonalData(): void
+    {
+        $record = new ChangeRecord(ChangeOperation::ROW_UPDATE, 'Table:cpl_subscriber', 0, 'email jane@example.com', [
+            'table' => 'cpl_subscriber',
+            'key' => ['email' => 'jane@example.com'],
+            'columns' => ['active' => ['before' => '1', 'after' => '0']],
+        ]);
+        $this->rows->put('cpl_subscriber', ['email' => 'jane@example.com', 'active' => '0']);
+        $set = $this->store->add(1, [$record]);
+        $preview = $this->reverter->preview($set);
+
+        $masked = ChangeSetPresenter::summary($set);
+        $maskedPreview = ChangeSetPresenter::preview($preview, true);
+        $shown = ChangeSetPresenter::summary($set, true);
+
+        self::assertSame(ChangeSetPresenter::HIDDEN, $masked['objects'][0]['label']);
+        self::assertSame(ChangeSetPresenter::HIDDEN, $masked['objects'][0]['row']['key']);
+        self::assertSame(ChangeSetPresenter::HIDDEN, $maskedPreview['objects'][0]['label']);
+        self::assertSame(ChangeSetPresenter::HIDDEN, $maskedPreview['objects'][0]['row']['key']);
+        self::assertSame(['email' => 'jane@example.com'], $shown['objects'][0]['row']['key']);
+    }
+
     /**
      * @return array<string, string|null>
      */

@@ -17,6 +17,13 @@ final class FakeTableRows implements TableRows
         'cpl_video' => ['id_video'],
         'cpl_video_product' => ['id_video', 'id_product'],
         'retractation_request' => ['id_request'],
+        'cpl_token' => ['token'],
+        'cpl_subscriber' => ['email'],
+    ];
+
+    /** @var array<string, list<list<string>>> unique indexes other than the primary key */
+    public array $uniques = [
+        'cpl_video' => [['code']],
     ];
 
     /** @var array<string, array<string, array<string, string|null>>> by table, then TableRow::keyText() */
@@ -32,7 +39,7 @@ final class FakeTableRows implements TableRows
      */
     public function put(string $table, array $row): void
     {
-        $this->rows[$table][$this->keyOf($table, $row)] = $row;
+        $this->rows[$table][$this->textKey($table, $row)] = $row;
     }
 
     /**
@@ -48,6 +55,27 @@ final class FakeTableRows implements TableRows
     public function primaryKey(string $table): ?array
     {
         return $this->keys[$table] ?? null;
+    }
+
+    public function uniqueKeys(string $table): array
+    {
+        return $this->uniques[$table] ?? [];
+    }
+
+    public function keyOf(string $table, array $values): ?array
+    {
+        foreach ($this->rows[$table] ?? [] as $row) {
+            if ([] === array_diff_assoc($values, array_intersect_key($row, $values)) && count(array_intersect_key($row, $values)) === count($values)) {
+                $key = [];
+                foreach ($this->keys[$table] ?? [] as $column) {
+                    $key[$column] = (string) ($row[$column] ?? '');
+                }
+
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     public function read(string $table, array $key): ?array
@@ -69,7 +97,7 @@ final class FakeTableRows implements TableRows
 
     public function insert(string $table, array $row): bool
     {
-        $text = $this->keyOf($table, $row);
+        $text = $this->textKey($table, $row);
         $this->writes[] = 'insert ' . $table . ' ' . $text;
         if ($this->failWrites || isset($this->rows[$table][$text])) {
             return false;
@@ -93,7 +121,7 @@ final class FakeTableRows implements TableRows
     /**
      * @param array<string, string|null> $row
      */
-    private function keyOf(string $table, array $row): string
+    private function textKey(string $table, array $row): string
     {
         $key = [];
         foreach ($this->keys[$table] ?? [] as $column) {
