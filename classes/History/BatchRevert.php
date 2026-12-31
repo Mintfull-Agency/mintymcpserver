@@ -184,6 +184,8 @@ class BatchRevert
                     'field_changed_since' === $reason => in_array((string) ($conflict['field'] ?? ''), $written[$ref] ?? [], true),
                     in_array($reason, self::FIELD_CONFLICTS, true) => isset($written[$ref]),
                     // A created object written again by a newer set (its fields, links or stock).
+                    // A row of a module table deleted, then inserted again (or the reverse) by a newer set.
+                    in_array($reason, [DeletionPolicy::CONFLICT_EXISTS_AGAIN, 'deleted_since'], true) && TableRow::isRowType($record->objectType) => isset($written[$ref]),
                     'edited_since_creation' === $reason => [] !== array_filter(
                         array_keys($written),
                         static fn (string $newerRef): bool => $newerRef === $ref || str_starts_with($newerRef, $ref . ':')

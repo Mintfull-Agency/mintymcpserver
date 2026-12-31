@@ -31,7 +31,7 @@ class ChangeJournal
         if (!UndoPolicy::records($tool)) {
             return null;
         }
-        $recording = new ChangeRecording($tool->name, $context->idShop, $context->idLang, $this->shop);
+        $recording = new ChangeRecording($tool->name, $context->idShop, $context->idLang, $this->shop, $tool->tables);
 
         return ChangeCapture::begin($recording) ? $recording : null;
     }
@@ -49,14 +49,20 @@ class ChangeJournal
         ChangeCapture::end($recording);
 
         try {
+            // Records first: reading the state after the call may find what makes the set incomplete.
+            $records = $recording->records();
+            $note = $recording->note();
+
             return $this->store->save(
                 $context->idShop,
                 (int) $context->employee->id,
                 $context->token->id,
                 $recording->tool,
                 $succeeded ? ChangeSet::STATUS_DONE : ChangeSet::STATUS_FAILED,
-                $recording->records(),
-                $recording->note()
+                $records,
+                $note,
+                // A call whose writes could not be recorded is listed even with nothing recorded.
+                keepEmpty: ChangeSet::NOTE_INCOMPLETE === $note,
             );
         } catch (\Throwable $e) {
             $this->logger->error('History: the changes of a tool call could not be recorded: ' . $e->getMessage(), [

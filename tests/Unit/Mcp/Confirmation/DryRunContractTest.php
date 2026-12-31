@@ -70,6 +70,7 @@ final class DryRunContractTest extends TestCase
             undoable: true,
             openWorld: true,
             objectRights: ['MyModuleItem' => ['delete' => Capability::PRODUCTS_DELETE]],
+            tables: ['mymodule_item'],
         );
 
         $copy = DryRunContract::withConfirmationArgument($tool);

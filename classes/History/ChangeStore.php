@@ -70,7 +70,8 @@ class ChangeStore
      * @param list<ChangeRecord> $records
      * @param string|null $note why the set cannot be undone as a whole (ChangeSet::NOTE_*), from the recording
      * @param bool $keepEmpty true for a revert: it is stored even when it had nothing left to write, so the
-     *                        reverted set is marked as such
+     *                        reverted set is marked as such; and for an incomplete call, listed even
+     *                        when none of its writes could be recorded
      *
      * @return int|null id of the change set, null when nothing changed or the save failed
      */

@@ -31,6 +31,10 @@ final class ToolDefinition
      *                                                                   the creation requires (History\ObjectRights covers core classes only);
      *                                                                   ToolRegistry only accepts classes defined in the directory of the
      *                                                                   module of the tool's right, and rights of that module
+     * @param list<string> $tables tables of the module the tool writes by SQL and reports through
+     *                             History\SqlWrites, without the prefix, so that the history records
+     *                             them; ToolRegistry refuses the tables of PrestaShop and those another
+     *                             module declared
      * @param \Closure(\Mintfull\MintyMcpServer\Support\Args, \Mintfull\MintyMcpServer\Security\AuthContext): (array<string, mixed>|ToolOutput) $handler
      */
     public function __construct(
@@ -49,6 +53,7 @@ final class ToolDefinition
         public readonly ?bool $undoable = null,
         public readonly bool $openWorld = false,
         public readonly array $objectRights = [],
+        public readonly array $tables = [],
     ) {
     }
 
@@ -77,6 +82,7 @@ final class ToolDefinition
             $this->undoable,
             $this->openWorld,
             $this->objectRights,
+            $this->tables,
         );
     }
 

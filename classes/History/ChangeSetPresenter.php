@@ -11,7 +11,11 @@ final class ChangeSetPresenter
 {
     public const HIDDEN = '(hidden)';
 
-    /** Objects that name a person: their label is shown only with personal_data.read. */
+    /**
+     * Objects that name a person: their label is shown only with personal_data.read. The values of a
+     * row of a module table (TableRow) too, and its key unless it holds numbers only: the server
+     * cannot tell what its columns hold.
+     */
     private const PERSONAL_TYPES = ['Customer', 'Address', 'CustomerThread', 'CustomerMessage', 'Guest'];
     /** Long texts (descriptions) are cut in listings: the full value stays in the history. */
     private const MAX_VALUE_LENGTH = 300;
@@ -29,7 +33,7 @@ final class ChangeSetPresenter
                 'label' => self::label($record->objectType, $record->label, $showPersonal),
                 'operation' => $record->operation->value,
                 'fields' => ChangeOperation::CONFIGURATION === $record->operation ? [(string) $record->configurationKey] : $record->changedFields(),
-            ] + self::details($record);
+            ] + self::details($record, $showPersonal);
             // --- Deletions (phase 2) ---
             if (ChangeOperation::DELETE === $record->operation) {
                 $object['cannot_be_recreated_because'] = ChangeSet::deletionReason($record);
@@ -68,11 +72,14 @@ final class ChangeSetPresenter
     {
         foreach ($preview['objects'] as $index => $object) {
             $preview['objects'][$index]['label'] = self::label((string) ($object['type'] ?? ''), (string) ($object['label'] ?? ''), $showPersonal);
+            if (is_array($object['row']['key'] ?? null)) {
+                $preview['objects'][$index]['row']['key'] = self::rowKey($object['row']['key'], $showPersonal);
+            }
         }
         foreach ($preview['objects'] as $index => $object) {
             $type = (string) ($object['type'] ?? '');
             // A customer or an address holds personal data in every field, whatever tool wrote it.
-            $shown = $showValues && ($showPersonal || !self::isPersonal($type))
+            $shown = $showValues && ($showPersonal || (!self::isPersonal($type) && !TableRow::isRowType($type)))
                 && ('Configuration' !== $type || OwnSettings::isShown((string) $object['label']));
             foreach (['fields', 'conflicts'] as $list) {
                 foreach (is_array($object[$list] ?? null) ? $object[$list] : [] as $position => $entry) {
@@ -117,7 +124,7 @@ final class ChangeSetPresenter
      *
      * @return array<string, mixed>
      */
-    private static function details(ChangeRecord $record): array
+    private static function details(ChangeRecord $record, bool $showPersonal): array
     {
         if (ChangeOperation::STOCK === $record->operation) {
             return ['stock' => [
@@ -134,6 +141,10 @@ final class ChangeSetPresenter
             }
 
             return ['module' => ['name' => (string) ($record->payload['name'] ?? $record->label), 'shops' => $shops]];
+        }
+        // ---- Rows of module tables ----
+        if (TableRow::isRowType($record->objectType) && is_string($record->payload['table'] ?? null) && is_array($record->payload['key'] ?? null)) {
+            return ['row' => ['table' => $record->payload['table'], 'key' => self::rowKey($record->payload['key'], $showPersonal)]];
         }
         // ---- Carriers ----
         if (ChangeOperation::CARRIER === $record->operation) {
@@ -152,7 +163,24 @@ final class ChangeSetPresenter
      */
     public static function label(string $type, string $label, bool $showPersonal): string
     {
+        if (TableRow::isRowType($type)) {
+            // The label of a row is its key: shown when it holds numbers only (TableRow::isPlainKey()).
+            return $showPersonal || '' === $label || TableRow::isPlainLabel($label) ? $label : self::HIDDEN;
+        }
+
         return $showPersonal || '' === $label || !self::isPersonal($type) ? $label : self::HIDDEN;
+    }
+
+    /**
+     * The key of a row of a module table: an e-mail or a code may be its key.
+     *
+     * @param array<array-key, mixed> $key
+     *
+     * @return array<array-key, mixed>|string
+     */
+    private static function rowKey(array $key, bool $showPersonal): array|string
+    {
+        return $showPersonal || TableRow::isPlainKey($key) ? $key : self::HIDDEN;
     }
 
     private static function isPersonal(string $type): bool

@@ -339,6 +339,113 @@ final class ToolRegistryTest extends TestCase
         (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(new ToolDefinition('reports_create', 'T', 'D', [], [], Capability::PRODUCTS_CREATE, static fn (): array => [], readOnly: false, objectRights: ['MyModuleReport' => ['delete' => self::right()]]));
     }
 
+    public function testAdd_TablesOfTheModule_AreKept(): void
+    {
+        $registry = new ToolRegistry($this->catalog(), self::MODULES_DIR);
+        $registry->add(self::tableTool('reports_create', ['mymodule_report', 'mymodule_report_line']));
+        // Another tool of the same module may write the same table.
+        $registry->add(self::tableTool('reports_update', ['mymodule_report']));
+
+        self::assertSame(['mymodule_report', 'mymodule_report_line'], $registry->get('reports_create')?->tables);
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function invalidTablesProvider(): iterable
+    {
+        yield 'core table' => [['product'], '"product"'];
+        yield 'core language table' => [['product_lang'], '"product_lang"'];
+        yield 'table of this module' => [['mintymcpserver_change'], '"mintymcpserver_change"'];
+        yield 'upper case' => [['MyModule_Report'], '"MyModule_Report"'];
+        yield 'not a table name' => [['mymodule-report'], '"mymodule-report"'];
+        yield 'not a list' => [['report' => 'mymodule_report'], 'tables must list'];
+        yield 'not a string' => [[12], '"12"'];
+    }
+
+    /**
+     * @param array<mixed> $tables
+     */
+    #[DataProvider('invalidTablesProvider')]
+    public function testAdd_InvalidTables_AreRefused(array $tables, string $named): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($named);
+
+        (new ToolRegistry($this->catalog(), self::MODULES_DIR))->add(self::tableTool('reports_create', $tables));
+    }
+
+    public function testAdd_TablesOnAToolBoundToACoreRight_AreRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('right of a module');
+
+        (new ToolRegistry($this->catalog()))->add(new ToolDefinition('reports_create', 'T', 'D', [], [], Capability::PRODUCTS_CREATE, static fn (): array => [], readOnly: false, tables: ['mymodule_report']));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function unrecordedToolProvider(): iterable
+    {
+        yield 'read-only tool' => [['readOnly' => true]];
+        yield 'undoable: false' => [['undoable' => false]];
+    }
+
+    /**
+     * @param array<string, mixed> $flags
+     */
+    #[DataProvider('unrecordedToolProvider')]
+    public function testAdd_TablesOnAToolTheHistoryDoesNotRecord_AreRefused(array $flags): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('history records');
+
+        (new ToolRegistry($this->catalog()))->add(new ToolDefinition('reports_create', 'T', 'D', [], [], self::right(), static fn (): array => [], ...($flags + ['readOnly' => false, 'tables' => ['mymodule_report']])));
+    }
+
+    public function testAdd_TableDeclaredByAnotherModule_IsRefused(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $registry->add(self::tableTool('reports_create', ['shared_report']));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('already declared by module mymodule');
+
+        $registry->add(new ToolDefinition('things_create', 'T', 'D', [], [], self::otherModuleRight(), static fn (): array => [], readOnly: false, tables: ['shared_report']));
+    }
+
+    public function testAddProvider_Refused_FreesTheTablesOfItsTools(): void
+    {
+        $registry = new ToolRegistry($this->catalog());
+        $provider = new class () implements ToolProviderInterface {
+            public function getTools(): array
+            {
+                return [
+                    new ToolDefinition('reports_create', 'T', 'D', [], [], new ExtensionRight('mymodule.reports.update', 'AdminMyModuleReports', 'update', 'Update the reports'), static fn (): array => [], readOnly: false, tables: ['shared_report']),
+                    new ToolDefinition('reports_purge', 'T', 'D', [], [], null, static fn (): array => [], readOnly: false),
+                ];
+            }
+        };
+        try {
+            $registry->addProvider($provider);
+            self::fail('A tool without a right was accepted.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        $registry->add(new ToolDefinition('things_create', 'T', 'D', [], [], self::otherModuleRight(), static fn (): array => [], readOnly: false, tables: ['shared_report']));
+
+        self::assertNotNull($registry->get('things_create'));
+    }
+
+    /**
+     * @param array<mixed> $tables
+     */
+    private static function tableTool(string $name, array $tables): ToolDefinition
+    {
+        return new ToolDefinition($name, 'T', 'D', [], [], self::right(), static fn (): array => [], readOnly: false, tables: $tables);
+    }
+
     /**
      * @param array<mixed> $objectRights
      */

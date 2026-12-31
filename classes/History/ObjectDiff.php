@@ -62,9 +62,7 @@ final class ObjectDiff
     {
         $state = ['fields' => [], 'lang' => []];
         foreach ($fields as $name => $field) {
-            if (in_array($name, self::IGNORED_FIELDS, true) || in_array($name, self::DERIVED_FIELDS, true)
-                || 1 === preg_match(self::SECRET_FIELD, (string) $name) || !property_exists($object, $name)
-            ) {
+            if (!self::isTracked((string) $name) || !property_exists($object, $name)) {
                 continue;
             }
             $value = $object->{$name};
@@ -83,6 +81,23 @@ final class ObjectDiff
         }
 
         return $state;
+    }
+
+    /**
+     * Whether a field (or a column of a module table) is compared and put back: not a secret, a
+     * bookkeeping date or a value PrestaShop derives itself.
+     */
+    public static function isTracked(string $name): bool
+    {
+        return !in_array($name, self::IGNORED_FIELDS, true) && !in_array($name, self::DERIVED_FIELDS, true) && !self::isSecretField($name);
+    }
+
+    /**
+     * Whether the name of a field or a column says it holds a credential (token, password, key...).
+     */
+    public static function isSecretField(string $name): bool
+    {
+        return 1 === preg_match(self::SECRET_FIELD, $name);
     }
 
     /**

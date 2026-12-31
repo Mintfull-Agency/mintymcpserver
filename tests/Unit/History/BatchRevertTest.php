@@ -10,6 +10,7 @@ use Mintfull\MintyMcpServer\History\ChangeRecord;
 use Mintfull\MintyMcpServer\History\ChangeReverter;
 use Mintfull\MintyMcpServer\History\HistoryAccess;
 use Mintfull\MintyMcpServer\History\ObjectDiff;
+use Mintfull\MintyMcpServer\History\TableRow;
 use Mintfull\MintyMcpServer\History\UndoPolicy;
 use Mintfull\MintyMcpServer\Log\ModuleLogger;
 use Mintfull\MintyMcpServer\Mcp\ToolDefinition;
@@ -57,6 +58,21 @@ final class BatchRevertTest extends TestCase
         self::assertNull($result['stopped_at']);
         self::assertSame([2, 1], array_column($result['reverted'], 'change_id'));
         self::assertSame('15', $this->shop->objects['HistoryTestProduct'][7]->price);
+    }
+
+    public function testPlan_RowDeletedThenInsertedAgainInTheBatch_CanBeUndone(): void
+    {
+        $rows = new FakeTableRows();
+        $registry = new ToolRegistry();
+        $registry->add(new ToolDefinition('product_update', 'T', 'D', [], [], Capability::PRODUCTS_UPDATE, static fn (): array => [], readOnly: false));
+        $batch = new BatchRevert($this->store, new ChangeReverter($this->store, $this->shop, $this->createStub(ModuleLogger::class), tableRows: $rows), new HistoryAccess($this->store, $registry));
+        $row = ['id_video' => '3', 'id_product' => '12', 'position' => '1'];
+        $rows->put('cpl_video_product', $row);
+        $payload = ['table' => 'cpl_video_product', 'key' => ['id_video' => '3', 'id_product' => '12']];
+        $this->store->add(1, [new ChangeRecord(ChangeOperation::ROW_DELETE, 'Table:cpl_video_product', 0, 'id_video 3, id_product 12', $payload + ['row' => $row])]);
+        $this->store->add(2, [new ChangeRecord(ChangeOperation::ROW_INSERT, 'Table:cpl_video_product', 0, 'id_video 3, id_product 12', $payload + ['fingerprint' => TableRow::fingerprint($row)])]);
+
+        self::assertTrue($batch->plan(1, [1, 2], $this->employee, self::rights())['can_revert']);
     }
 
     public function testPlan_ProductChangedOutsideMcpSince_IsBlocked(): void
